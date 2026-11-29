@@ -297,6 +297,7 @@ import { PrecalentarGlobo } from '../SpeechBubble3D.jsx'
 import FloatingExclamation from '../FloatingExclamation.jsx'
 import ZoidianNPC from '../ZoidianNPC.jsx'
 import DroneNPC from '../drone/DroneNPC.jsx'
+import AlienNPC from '../alien/AlienNPC.jsx'
 import { patadaAlDron } from '../../lib/droneNpc.js'
 import { patadaARenderbox } from '../../lib/renderboxHome.js'
 import PortalParticles from '../PortalParticles.jsx'
@@ -478,7 +479,7 @@ function EstadoR3fDev() {
 export default function HomeScene({
   // state flags
   pageHidden, showPreloaderOverlay, showSectionUi, sectionUiAnimatingOut, sectionCovered, historiaCubre, proyectoCubre = false, proyectoAbierto = false, proyectoTapa = false, primerPlano,
-  dialogoDron = false, puedeHablarDron = false, onHablarDron, dialogoArgus = false, onHablarArgus,
+  dialogoDron = false, puedeHablarDron = false, onHablarDron, dialogoArgus = false, onHablarArgus, dialogoAlien = false, onHablarAlien,
   transitionState, tramaViaje, noiseMixEnabled, mainWarmStage, sectionHomeWarm, onHomeWarmDone, psychoSceneColor,
   effectiveSceneColor, isMobilePerf, degradedMode, fxWarm, prevSceneTex,
   eggActive, boltFlashActive, vhsRewindActive, section, homeLanded, sphereGameActive,
@@ -556,6 +557,7 @@ export default function HomeScene({
   const [strikePlaying, setStrikePlaying] = useState(false)
   // Group raíz del zoidian — lo llena ZoidianNPC; SilhouetteShadow lo lee.
   const zoidianRef = useRef(null)
+  const alienRef = useRef(null)
   // Luces de las esferas, montadas aparte para que el conteo de luces no cambie
   // cuando HomeOrbs se desmonta (ver OrbLightRig).
   const orbLightRigRef = useRef(null)
@@ -777,7 +779,7 @@ export default function HomeScene({
             playerRef={playerRef}
             lightRigRef={orbLightRigRef}
             active={section === 'home' && npcsVisibles && !showPreloaderOverlay && !customizeActive}
-            sinRayo={Boolean(navTarget || transitionState.active || preloaderFadingOut || dialogoDron || dialogoArgus)}
+            sinRayo={Boolean(navTarget || transitionState.active || preloaderFadingOut || dialogoDron || dialogoArgus || dialogoAlien)}
             // OLEADA.tope montadas desde el principio: el juego las va soltando por
             // oleadas y fuera del juego se ven OLEADA.libre (HomeOrbs oculta las
             // demás). No depende de isMobilePerf, que también se prende con
@@ -873,6 +875,28 @@ export default function HomeScene({
             />
           </group>
         )}
+        {/* The Unemployed Alien: pasea por el claro, el camino y la plaza del glifo y busca trabajo
+            en runas; su charla la abre App (DialogoAlien). Monta desde el warm-up como Argus. */}
+        {npcsMontados && (
+          <group visible={npcsVisibles}>
+            <AlienNPC
+              grupoRef={alienRef}
+              playerRef={playerRef}
+              visible={npcsVisibles}
+              onHablar={() => { try { onHablarAlien?.() } catch { } }}
+            />
+            <SilhouetteShadow
+              key={`alienshadow:${isMobilePerf ? 1 : 0}`}
+              playerRef={alienRef}
+              enabled={npcsVisibles}
+              size={2.6}
+              opacity={Boolean(isMobilePerf || degradedMode) ? 0.42 : 0.52}
+              resolution={isMobilePerf ? 128 : 192}
+              blur={1.0}
+              height={5}
+            />
+          </group>
+        )}
         {/* El drone de M.A.D.R.E.: deambula, ofrece la tienda en el portal de Work,
             habla (DialogoMadre en App) y castiga las trampas. Monta desde el
             warm-up como Argus, con su propio Suspense. */}
@@ -914,8 +938,8 @@ export default function HomeScene({
           eggActive={eggActive}
           goldSkinActive={goldSkinModelActive}
           goldSkinTransformActive={goldSkinTransformActive}
-          customizeActive={customizeActive || tramaViaje || primerPlano || dialogoDron || dialogoArgus}
-          powerEnabled={section === 'home' && !saliendoDeHome && !dialogoDron && !dialogoArgus && !proyectoTapa}
+          customizeActive={customizeActive || tramaViaje || primerPlano || dialogoDron || dialogoArgus || dialogoAlien}
+          powerEnabled={section === 'home' && !saliendoDeHome && !dialogoDron && !dialogoArgus && !dialogoAlien && !proyectoTapa}
           homeLanded={homeLanded}
           onPortalEnter={bootLoading ? undefined : handlePortalEnter}
           onProximityChange={bootLoading ? undefined : ((f) => {
@@ -1157,8 +1181,8 @@ export default function HomeScene({
               mode={cameraMode}
               customizeActive={customizeActive}
               primerPlano={primerPlano}
-              dialogo={dialogoDron || dialogoArgus}
-              dialogoCon={dialogoArgus ? 'argus' : 'dron'}
+              dialogo={dialogoDron || dialogoArgus || dialogoAlien}
+              dialogoCon={dialogoArgus ? 'argus' : dialogoAlien ? 'alien' : 'dron'}
               cortaBarrido={proyectoAbierto}
             />
           )

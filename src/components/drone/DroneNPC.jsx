@@ -8,6 +8,7 @@ import SilhouetteShadow from '../SilhouetteShadow.jsx'
 import DomeShield from '../fx/DomeShield.jsx'
 import HumoDron from './HumoDron.jsx'
 import { dron, escucharDron, juntoArgus, picarMadre, madreEnojada, salioDeHome, volvioAHome, cargarProyectos, siguienteProyecto, recomendo } from '../../lib/droneNpc.js'
+import { alien } from '../../lib/alienNpc.js'
 import { dialogoMadre, escoger, trozos } from '../../lib/dialogoMadre.js'
 import { escuchar as escucharJuego } from '../../lib/juegoEsferas.js'
 import scoreStore from '../../lib/scoreStore.js'
@@ -562,6 +563,7 @@ export default function DroneNPC({
   // ---- metas
   const libre = (x, z, s) => {
     if (Math.hypot(x - ARGUS.x, z - ARGUS.z) < 4.2) return false
+    if (Math.hypot(x - alien.pos.x, z - alien.pos.z) < 3.6) return false
     for (const p of portalesXZ) if (Math.hypot(x - p.x, z - p.z) < 4.5) return false
     if (s && Math.hypot(x - s.x, z - s.z) < 3.2) return false
     return true

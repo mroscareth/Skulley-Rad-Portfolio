@@ -8,6 +8,11 @@ rígida en su propio hueso.
 Se corre con Blender 5.3 en segundo plano:
   "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --python scripts/alien/armar_alien.py -- todo
 
+  OJO (2026-11-28): `todo` y `armar` rehacen el personaje desde el GLB y borran el rig
+  de control, la cara (labios, controles de párpados y puño) y los retoques de malla
+  de rig_alien.py, y los clips de clips_alien.py. Ya no se corren: el .blend es la
+  fuente. Para animar: clips_alien.py; para el rig: rig_alien.py.
+
   todo      armar + animar + exportar + medir + fotos
   armar     importa el GLB, arma huesos, pesos y cara, y anima; guarda el .blend (BLEND)
   animar    rehace los clips (acciones_alien.py) en el .blend y exporta
@@ -75,7 +80,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
-_REPOS = [r"D:\Work\mroscar\Website\new\Skulley-Rad-Portfolio"]
+_REPOS = [r"D:\Work\mroscar\Website\new\SkulleyRadPortfolio", r"D:\Work\mroscar\Website\new\Skulley-Rad-Portfolio"]
 REPO = next((r for r in _REPOS if os.path.isdir(os.path.join(r, "public"))), _REPOS[0])
 GLB = os.path.join(REPO, "public", "3dmodels", "unemployedAlien.glb")
 SALIDA = os.path.join(REPO, "public", "3dmodels", "unemployedAlien_rig.glb")

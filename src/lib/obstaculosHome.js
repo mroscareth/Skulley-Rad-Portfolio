@@ -5,7 +5,7 @@
 // Sin three: Player y orbPhysics lo leen igual en el navegador y en Node.
 
 // Celdas de CELDA × CELDA metros con los círculos que las tocan.
-const CELDA = 6
+export const CELDA = 6
 let circulos = []
 let celdas = new Map()
 let radioMax = 0

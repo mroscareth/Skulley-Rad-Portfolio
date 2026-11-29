@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { dron } from '../lib/droneNpc.js'
 import { argus } from '../lib/argusNpc.js'
+import { alien } from '../lib/alienNpc.js'
 import { wallpaperEstado } from '../lib/wallpaperEscritorio.js'
 import { cine } from '../lib/cinematicaOfrenda.js'
 import { playSfx, preloadSfx } from '../lib/sfx.js'
@@ -147,6 +148,12 @@ export default function CameraController({
   const ARGUS_ALTO = 3.7
   const ARGUS_MIRA_LADO = 1.5
   const ARGUS_MIRA_Y = 1.45
+  // Con el Unemployed Alien (mide 2.7, algo menos que Skulley): más cerca que con Argus
+  const ALIEN_ATRAS = 2.3
+  const ALIEN_LADO = 2.9
+  const ALIEN_ALTO = 3.2
+  const ALIEN_MIRA_LADO = 1.3
+  const ALIEN_MIRA_Y = 1.25
   const CUSTOMIZE_SALIDA_S = 1.25 // el regreso a la vista de arriba: arranca y llega suave
   const custTmpRef = useRef({
     quat: new THREE.Quaternion(),
@@ -671,18 +678,20 @@ export default function CameraController({
       if (dialogo) {
         // de Skulley hacia quien le habla, y su derecha vista desde atrás
         const conArgus = dialogoCon === 'argus'
-        const otro = conArgus ? argus.pos : dron.pos
-        const atras = conArgus ? ARGUS_ATRAS : DIALOGO_ATRAS
-        const lado = conArgus ? ARGUS_LADO : DIALOGO_LADO
-        const alto = conArgus ? ARGUS_ALTO : DIALOGO_ALTO
-        const miraLado = conArgus ? ARGUS_MIRA_LADO : DIALOGO_MIRA_LADO
+        const conAlien = dialogoCon === 'alien'
+        const otro = conArgus ? argus.pos : conAlien ? alien.pos : dron.pos
+        const atras = conArgus ? ARGUS_ATRAS : conAlien ? ALIEN_ATRAS : DIALOGO_ATRAS
+        const lado = conArgus ? ARGUS_LADO : conAlien ? ALIEN_LADO : DIALOGO_LADO
+        const alto = conArgus ? ARGUS_ALTO : conAlien ? ALIEN_ALTO : DIALOGO_ALTO
+        const miraLado = conArgus ? ARGUS_MIRA_LADO : conAlien ? ALIEN_MIRA_LADO : DIALOGO_MIRA_LADO
+        const miraY = conArgus ? ARGUS_MIRA_Y : conAlien ? ALIEN_MIRA_Y : DIALOGO_MIRA_Y
         const dx = otro.x - base.x
         const dz = otro.z - base.z
         const d = Math.hypot(dx, dz) || 1
         const fx = dx / d, fz = dz / d
         const rx = -fz, rz = fx
         c.camTarget.set(base.x - fx * atras + rx * lado, base.y + alto, base.z - fz * atras + rz * lado)
-        c.lookTarget.set(otro.x - rx * miraLado, conArgus ? otro.y + ARGUS_MIRA_Y : otro.y + DIALOGO_MIRA_Y, otro.z - rz * miraLado)
+        c.lookTarget.set(otro.x - rx * miraLado, otro.y + miraY, otro.z - rz * miraLado)
       } else {
         // Camera in front of the face (+Z local) + lateral truck (+X local).
         c.camOff.set(lateral, primerPlano ? PRIMER_PLANO_Y : CUSTOMIZE_CAM_HEIGHT, frontDist).applyQuaternion(c.quat)

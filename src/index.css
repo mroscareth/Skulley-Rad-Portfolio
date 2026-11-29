@@ -7333,6 +7333,12 @@ div:has(> #privy-dialog-backdrop) {
 .dlg-texto.is-completo .rt-runes { display: none; }
 .dlg-texto.is-completo .rt-l { animation: none; }
 .dlg-texto--pregunta { margin-bottom: 0.7rem; }
+/* el Unemployed Alien habla solo en runas (texto de verdad en SKULLEYGLYPH), en mayúsculas: las
+   minúsculas miden la altura de la x y con sus trazos delgados se perdían (el texto copiado sigue
+   siendo el de verdad). Lo que falta por escribirse ocupa su lugar sin verse: el globo no brinca */
+.dlg-texto--runas { font-weight: 500; letter-spacing: 0; text-transform: uppercase; font-size: clamp(1.6rem, 2.4vw, 2.6rem); line-height: 1.22; }
+.dlg-texto--runas .dlg-texto-resto { visibility: hidden; }
+.dlg-nombre--runas { font-size: 1.3em; text-transform: uppercase; letter-spacing: 0; }
 .dlg-menu ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -601,6 +601,11 @@ function profundidadCero(m) {
   m.needsUpdate = true
 }
 
+const FUENTE_GLOBO = `${import.meta.env.BASE_URL}fonts/LuckiestGuy-Regular.ttf`
+// la de las runas (globos del Unemployed Alien), en Bold: con el trazo delgado se veían débiles
+const ESCALA_RUNAS = 1.35
+export const FUENTE_RUNAS_GLOBO = `${import.meta.env.BASE_URL}fonts/skulley-glyph/SkulleyGlyphVariable-Bold.otf?v=2.2`
+
 export function PrecalentarGlobo() {
   const grupo = useRef(null)
   useLayoutEffect(() => { materialesDeGlobo(grupo.current) })
@@ -636,6 +641,22 @@ export function PrecalentarGlobo() {
       >
         a
       </Text>
+      {/* las runas del alien: así la fuente y sus letras ya están listas en su primer globo */}
+      <Text
+        fontSize={0.27}
+        maxWidth={2.2}
+        font={FUENTE_RUNAS_GLOBO}
+        lineHeight={1.30}
+        color={'#111111'}
+        anchorX="center"
+        anchorY="middle"
+        textAlign="center"
+        outlineWidth={0.003}
+        outlineColor={'#fbfbfb'}
+        frustumCulled={false}
+      >
+        abcdefghijklmnñopqrstuvwxyz¿?¡!.,
+      </Text>
     </group>
   )
 }
@@ -656,8 +677,16 @@ export default function SpeechBubble3D({
   // alrededor del ancla, { abajo, arriba, radio } en unidades del mundo. Se
   // anota aunque este globo no hable.
   evitar = null,
+  // fuente del texto (el Unemployed Alien habla en runas de SKULLEYGLYPH)
+  fuente = null,
 }) {
   const { camera } = useThree()
+  const fuenteTexto = fuente || FUENTE_GLOBO
+  // las runas dibujan más chico que Luckiest Guy en el mismo tamaño: se agrandan (y caben menos
+  // por renglón) para que se lean igual; sin espaciado (la ligadura LL no se arma con él)
+  const runas = fuenteTexto === FUENTE_RUNAS_GLOBO
+  const espaciado = runas ? 0 : 0.025
+  const interlineado = runas ? 1.12 : 1.30
   const groupRef = useRef(null)
   const isEgg = theme === 'egg'
   const glob = useMemo(() => crearGlobo(), [])
@@ -688,6 +717,7 @@ export default function SpeechBubble3D({
   // bigger bubble, but text stays the same readable size.
   const FONT = 0.27         // ← text size (fixed)
   const MAX_WIDTH = 2.2     // ← wrap width (wider = fewer lines = squarer bubble)
+  const tamTexto = runas ? FONT * ESCALA_RUNAS : FONT
   const PAD = 0.20          // inner margin (text ↔ spike valleys)
   const MIN_R = 0.62
   const BASE_R = 0.82
@@ -927,11 +957,11 @@ export default function SpeechBubble3D({
               typed. This is what makes the bubble grow with the text reliably. */}
           <Text
             position={[0, 0, 0.009]}
-            fontSize={FONT}
+            fontSize={tamTexto}
             maxWidth={MAX_WIDTH}
-            font={`${import.meta.env.BASE_URL}fonts/LuckiestGuy-Regular.ttf`}
-            lineHeight={1.30}
-            letterSpacing={0.025}
+            font={fuenteTexto}
+            lineHeight={interlineado}
+            letterSpacing={espaciado}
             anchorX="center"
             anchorY="middle"
             textAlign="center"
@@ -964,11 +994,11 @@ export default function SpeechBubble3D({
               completa un instante). No onSync: no cambia el tamaño. */}
           <Text
             position={[0, 0, 0.01]}
-            fontSize={FONT}
+            fontSize={tamTexto}
             maxWidth={MAX_WIDTH}
-            font={`${import.meta.env.BASE_URL}fonts/LuckiestGuy-Regular.ttf`}
-            lineHeight={1.30}
-            letterSpacing={0.025}
+            font={fuenteTexto}
+            lineHeight={interlineado}
+            letterSpacing={espaciado}
             color={isEgg ? '#ff2a2a' : '#111111'}
             anchorX="center"
             anchorY="middle"

@@ -109,6 +109,7 @@ const PoseStudio = lazy(() => import('./components/dev/PoseStudio.jsx'))
 // La escena del trato de Argus: lazy, se baja al picarlo — si se
 // importara eager arrastraría three al bundle inicial.
 const ZoidianDialog = lazy(() => import('./components/ZoidianDialog.jsx'))
+const DialogoAlien = lazy(() => import('./components/alien/DialogoAlien.jsx'))
 // El diálogo con el drone de M.A.D.R.E. (DroneNPC en la home).
 const importDialogoMadre = () => import('./components/drone/DialogoMadre.jsx')
 const DialogoMadre = lazy(importDialogoMadre)
@@ -201,6 +202,7 @@ import { EVENTO_GANADA, EVENTO_QUEST, comentarProyecto, intentarEntrega, misione
 import { EVENTO_OFRENDAS, TOTAL_OFRENDAS, nivelOfrenda } from './lib/ofrendas.js'
 import { finalVisto, EVENTO_REPETIR } from './lib/cinematicaOfrenda.js'
 import { argus } from './lib/argusNpc.js'
+import { alien } from './lib/alienNpc.js'
 import JuegoHUD from './components/JuegoHUD.jsx'
 import useDwellTimeTracking from './hooks/useDwellTimeTracking.js'
 import useSectionVisitTracking from './hooks/useSectionVisitTracking.js'
@@ -541,6 +543,8 @@ function SiteApp() {
   // La escena del trato de Argus (ZoidianDialog): la UI se va, Skulley camina
   // hasta él y la cámara se pone sobre su hombro; de ahí arranca la partida.
   const [zoidianDialogOpen, setZoidianDialogOpen] = useState(false)
+  // la charla con The Unemployed Alien (DialogoAlien)
+  const [alienDialogOpen, setAlienDialogOpen] = useState(false)
   useEffect(() => {
     if (!zoidianDialogOpen) return
     // lo que la partida va a necesitar, mientras Argus habla
@@ -1584,7 +1588,7 @@ function SiteApp() {
 
     if (inHome) {
       // In HOME: UI enters when homeLanded is true
-      if (dialogoDron || zoidianDialogOpen || bienvenidaPendiente || proyectoTapa || finalOfrenda) {
+      if (dialogoDron || zoidianDialogOpen || alienDialogOpen || bienvenidaPendiente || proyectoTapa || finalOfrenda) {
         // hablando con el drone o con Argus (o esperando la bienvenida, o con la ficha de un proyecto): la UI sale animada y se queda escondida
         if (uiAnimPhase === 'visible' || uiAnimPhase === 'entering') {
           setUiAnimPhase('exiting')
@@ -1612,7 +1616,7 @@ function SiteApp() {
         clearTimeout(uiEnterTimerRef.current)
       }
     }
-  }, [section, homeLanded, transitionState.active, uiAnimPhase, dialogoDron, zoidianDialogOpen, bienvenidaPendiente, proyectoTapa, finalOfrenda])
+  }, [section, homeLanded, transitionState.active, uiAnimPhase, dialogoDron, zoidianDialogOpen, alienDialogOpen, bienvenidaPendiente, proyectoTapa, finalOfrenda])
 
   // El deck de música se monta UNA vez (al primer aterrizaje, o al entrar
   // directo a una sección) y ya no se desmonta. Antes colgaba de `homeLanded`
@@ -2588,7 +2592,7 @@ function SiteApp() {
   // partida, sin Customize, sin otro diálogo ni transición. Si algo de eso
   // empieza a medias, el diálogo se cierra.
   const puedeHablarDron = section === 'home' && homeLanded && !sphereGameActive && !customizeOpen
-    && !transitionState.active && !zoidianDialogOpen && !tutorialOpen
+    && !transitionState.active && !zoidianDialogOpen && !alienDialogOpen && !tutorialOpen
   const abrirDialogoDron = useCallback(() => {
     try { playSfx('click', { volume: 0.8 }) } catch { }
     // si alguien está a media frase en su globo, se completa y la charla abre tras un respiro
@@ -2607,12 +2611,23 @@ function SiteApp() {
   // eso empieza a medias, se cierra.
   const abrirTratoArgus = useCallback(() => {
     if (section !== 'home' || !homeLanded || sphereGameActive || customizeOpen || transitionState.active
-      || dialogoDron || tutorialOpen || !argus.cerca) return
+      || dialogoDron || alienDialogOpen || tutorialOpen || !argus.cerca) return
     try { playSfx('click', { volume: 0.8 }) } catch { }
     abrirTrasTurno(() => setZoidianDialogOpen(true))
-  }, [section, homeLanded, sphereGameActive, customizeOpen, transitionState.active, dialogoDron, tutorialOpen])
+  }, [section, homeLanded, sphereGameActive, customizeOpen, transitionState.active, dialogoDron, alienDialogOpen, tutorialOpen])
+  // The Unemployed Alien: su charla, igual que Argus (con Skulley cerca y la home quieta)
+  const abrirCharlaAlien = useCallback(() => {
+    if (section !== 'home' || !homeLanded || sphereGameActive || customizeOpen || transitionState.active
+      || dialogoDron || zoidianDialogOpen || tutorialOpen || !alien.cerca) return
+    try { playSfx('click', { volume: 0.8 }) } catch { }
+    abrirTrasTurno(() => setAlienDialogOpen(true))
+  }, [section, homeLanded, sphereGameActive, customizeOpen, transitionState.active, dialogoDron, zoidianDialogOpen, tutorialOpen])
+  useEffect(() => {
+    if (!alienDialogOpen || !(section !== 'home' || sphereGameActive || customizeOpen || transitionState.active)) return
+    setAlienDialogOpen(false)
+  }, [alienDialogOpen, section, sphereGameActive, customizeOpen, transitionState.active])
   // con una charla abierta (las barras de cine) los globos no hablan; al cerrarla, siguen
-  useEffect(() => { pausarTurnos(dialogoDron || zoidianDialogOpen || toastOfrendaAbierto || finalOfrenda) }, [dialogoDron, zoidianDialogOpen, toastOfrendaAbierto, finalOfrenda])
+  useEffect(() => { pausarTurnos(dialogoDron || zoidianDialogOpen || alienDialogOpen || toastOfrendaAbierto || finalOfrenda) }, [dialogoDron, zoidianDialogOpen, alienDialogOpen, toastOfrendaAbierto, finalOfrenda])
   // La ofrenda quedó completa (la almohada va al último): cuando cae, la cinemática del final, una vez.
   const seccionRef = useRef(section)
   seccionRef.current = section
@@ -2648,7 +2663,7 @@ function SiteApp() {
   }, [])
   // Las ofrendas que alguien ya te debe (lib/misionesOfrenda.js): se piden con la home libre, como el toast.
   const puedeEntregarRef = useRef(false)
-  puedeEntregarRef.current = section === 'home' && homeLanded && !dialogoDron && !zoidianDialogOpen && !customizeOpen
+  puedeEntregarRef.current = section === 'home' && homeLanded && !dialogoDron && !zoidianDialogOpen && !alienDialogOpen && !customizeOpen
     && !sphereGameActive && !gameOverOpen && !tutorialOpen && !transitionState.active && !proyectoRapido && !toastOfrendaAbierto
     && !finalOfrenda && panelesLibres
   useEffect(() => {
@@ -3338,6 +3353,8 @@ function SiteApp() {
           homeLanded={homeLanded}
           dialogoArgus={zoidianDialogOpen}
           onHablarArgus={abrirTratoArgus}
+          dialogoAlien={alienDialogOpen}
+          onHablarAlien={abrirCharlaAlien}
           sphereGameActive={sphereGameActive}
           cheatDragEnabled={cheatDragEnabled}
           bootLoading={bootLoading}
@@ -4255,7 +4272,7 @@ function SiteApp() {
             key={ofrendasGanadas[0]}
             id={ofrendasGanadas[0]}
             lang={lang}
-            puede={section === 'home' && homeLanded && !dialogoDron && !zoidianDialogOpen && !customizeOpen
+            puede={section === 'home' && homeLanded && !dialogoDron && !zoidianDialogOpen && !alienDialogOpen && !customizeOpen
               && !sphereGameActive && !gameOverOpen && !tutorialOpen && !transitionState.active && !proyectoRapido && !finalOfrenda
               && panelesLibres}
             onAbierto={setToastOfrendaAbierto}
@@ -4291,6 +4308,12 @@ function SiteApp() {
               }
             }}
           />
+        </Suspense>
+      )}
+      {/* La charla con The Unemployed Alien: habla en runas y Skulley remata */}
+      {alienDialogOpen && (
+        <Suspense fallback={null}>
+          <DialogoAlien playerRef={playerRef} onClose={() => setAlienDialogOpen(false)} />
         </Suspense>
       )}
       {/* La escena del trato de Argus: el trato, cómo se juega, los premios y de ahí a la partida */}
