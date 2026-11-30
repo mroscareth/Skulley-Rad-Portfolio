@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag, { GRATIS_TICKET } from './PriceTag.jsx'
+import PriceTag, { textoPremio } from './PriceTag.jsx'
 import AddButton from './AddButton.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import { clicDeSpa, shopHref } from '../../lib/sectionRouting.js'
@@ -27,7 +27,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
   const { slideshow } = useShopData()
   const isEn = lang === 'en'
   const title = isEn ? product.title_en : product.title_es
-  const isSoldOut = !product.inStock || product.unitsRemaining === 0
+  const isSoldOut = !product.premio && (!product.inStock || product.unitsRemaining === 0)
 
   // Galería: featured + variant images, dedup en el adapter. Fallback a la
   // imagen única si el producto solo trae una.
@@ -190,7 +190,7 @@ function ProductCardPrice({ product, isEn = false }) {
     product.price,
     product.priceOriginal,
   )
-  if (product.gratis) return <PriceTag amount={0} gratis={GRATIS_TICKET[isEn ? 'en' : 'es']} />
+  if (product.premio) return <PriceTag amount={0} gratis={textoPremio(product, isEn ? 'en' : 'es')} />
   return (
     <PriceTag
       amount={finalPrice}

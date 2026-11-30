@@ -7,9 +7,8 @@ import HumoDron from '../drone/HumoDron.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, escucharAlien, ALIEN_HOME } from '../../lib/alienNpc.js'
 import { sacarAlien } from '../../lib/dialogoAlien.js'
-import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO, tiempoLinea } from '../../lib/turnoGlobos.js'
-import { conTraductor, TRADUCE, marcarHablaMochila } from '../../lib/mochilaTraductor.js'
-import { playHechizo } from '../../lib/hechizoSound.js'
+import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO } from '../../lib/turnoGlobos.js'
+import { conTraductor, marcarHablaMochila } from '../../lib/mochilaTraductor.js'
 import { argus, avisarArgus } from '../../lib/argusNpc.js'
 import { dron, avisarDron } from '../../lib/droneNpc.js'
 import { juego } from '../../lib/juegoEsferas.js'
@@ -159,46 +158,39 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
 
   // su globo: pide turno (lib/turnoGlobos.js), se escribe a TURNO.letras y se queda lo que tarda en leerse
   // en mayúsculas: las runas grandes (las minúsculas miden la altura de la x y en el globo se perdían).
-  // Con la mochila de Argus puesta (lib/mochilaTraductor.js), ya escrita se traduce a letras con el hechizo
-  // de los marquees y se queda lo que tarda en leerse en letras.
+  // Con la mochila de Argus puesta (lib/mochilaTraductor.js) se escribe en letras, como los globos de Argus y
+  // M.A.D.R.E. (Oscar, 2026-11-30).
   const decir = useMemo(() => (frase, { alAcabar = null, prioridad = 0, espera = 8 } = {}) => {
     if (!frase) return
-    const texto = frase.toLocaleUpperCase()
+    const runas = frase.toLocaleUpperCase()
     const mostrar = (d) => {
       limpiar()
       let i = 0
       E.current.hablando = true
-      const traduce = conTraductor()
-      setGlobo({ on: true, typed: '', full: texto, letras: false })
-      const traducir = () => {
-        timers.current.push(setTimeout(() => {
-          try { playHechizo(false) } catch { }
-          alien.hablaUltimo = performance.now()
-          setGlobo({ on: true, typed: frase, full: frase, letras: true })
-        }, TRADUCE.espera * 1000))
-      }
+      const letras = conTraductor()
+      const texto = letras ? frase : runas
+      setGlobo({ on: true, typed: '', full: texto, letras })
       const id = setInterval(() => {
         i += 1
-        setGlobo({ on: true, typed: texto.slice(0, i), full: texto, letras: false })
+        setGlobo({ on: true, typed: texto.slice(0, i), full: texto, letras })
         if (/[\p{L}\p{N}]/u.test(texto[i - 1] || '')) alien.hablaUltimo = performance.now()
-        if (i >= texto.length) { clearInterval(id); if (traduce) traducir() }
+        if (i >= texto.length) clearInterval(id)
       }, 1000 / TURNO.letras)
       timers.current.push(id)
       completar.current = () => {
         clearInterval(id)
         i = texto.length
-        setGlobo(traduce ? { on: true, typed: frase, full: frase, letras: true } : { on: true, typed: texto, full: texto, letras: false })
+        setGlobo({ on: true, typed: texto, full: texto, letras })
       }
-      const dura = d.total + (traduce ? TRADUCE.espera + tiempoLinea(frase).leer * 0.7 : 0)
       timers.current.push(setTimeout(() => {
         completar.current = null
         E.current.hablando = false
         setGlobo({ on: false, typed: '', full: '', letras: false })
         soltarTurno('alien')
         alAcabar?.()
-      }, dura * 1000))
+      }, d.total * 1000))
     }
-    pedirTurno({ quien: 'alien', texto, espera, prioridad, iniciar: mostrar })
+    pedirTurno({ quien: 'alien', texto: runas, espera, prioridad, iniciar: mostrar })
   }, [])
   const completar = useRef(null)
 

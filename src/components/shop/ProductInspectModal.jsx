@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { findVariantBySelection } from '../../lib/shopProduct.js'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag, { GRATIS_TICKET } from './PriceTag.jsx'
+import PriceTag, { textoPremio } from './PriceTag.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import ProductDescription from './ProductDescription.jsx'
 import HelpLink from '../help/HelpLink.jsx'
@@ -68,7 +68,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
 
   // Sin precio en la moneda de la región la variante tampoco está a la venta:
   // el adapter lo resuelve en availableForSale.
-  const isSoldOut = product && (
+  const isSoldOut = product && !product.premio && (
     activeVariant
       ? !activeVariant.availableForSale
       : !product.inStock
@@ -93,6 +93,8 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
     qtyLabel: isEn ? 'Quantity' : 'Cantidad',
     addCta: isEn ? 'Add to cart' : 'Agregar al carrito',
     soldOutCta: isEn ? 'Sold out' : 'Agotado',
+    candadoCta: isEn ? 'Ticket needed' : 'Necesitas el ticket',
+    tuyaCta: isEn ? 'You have it' : 'Ya la tienes',
     pickCta: (name) => (isEn ? `Choose ${name.toLowerCase()}` : `Elige ${name.toLowerCase()}`),
     closeAria: isEn ? 'Close' : 'Cerrar',
     imageAria: (i) => (isEn ? `Image ${i}` : `Imagen ${i}`),
@@ -195,8 +197,13 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
   const missingOption = product.hasOptions
     ? product.options.find(o => !selectedOptions[o.name])
     : null
-  const addDisabled = isSoldOut || (product.hasOptions && !activeVariant)
-  const ctaLabel = isSoldOut
+  const bloqueada = product.premio === 'candado' || product.premio === 'tuya'
+  const addDisabled = isSoldOut || bloqueada || (product.hasOptions && !activeVariant)
+  const ctaLabel = product.premio === 'candado'
+    ? tr.candadoCta
+    : product.premio === 'tuya'
+      ? tr.tuyaCta
+      : isSoldOut
     ? tr.soldOutCta
     : missingOption
       ? tr.pickCta(missingOption.name)
@@ -352,8 +359,9 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
               ))}
 
               {/* Cantidad junto a las opciones: es otra elección de la compra,
-                  y así la barra de abajo queda como la de la card. */}
-              {!isSoldOut && (
+                  y así la barra de abajo queda como la de la card. Un objeto del
+                  juego es una sola pieza: sin cantidad. */}
+              {!isSoldOut && !product.premio && !product.unlocks && (
                 <fieldset>
                   <legend className="text-sm text-white/60 mb-3">{tr.qtyLabel}</legend>
                   <div className="inline-flex items-center border-2 border-white/15 rounded-full">
@@ -411,7 +419,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
             <div className="sticky bottom-0 mt-auto bg-[#0d0714] border-t-2 border-white/10 px-5 sm:px-8 lg:px-10 py-4 flex items-center justify-between gap-4">
               <PriceTag
                 size="lg"
-                gratis={product?.gratis ? GRATIS_TICKET[isEn ? 'en' : 'es'] : null}
+                gratis={textoPremio(product, isEn ? 'en' : 'es')}
                 amount={unitFinalPrice * qty}
                 struck={unitStruck ? unitStruck * qty : null}
                 pct={ticketActive ? ticketPct : 0}

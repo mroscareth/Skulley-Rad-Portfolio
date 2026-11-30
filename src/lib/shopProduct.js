@@ -16,10 +16,12 @@ function formatRecoveredDate(raw) {
 
 const pick = (obj, base, lang) => obj?.[`${base}_${lang}`] || obj?.[`${base}_${lang === 'es' ? 'en' : 'es'}`] || ''
 
-export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila = false } = {}) {
-  // Con el ticket del juego vivo (public/api/game-rewards.php), el producto de ese premio sale en 0 y una pieza:
-  // el servidor lo vuelve a decidir en el checkout. Sin precio y sin ticket, no se ofrece.
-  const gratis = !!p.reward && p.reward === 'mochila' && ticketMochila
+export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila = null, alienLlego = false } = {}) {
+  // Con el ticket del juego vivo (public/api/game-rewards.php, ticketMochila 'available'), el producto de ese
+  // premio sale en 0 y una pieza: el servidor lo vuelve a decidir en el checkout. Sin precio y sin ticket se
+  // enseña con candado desde que llega el alien (alienLlego), y ya canjeado ('used'), como tuyo.
+  const esPremio = p.reward === 'mochila'
+  const gratis = esPremio && ticketMochila === 'available'
   const priceKey = currency === 'MXN' ? 'price_mxn' : 'price_usd'
   const compareKey = currency === 'MXN' ? 'compare_mxn' : 'compare_usd'
 
@@ -58,6 +60,11 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
   })
 
   const priced = variants.filter(v => v.price > 0 || (gratis && v.availableForSale))
+  const premio = !esPremio ? ''
+    : gratis ? 'gratis'
+      : priced.length ? ''
+        : ticketMochila === 'used' ? 'tuya'
+          : alienLlego ? 'candado' : ''
   const defaultVariant = variants.find(v => v.availableForSale) || priced[0] || variants[0] || null
 
   let unitsRemaining = 0
@@ -97,13 +104,14 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
     unitsRemaining,
     inStock: variants.some(v => v.availableForSale),
     // Ninguna variante tiene precio en la moneda de la región → no se ofrece ahí.
-    sellableInRegion: priced.length > 0,
+    sellableInRegion: priced.length > 0 || !!premio,
     featured: !!p.featured,
     kind: p.kind,
     digital: p.kind === 'digital' || !!p.unlocks,
     reward: p.reward || '',
     unlocks: p.unlocks || '',
     gratis,
+    premio,
     edition: p.edition,
     editionSize: p.edition_size ?? null,
   }

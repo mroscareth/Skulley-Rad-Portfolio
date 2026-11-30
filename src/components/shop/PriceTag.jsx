@@ -2,11 +2,14 @@ import React from 'react'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { formatAmount } from '../../lib/shopProduct.js'
 
-// La mochila de Argus con su ticket del juego (lib/ticketMochila.js)
-export const GRATIS_TICKET = {
-  es: { palabra: 'Gratis', nota: 'Con tu ticket de la mochila' },
-  en: { palabra: 'Free', nota: 'With your backpack ticket' },
+// La mochila de Argus (lib/ticketMochila.js, `premio` del adapter): gratis con su ticket, con candado sin él
+// y ya canjeada, tuya. Sin precio en ningún caso: no se compra con dinero.
+const PREMIO = {
+  gratis: { es: { palabra: 'Gratis', nota: 'Con tu ticket de la mochila' }, en: { palabra: 'Free', nota: 'With your backpack ticket' } },
+  candado: { es: { palabra: 'Solo con ticket', nota: 'Gánalo con Argus en una partida de 1,000 puntos' }, en: { palabra: 'Ticket only', nota: 'Win it from Argus in a 1,000-point game' } },
+  tuya: { es: { palabra: 'Ya es tuya', nota: 'Póntela en Inventario → Props' }, en: { palabra: 'Already yours', nota: 'Wear it from Inventory → Props' } },
 }
+export const textoPremio = (product, lang) => PREMIO[product?.premio]?.[lang === 'en' ? 'en' : 'es'] || null
 
 /**
  * Precio de una pieza: el monto grande y la moneda chica aparte. Debajo, si

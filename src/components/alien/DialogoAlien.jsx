@@ -5,8 +5,7 @@ import { sacarAlien } from '../../lib/dialogoAlien.js'
 import { caminarA, caminata, soltarCaminata } from '../../lib/caminataAuto.js'
 import { blipAlien } from '../../lib/blipAlien.js'
 import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
-import { conTraductor, TRADUCE } from '../../lib/mochilaTraductor.js'
-import { playHechizo } from '../../lib/hechizoSound.js'
+import { conTraductor } from '../../lib/mochilaTraductor.js'
 import RenglonRunas from '../drone/RenglonRunas.jsx'
 
 // La charla con The Unemployed Alien (Oscar, 2026-11-28), con las barras de cine de las escenas de
@@ -14,14 +13,14 @@ import RenglonRunas from '../drone/RenglonRunas.jsx'
 // de tres renglones (lib/dialogoAlien.js) en runas de SKULLEYGLYPH (texto de verdad en esa fuente:
 // quien lo copie lee lo que dijo) con su gorjeo y un clip de hablar distinto por renglón, y al final
 // Skulley SIEMPRE remata en letras normales. Click, Espacio o Enter avanzan; Esc o Saltar salen.
-// Con la mochila de Argus puesta (lib/mochilaTraductor.js), cada renglón ya escrito en runas se traduce a
-// letras de izquierda a derecha, y la primera vez en la pestaña él se da cuenta de que lo entienden.
+// Con la mochila de Argus puesta (lib/mochilaTraductor.js), cada renglón llega en runas y se revela letra por
+// letra como los de M.A.D.R.E. y Argus (RenglonRunas, con su gorjeo; Oscar, 2026-11-30), y la primera vez en la
+// pestaña él se da cuenta de que lo entienden.
 
 const ENTRADA_MS = 700
 const SALIDA_MS = 650
 const FRENTE_DIST = 3.0
 const LETRAS_POR_S = 32
-const TRADUCE_POR_S = 60
 const LLAVE_ENTIENDE = 'skulley_alien_traductor'
 const CLIPS_HABLA = ['Hablar', 'Hablar_Animado', 'Hablar_Cuenta', 'Hablar_Queja']
 const TXT = {
@@ -33,21 +32,15 @@ const quietoPreferido = () => {
   try { return window.matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false }
 }
 
-// el renglón del alien: se escribe en runas, letra por letra, con su voz; con la mochila (`traduce`), ya
-// escrito se traduce a letras de izquierda a derecha
-function RenglonAlien({ texto, completo, alTerminar, traduce = false }) {
+// el renglón del alien sin la mochila: se escribe en runas, letra por letra, con su voz
+function RenglonAlien({ texto, completo, alTerminar }) {
   const [n, setN] = useState(completo ? texto.length : 0)
-  const [tr, setTr] = useState(completo && traduce ? texto.length : 0)
   const fin = useRef(alTerminar)
   fin.current = alTerminar
   useEffect(() => {
-    if (completo) { setN(texto.length); setTr(traduce ? texto.length : 0); fin.current?.(); return undefined }
+    if (completo) { setN(texto.length); fin.current?.(); return undefined }
     let i = 0
-    let k = 0
-    let idTr = 0
-    let espera = 0
     setN(0)
-    setTr(0)
     const id = setInterval(() => {
       i += 1
       setN(i)
@@ -57,35 +50,19 @@ function RenglonAlien({ texto, completo, alTerminar, traduce = false }) {
       }
       if (i < texto.length) return
       clearInterval(id)
-      if (!traduce) { fin.current?.(); return }
-      espera = setTimeout(() => {
-        try { playHechizo(false) } catch { }
-        idTr = setInterval(() => {
-          k += 1
-          setTr(k)
-          alien.hablaUltimo = performance.now()
-          if (k >= texto.length) { clearInterval(idTr); fin.current?.() }
-        }, 1000 / TRADUCE_POR_S)
-      }, TRADUCE.espera * 1000)
+      fin.current?.()
     }, 1000 / LETRAS_POR_S)
-    return () => { clearInterval(id); clearInterval(idTr); clearTimeout(espera) }
-  }, [texto, completo, traduce])
-  if (!traduce) {
-    return (
-      <p className="dlg-texto dlg-texto--runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }} aria-label={texto}>
-        <span>{texto.slice(0, n)}</span>
-        <span className="dlg-texto-resto" aria-hidden="true">{texto.slice(n)}</span>
-      </p>
-    )
-  }
+    return () => clearInterval(id)
+  }, [texto, completo])
   return (
-    <p className="dlg-texto" aria-label={texto}>
-      <span>{texto.slice(0, tr)}</span>
-      <span className="dlg-runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }} aria-hidden="true">{texto.slice(tr, n)}</span>
-      <span className="dlg-runas dlg-texto-resto" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }} aria-hidden="true">{texto.slice(Math.max(n, tr))}</span>
+    <p className="dlg-texto dlg-texto--runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }} aria-label={texto}>
+      <span>{texto.slice(0, n)}</span>
+      <span className="dlg-texto-resto" aria-hidden="true">{texto.slice(n)}</span>
     </p>
   )
 }
+
+const hablaAlien = () => { alien.hablaUltimo = performance.now() }
 
 export default function DialogoAlien({ playerRef, onClose }) {
   const { lang } = useLanguage()
@@ -195,7 +172,9 @@ export default function DialogoAlien({ playerRef, onClose }) {
             {traduce
               ? <span className="dlg-nombre">{T.nombre}</span>
               : <span className="dlg-nombre dlg-nombre--runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }}>{T.nombre}</span>}
-            <RenglonAlien key={`a-${i}`} texto={linea.t} completo={completo} traduce={traduce} alTerminar={() => setCompleto(true)} />
+            {traduce
+              ? <RenglonRunas key={`a-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} bip={blipAlien} alBip={hablaAlien} />
+              : <RenglonAlien key={`a-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} />}
           </>
         ) : null}
       </div>

@@ -1,6 +1,6 @@
 // La mochila de Argus en Skulley es un traductor (Oscar, 2026-11-29: "un prop para que Skulley entienda al
-// Unemployed Alien"). Con ella puesta, lo que dice el alien (sus globos y su charla) llega en runas y se
-// traduce a letras, y la pantalla de la mochila hace caras con los ojos de M.A.D.R.E.: parpadea, pasea la mirada,
+// Unemployed Alien"). Con ella puesta, lo que dice el alien se lee en letras (sus globos se escriben como los
+// de Argus y su charla se revela como la de M.A.D.R.E.), y la pantalla de la mochila hace caras con los ojos de M.A.D.R.E.: parpadea, pasea la mirada,
 // cambia de expresión sola de vez en cuando, reacciona a lo que le pasa a Skulley y, mientras traduce, habla.
 // Sin three: lo leen AlienNPC, DialogoAlien y la pantalla (accesorios.js, que dibuja con estos uniforms).
 import { getAccesorios, ACCESORIOS_EVENT } from './accesoriosEstado.js'
@@ -17,9 +17,6 @@ if (typeof window !== 'undefined') {
 
 /** Si Skulley trae puesta la mochila (y ya la ganó: getAccesorios la regresa apagada sin el logro). */
 export function conTraductor() { return puesta }
-
-// cuánto tarda en traducir lo que llega en runas, y el glitch del cambio
-export const TRADUCE = { espera: 0.35, glitch: 0.45 }
 
 // Los uniforms de la pantalla: los comparten todas las copias de la mochila (Player, retrato, rig), así que la
 // carita es la misma en todos lados. Ojos (los de M.A.D.R.E.): abre (parpadeo), feliz (^), enojo (la cuchilla),

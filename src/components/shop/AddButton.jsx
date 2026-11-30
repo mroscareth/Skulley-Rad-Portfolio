@@ -32,7 +32,9 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
   const [added, setAdded] = useState(false)
   const isEn = lang === 'en'
   const title = isEn ? product.title_en : product.title_es
-  const isSoldOut = !product.inStock || product.unitsRemaining === 0
+  const isSoldOut = !product.premio && (!product.inStock || product.unitsRemaining === 0)
+  // la mochila de Argus sin su ticket o ya canjeada (lib/shopProduct.js, `premio`): no se agrega
+  const premioCerrado = product.premio === 'candado' || product.premio === 'tuya'
   const needsChoice = product.hasOptions
 
   const enCarrito = needsChoice ? null : cart.items.find(it => it.variantId === product.defaultVariantId)
@@ -85,6 +87,8 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
 
   const tr = {
     soldOut: isEn ? 'Sold out' : 'Agotado',
+    candado: isEn ? 'Locked' : 'Bloqueada',
+    tuya: isEn ? 'Owned' : 'Tuya',
     add: isEn ? 'Add' : 'Agregar',
     choose: isEn ? 'Choose' : 'Elegir',
     added: isEn ? 'Added' : 'Agregado',
@@ -147,6 +151,16 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
         </button>
         </span>
       </div>
+    )
+  }
+
+  if (premioCerrado) {
+    const dice = product.premio === 'candado' ? tr.candado : tr.tuya
+    return (
+      <button type="button" disabled aria-label={`${dice}: ${title}`} className={`shop-btn shop-btn--primary shrink-0 ${className}`}>
+        <IconoTinta nombre={product.premio === 'candado' ? 'candado' : 'palomita'} tam={24} className="-ml-0.5" />
+        <span>{dice}</span>
+      </button>
     )
   }
 

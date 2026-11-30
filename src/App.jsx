@@ -201,6 +201,7 @@ import { castigarConDron, avisarDron } from './lib/droneNpc.js'
 import { EVENTO_GANADA, EVENTO_QUEST, comentarProyecto, intentarEntrega, misionesAbiertas, llavesQuest, fusionarQuest } from './lib/misionesOfrenda.js'
 import { EVENTO_OFRENDAS, TOTAL_OFRENDAS, nivelOfrenda } from './lib/ofrendas.js'
 import { finalVisto, EVENTO_REPETIR } from './lib/cinematicaOfrenda.js'
+import { objetosPorAvisar, yaAvisado } from './lib/ticketMochila.js'
 import { argus } from './lib/argusNpc.js'
 import { alien } from './lib/alienNpc.js'
 import JuegoHUD from './components/JuegoHUD.jsx'
@@ -588,6 +589,22 @@ function SiteApp() {
   }, [achievementsLoaded, achievementSet, questN, unlockAchievement])
   // Los props que se ganan con un logro (los lentes 3D) leen de aquí si ya se ganaron (accesoriosEstado.js)
   useEffect(() => { setLogrosDeProps(achievementSet) }, [achievementSet])
+  // Lo que se gana en la tienda (la mochila de Argus, gratis con su ticket): el canje recarga la página y su toast
+  // sale cuando los logros ya traen el objeto, que lo otorga el servidor al cumplir el pedido (lib/ticketMochila.js)
+  useEffect(() => {
+    for (const logro of objetosPorAvisar()) {
+      if (!achievementSet.has(logro)) continue
+      yaAvisado(logro)
+      const meta = ACHIEVEMENTS.find((x) => x.key === logro)
+      const titulo = meta ? localizeAchievement(meta, lang).title : ''
+      gameToast({
+        message: lang === 'es' ? `¡Has obtenido ${titulo}! Póntela en Inventario → Props.` : `You got ${titulo}! Wear it from Inventory → Props.`,
+        type: 'success',
+        icon: <IconoTinta nombre="mochila" tam={24} />,
+        duration: 6500,
+      })
+    }
+  }, [achievementSet, gameToast, lang])
   const section6Unlocked = hasAchievement('section6_unlocked')
   const [gameOverOpen, setGameOverOpen] = useState(false)
   const [gameOverScore, setGameOverScore] = useState(0)

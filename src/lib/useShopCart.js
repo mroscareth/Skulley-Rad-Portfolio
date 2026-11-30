@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useShopData } from './shopDataContext.jsx'
 import { createCheckout } from './shopApi.js'
+import { anotarObjetosGanados } from './ticketMochila.js'
 
 const STORAGE_KEY = 'skulleyShopCart'
 // Token del último checkout abierto desde este navegador. Si el comprador
@@ -122,6 +123,8 @@ export function useShopCart() {
       replaceToken: readPendingCheckout(),
     })
     try { localStorage.setItem(PENDING_KEY, res.token) } catch { }
+    // lo que desbloquea (la mochila de Argus): App enseña su toast cuando el logro ya llegó
+    anotarObjetosGanados(detailed.map(it => it.product?.unlocks).filter(Boolean))
     // todo en 0 (la mochila con su ticket): el pedido ya quedó listo en el servidor, sin pasar por Stripe
     if (res.free) return `${window.location.origin}/lost-and-found-shop?pedido=${encodeURIComponent(res.token)}`
     return res.url

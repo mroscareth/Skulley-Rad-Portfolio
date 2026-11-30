@@ -15,7 +15,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { fetchCatalog } from './shopApi.js'
 import { adaptProduct, formatPriceWithCurrency } from './shopProduct.js'
-import { useTicketMochila } from './ticketMochila.js'
+import { useTicketMochila, useAlienLlego } from './ticketMochila.js'
 
 const ShopDataContext = createContext(null)
 const REGION_KEY = 'skulleyShopRegion'
@@ -111,10 +111,11 @@ export function ShopDataProvider({ children }) {
     try { localStorage.setItem(REGION_KEY, code) } catch { }
   }, [])
 
-  const ticketMochila = useTicketMochila() === 'available'
+  const ticketMochila = useTicketMochila()
+  const alienLlego = useAlienLlego()
   const allProducts = useMemo(() => (
-    (catalog?.products || []).map(p => adaptProduct(p, { lang, currency, ticketMochila }))
-  ), [catalog, lang, currency, ticketMochila])
+    (catalog?.products || []).map(p => adaptProduct(p, { lang, currency, ticketMochila, alienLlego }))
+  ), [catalog, lang, currency, ticketMochila, alienLlego])
 
   const products = useMemo(() => allProducts.filter(p => p.sellableInRegion), [allProducts])
 
