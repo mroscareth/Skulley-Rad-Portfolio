@@ -30,8 +30,9 @@ import RenglonRunas from './RenglonRunas.jsx'
 // usuario) y te dice que ahí te espera. No te da su menú, donde "Cuéntame de sus
 // proyectos" hace que te cuente de uno al azar, sin repetir (la bolsa de
 // `siguienteProyecto`, la misma de su viñeta), y te pregunte lo mismo. Al regresar
-// (al cerrar la ficha, o esta charla si fue en otra pestaña) lo comenta en su
-// viñeta: dónde lo usaría una marca (DroneNPC, `comenta`).
+// (al cerrar la ficha, o al volver de la otra pestaña) lo comenta en este mismo
+// diálogo, en cinemática (modo 'comenta', Oscar 2026-11-30: antes en su viñeta):
+// dónde lo usaría una marca.
 
 const ENTRADA_MS = 750
 const SALIDA_MS = 650
@@ -45,8 +46,10 @@ const quietoPreferido = () => {
 // `modo`: 'charla' (al picarla: saludo y menú), 'bienvenida' (la primera vez en
 // la experiencia: su bienvenida y se cierra; App abre después los controles) o
 // 'entrega' (te da la ofrenda `entrega` que ya te ganaste y se cierra: los textos de
-// los objetos van en cinemática, Oscar 2026-11-26; lib/misionesOfrenda.js).
-export default function DialogoMadre({ onClose, onVerProyecto, modo = 'charla', entrega = null }) {
+// los objetos van en cinemática, Oscar 2026-11-26; lib/misionesOfrenda.js) o
+// 'comenta' (regresaste del proyecto `comenta` que te enseñó: dice dónde lo usaría una
+// marca y se cierra; `onComentar` le pide a App esta cinemática al volver de otra pestaña).
+export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo = 'charla', entrega = null, comenta = null }) {
   const { lang } = useLanguage()
   const D = dialogoMadre(lang)
   const [fase, setFase] = useState('entra')      // entra | texto | menu | sale
@@ -68,6 +71,13 @@ export default function DialogoMadre({ onClose, onVerProyecto, modo = 'charla', 
   // lo que dice al darte una ofrenda, por frases (lib/misionesOfrenda.js)
   const lineasEntrega = (id) => {
     const t = (escoger(D.entregas?.[id], `entrega-${id}`, { lang }) || '').replaceAll('{n}', String(MISION_IPAD.proyectos))
+    return trozos(t).map((x) => ({ t: x, cara: 'feliz', accion: 'IdleJugueton' }))
+  }
+  // dónde usaría una marca el proyecto que te enseñó: el suyo, si no el de su tipo (dialogoMadre.js `usos`)
+  const lineasUso = (slug) => {
+    const tipo = D.proyectos?.[slug]?.tipo
+    const propios = D.usosProyecto?.[slug]
+    const t = escoger(propios || D.usos?.[tipo] || D.usos?.generico, `uso-${propios ? slug : tipo || 'generico'}`, { lang }) || ''
     return trozos(t).map((x) => ({ t: x, cara: 'feliz', accion: 'IdleJugueton' }))
   }
   // "Cuéntame de sus proyectos" va después de "¿Quién es Skulley Rad?". Sí a la izquierda y No a la
@@ -120,25 +130,31 @@ export default function DialogoMadre({ onClose, onVerProyecto, modo = 'charla', 
     faseRef.current = 'sale'
     let c = como
     if (!c) c = f !== 'texto' ? 'sinAdios' : colaRef.current?.despues === 'salir' ? 'adios' : 'cortada'
-    if (modo === 'bienvenida' || modo === 'entrega') c = null
+    if (modo !== 'charla') c = null
     cerrarConMadre(c)
     avisarDron({ fin: true, como: c })
     setTimeout(() => {
       onClose?.()
       if (verRef.current) onVerProyecto?.(verRef.current)
-      // lo comenta y cuenta para la misión del iPad (lib/misionesOfrenda.js)
-      if (fueraRef.current) comentarProyecto(fueraRef.current)
+      // cuenta para la misión del iPad (lib/misionesOfrenda.js) y, al volver de la otra pestaña, lo comenta
+      if (fueraRef.current && comentarProyecto(fueraRef.current)) onComentar?.(fueraRef.current)
     }, SALIDA_MS)
     setFase('sale')
-  }, [onClose, onVerProyecto, modo])
+  }, [onClose, onVerProyecto, onComentar, modo])
 
   // entrada: las barras y el globo; luego el saludo
   useEffect(() => {
     let primera = true
     try { primera = !sessionStorage.getItem(VISTO); sessionStorage.setItem(VISTO, '1') } catch { }
-    const s = modo === 'bienvenida' || modo === 'entrega' ? null : tomarSaludo()
+    const s = modo !== 'charla' ? null : tomarSaludo()
     const id = setTimeout(() => {
       if (modo === 'bienvenida') { empezar(D.bienvenida, 'salir'); return }
+      if (modo === 'comenta') {
+        const lineas = lineasUso(comenta)
+        if (lineas.length) empezar(lineas, 'salir')
+        else cerrar()
+        return
+      }
       if (modo === 'entrega') {
         ganarOfrenda(entrega)
         empezar(lineasEntrega(entrega), 'salir')

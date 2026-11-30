@@ -129,9 +129,6 @@ const CHARLA = { primera: [60, 100], cada: [140, 230], espera: 12, lejos: 18, fr
 // Skulley chamuscó a Argus: si en `espera` s no pudo ir (castigo, su diálogo, la
 // partida), ya no va (ya quemada, espera a recuperarse)
 const CHAMUSCA = { espera: 6 }
-// Al regresar del proyecto que te enseñó, cuánto espera para comentarlo (segundos
-// después de que se abrió el iris o se fueron las barras).
-const COMENTA_S = 0.8
 
 const azar = (a, b) => a + Math.random() * (b - a)
 const angulo = (a) => Math.atan2(Math.sin(a), Math.cos(a))
@@ -332,8 +329,6 @@ export default function DroneNPC({
   }, [])
   const reclamoRef = useRef(0)
   useEffect(() => () => clearTimeout(reclamoRef.current), [])
-  const comentaRef = useRef(0)
-  useEffect(() => () => clearTimeout(comentaRef.current), [])
   // lo ve llegar cerca: se emociona y lo saluda (no muy seguido); ofendida, se voltea
   const saludar = (ahora, yaQuieta) => {
     const e = est.current
@@ -397,31 +392,6 @@ export default function DroneNPC({
           e2.reclamoHasta = ahora + 4
         }, SALUDA.reclamo * 1000)
       }
-    }
-    // regresaste del proyecto que te enseñó: dice dónde lo usaría una marca
-    // (dialogoMadre.js `usos`); lo largo, en trozos por frase. Las entregas de la ofrenda ya no van en
-    // su viñeta (Oscar: "me pasó de noche"): son su diálogo en modo 'entrega' (DialogoMadre).
-    if (msg.comenta) {
-      clearTimeout(comentaRef.current)
-      const slug = msg.comenta
-      comentaRef.current = setTimeout(() => {
-        const e2 = est.current
-        if (e2.modo !== 'deambular' || madreEnojada() || juegoActivoRef.current) return
-        const T2 = textosRef.current
-        const tipo = T2.proyectos?.[slug]?.tipo
-        const propios = T2.usosProyecto?.[slug]
-        const lista = propios || T2.usos?.[tipo] || T2.usos?.generico
-        const texto = escoger(lista, `uso-${propios ? slug : tipo || 'generico'}`, { lang: langRef.current })
-        if (!texto) return
-        const [primero, ...resto] = trozos(texto)
-        decir(primero, 0, { prioridad: 1, espera: 10, cola: resto })
-        caraRef.current?.poner('feliz')
-        if (e2.fase === 'quieto') pedir('IdleJugueton')
-        const ahora = performance.now() / 1000
-        e2.reclamoHasta = ahora + 4
-        e2.saludaEn = Math.max(e2.saludaEn, ahora + SALUDA.trasCharla)
-        e2.recomiendaEn = Math.max(e2.recomiendaEn, ahora + RECOMIENDA.trasCharla)
-      }, COMENTA_S * 1000)
     }
     // una frase que le pide alguien de fuera (el diálogo de la Renderbox, lib/dialogoRenderbox.js): pide
     // turno como cualquiera y, si Skulley está lejos, vuela hacia él para que su globo salga en cuadro.

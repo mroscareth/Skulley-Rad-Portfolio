@@ -7403,6 +7403,14 @@ div:has(> #privy-dialog-backdrop) {
 /* el renglón ya revelado (o saltado con un clic): sin runas ni animación */
 .dlg-texto.is-completo .rt-runes { display: none; }
 .dlg-texto.is-completo .rt-l { animation: none; }
+/* las runas de los renglones (RenglonRunas) en Bold y en mayúsculas, más altas que la letra, como las del
+   Unemployed Alien (Oscar, 2026-11-30); a lo ancho miden lo que su palabra (--rt-fit), si no se enciman */
+.dlg-texto .rt-runes {
+  font-size: 1.4em;
+  font-weight: 500;
+  text-transform: uppercase;
+  transform: translate(-50%, -50%) scaleX(var(--rt-fit, 1));
+}
 .dlg-texto--pregunta { margin-bottom: 0.7rem; }
 /* el Unemployed Alien habla solo en runas (texto de verdad en SKULLEYGLYPH), en mayúsculas: las
    minúsculas miden la altura de la x y con sus trazos delgados se perdían (el texto copiado sigue

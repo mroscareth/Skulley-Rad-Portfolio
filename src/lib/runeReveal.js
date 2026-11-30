@@ -108,6 +108,20 @@ export function splitRunes(root) {
   }
 }
 
+// Cada palabra en runas se estira o se encoge a lo ancho hasta medir lo que su
+// palabra en letras (--rt-fit en el .rt-word; las copias por letra lo heredan).
+// Primero mide todas y luego escribe, como splitRunes.
+export function ajustarAnchoRunas(root) {
+  const medidas = [...root.querySelectorAll('.rt-word')].map((w) => {
+    const latin = w.querySelector('.rt-latin')
+    const runes = w.querySelector('.rt-runes')
+    return [w, latin?.offsetWidth || 0, runes?.offsetWidth || 0]
+  })
+  for (const [w, latin, runes] of medidas) {
+    if (latin && runes) w.style.setProperty('--rt-fit', Math.min(1.6, Math.max(0.5, latin / runes)).toFixed(4))
+  }
+}
+
 export function whenRuneFontsReady() {
   const f = typeof document !== 'undefined' ? document.fonts : null
   if (!f) return Promise.resolve()

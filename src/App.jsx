@@ -566,6 +566,7 @@ function SiteApp() {
   // la ofrenda que te dan en cinemática (lib/misionesOfrenda.js): la de M.A.D.R.E. va con
   // dialogoModo 'entrega'; la de Argus abre su trato en modo entrega
   const [entregaMadre, setEntregaMadre] = useState(null)
+  const [comentaMadre, setComentaMadre] = useState(null)
   const [entregaArgus, setEntregaArgus] = useState(null)
   const [sphereGameActive, setSphereGameActive] = useState(false)
   // Guarda de secciones durante la partida (se define junto a sectionLabel).
@@ -2496,6 +2497,10 @@ function SiteApp() {
   const proyectoRapidoRef = useRef(null)
   // El que abrió M.A.D.R.E. (verProyectoDeMadre): al cerrarlo, lo comenta.
   const proyectoDeMadreRef = useRef(null)
+  // Lo comenta en cinemática (DialogoMadre en modo 'comenta', Oscar 2026-11-30: antes en su viñeta): se pide
+  // aquí y se abre con la home libre, ya de regreso en esta pestaña (los de enlace se abren en otra).
+  const comentaMadreRef = useRef(null)
+  const pedirComentarioMadre = useCallback((slug) => { comentaMadreRef.current = { slug, desde: performance.now() } }, [])
   proyectoRapidoRef.current = proyectoRapido
   const viajeRapidoRef = useRef(false)
   const proyectoListoRef = useRef(null)
@@ -2554,9 +2559,9 @@ function SiteApp() {
       // En la completa la escena estaba en pausa: que vuelva a dibujar antes de abrir.
       await new Promise((listo) => requestAnimationFrame(() => requestAnimationFrame(VERSION_RAPIDA ? listo : () => requestAnimationFrame(listo))))
       await irisOpen({ x: window.innerWidth / 2, y: window.innerHeight * 0.55 })
-      // si te lo enseñó M.A.D.R.E., lo comenta en su viñeta
+      // si te lo enseñó M.A.D.R.E., lo comenta en su diálogo
       // (y cuenta para la misión del iPad: lib/misionesOfrenda.js)
-      if (proyectoDeMadreRef.current === cerrado) comentarProyecto(cerrado)
+      if (proyectoDeMadreRef.current === cerrado && comentarProyecto(cerrado)) pedirComentarioMadre(cerrado)
     } finally {
       viajeRapidoRef.current = false
       proyectoDeMadreRef.current = null
@@ -2624,6 +2629,7 @@ function SiteApp() {
     // si se corta la bienvenida, que la UI no se quede esperándola
     if (dialogoModo === 'bienvenida') { setDialogoModo('charla'); markTutorialShown() }
     if (dialogoModo === 'entrega') { setDialogoModo('charla'); setEntregaMadre(null) }
+    if (dialogoModo === 'comenta') { setDialogoModo('charla'); setComentaMadre(null) }
   }, [dialogoDron, dialogoModo, section, sphereGameActive, customizeOpen, transitionState.active, markTutorialShown])
 
   // Argus: su escena del trato solo con Skulley dentro de su radio (argus.cerca,
@@ -2699,6 +2705,28 @@ function SiteApp() {
     }
     const id = setInterval(() => intentarEntrega(puedeEntregarRef.current, abrir), 1500)
     return () => clearInterval(id)
+  }, [])
+  // El comentario del proyecto que te enseñó M.A.D.R.E.: `COMENTA_MS` después de pedirlo o de regresar a esta
+  // pestaña, con la home libre; pasado `vence`, ya no.
+  useEffect(() => {
+    const COMENTA_MS = 800
+    const vence = 10 * 60 * 1000
+    let visibleDesde = document.visibilityState === 'visible' ? 0 : Infinity
+    const vis = () => { visibleDesde = document.visibilityState === 'visible' ? performance.now() : Infinity }
+    document.addEventListener('visibilitychange', vis)
+    if (import.meta.env.DEV) window.__madreComenta = (slug) => { comentaMadreRef.current = { slug, desde: performance.now() } }
+    const id = setInterval(() => {
+      const p = comentaMadreRef.current
+      if (!p) return
+      const ahora = performance.now()
+      if (ahora - p.desde > vence) { comentaMadreRef.current = null; return }
+      if (!puedeEntregarRef.current || ahora - Math.max(p.desde, visibleDesde) < COMENTA_MS) return
+      comentaMadreRef.current = null
+      setComentaMadre(p.slug)
+      setDialogoModo('comenta')
+      setDialogoDron(true)
+    }, 250)
+    return () => { clearInterval(id); document.removeEventListener('visibilitychange', vis) }
   }, [])
   useEffect(() => {
     if (!zoidianDialogOpen || !(section !== 'home' || sphereGameActive || customizeOpen || transitionState.active)) return
@@ -4321,10 +4349,13 @@ function SiteApp() {
           <DialogoMadre
             modo={dialogoModo}
             entrega={entregaMadre}
+            comenta={comentaMadre}
             onVerProyecto={verProyectoDeMadre}
+            onComentar={pedirComentarioMadre}
             onClose={() => {
               setDialogoDron(false)
               if (dialogoModo === 'entrega') { setDialogoModo('charla'); setEntregaMadre(null) }
+              if (dialogoModo === 'comenta') { setDialogoModo('charla'); setComentaMadre(null) }
               if (dialogoModo === 'bienvenida') {
                 setDialogoModo('charla')
                 setTimeout(() => setTutorialOpen(true), 250)

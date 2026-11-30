@@ -42,6 +42,9 @@ const VER_R = 9            // a esta distancia se detiene y voltea a ver a Skull
 const CERCA_R = 6          // dentro de esto se puede abrir la charla
 const CERCA_SALE = 7.5
 const GLOBO_R = 11         // con Skulley así de cerca suelta frases
+// Habla cuando Skulley se le acerca y, si se queda, de vez en cuando (Oscar, 2026-11-30: "el tipo no se calla";
+// antes era cada 11 a 20 s): `llega` s después de entrar al radio, si la última llegada fue hace más de `otraLlegada`
+const GLOBOS = { llega: 0.8, otraLlegada: 25, cada: [45, 75] }
 const GIRO_VEL = 2.4       // rad/s al voltear en su lugar
 const GESTOS = [['Pensar', 3], ['Encogerse', 3], ['Risa', 1]]
 export const PASEO_NPC = {
@@ -112,7 +115,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     modo: 'quieto', ruta: null, iRuta: 0, v: 0, tMarcha: 0, frenaT: 0, vFrena: 0, armado: false, fasePrev: 0,
     quietoHasta: 4 + Math.random() * 6, skulleyEn: -99, saludoPend: false,
     clip: 'Idle', gesto: false, saludoEn: -99, gestoEn: 14 + Math.random() * 8,
-    globoEn: 6 + Math.random() * 5, hablando: false, dialogo: false, pedido: null, t: 0,
+    globoEn: 6 + Math.random() * 5, globoDentro: false, llegadaEn: -99, hablando: false, dialogo: false, pedido: null, t: 0,
     quemaT0: -1, quemado: 0,
   })
   // su círculo sólido (Skulley resbala alrededor, las esferas rebotan): se mueve con él y se vuelve a
@@ -495,9 +498,15 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     }
     H.pos.set(e.pos.x, ALIEN_HOME.alto * 0.75, e.pos.z)
 
-    // ---- su globo, con Skulley cerca
-    if (!ocupado && e.modo !== 'quemado' && !e.hablando && d < GLOBO_R && e.t > e.globoEn) {
-      e.globoEn = e.t + 11 + Math.random() * 9
+    // ---- su globo: al llegar Skulley y, si se queda, de vez en cuando
+    const dentro = d < GLOBO_R
+    if (dentro && !e.globoDentro && e.t - e.llegadaEn > GLOBOS.otraLlegada) {
+      e.llegadaEn = e.t
+      e.globoEn = Math.min(e.globoEn, e.t + GLOBOS.llega)
+    }
+    e.globoDentro = dentro
+    if (!ocupado && e.modo !== 'quemado' && !e.hablando && dentro && e.t > e.globoEn) {
+      e.globoEn = e.t + entre(GLOBOS.cada)
       decir(sacarAlien(langRef.current, 'globos'), { alAcabar: reaccionar })
     }
   })

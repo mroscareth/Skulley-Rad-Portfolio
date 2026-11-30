@@ -11,7 +11,6 @@
 // Sin three: lo leen App, DialogoMadre y el toast.
 
 import { MISIONES_ABIERTAS, OFRENDAS, conseguirOfrenda, ofrendaPuesta, ofrendaEnMano, fusionarOfrendas, EVENTO_OFRENDAS } from './ofrendas.js'
-import { avisarDron } from './droneNpc.js'
 import { argus, avisarArgus } from './argusNpc.js'
 import { escuchar as escucharJuego } from './juegoEsferas.js'
 import scoreStore from './scoreStore.js'
@@ -195,12 +194,12 @@ export function proyectoVistoConMadre(slug) {
 
 const intento = {}
 
-/** Regresaste de un proyecto que te enseñó M.A.D.R.E.: lo cuenta y ella lo comenta; con el tercero no lo
- * comenta: se abre su cinemática con el iPad (`intentarEntrega`). */
+/** Regresaste de un proyecto que te enseñó M.A.D.R.E.: lo cuenta y dice si ella lo comenta (App abre su
+ * diálogo en modo 'comenta'); con el tercero no: se abre su cinemática con el iPad (`intentarEntrega`). */
 export function comentarProyecto(slug) {
-  if (!slug) return
+  if (!slug) return false
   proyectoVistoConMadre(slug)
-  if (entregaPendiente('madre') !== 'ipad') avisarDron({ comenta: slug })
+  return entregaPendiente('madre') !== 'ipad'
 }
 
 let quemados = 0
