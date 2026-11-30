@@ -126,6 +126,9 @@ function avisar(tipo, datos) {
 
 export const juego = {
   activo: false,
+  // El conteo antes del ¡YA! (lib/conteoPartida.js): la partida ya se ve, pero
+  // el reloj no corre, las esferas no se mueven y Skulley no se mueve ni patea.
+  conteo: false,
   // Tiempo de juego en segundos y lo que le queda al reloj.
   t: 0,
   reloj: RELOJ.inicio,
@@ -141,28 +144,46 @@ export const juego = {
   aciertos: 0,
 }
 
+// La partida o su conteo: lo que se guarda o se calla mientras se juega.
+export const enPartida = () => juego.activo || juego.conteo
+
 export const enFiebre = () => juego.activo && juego.t < juego.fiebreHasta
 export const portalEnLlamas = () => (juego.activo && juego.fuego ? juego.fuego.portal : null)
 
+const PARTIDA_NUEVA = () => ({
+  t: 0,
+  reloj: RELOJ.inicio,
+  racha: 0,
+  mult: 1,
+  fiebreHasta: 0,
+  fuego: null,
+  siguiente: 0,
+  esferas: OLEADA.inicio,
+  aciertos: 0,
+})
+
+// El conteo: la partida se pone como al empezar (el reloj lleno, las esferas de
+// la primera oleada) sin correr todavía.
+export function prepararJuego() {
+  Object.assign(juego, PARTIDA_NUEVA(), { activo: false, conteo: true, calendario: [] })
+  avisar('preparar', { reloj: juego.reloj })
+}
+
 export function iniciarJuego(calendario) {
-  Object.assign(juego, {
+  Object.assign(juego, PARTIDA_NUEVA(), {
     activo: true,
-    t: 0,
-    reloj: RELOJ.inicio,
-    racha: 0,
-    mult: 1,
-    fiebreHasta: 0,
-    fuego: null,
+    conteo: false,
     calendario: Array.isArray(calendario) ? calendario : [],
-    siguiente: 0,
-    esferas: OLEADA.inicio,
-    aciertos: 0,
   })
   avisar('inicio', { reloj: juego.reloj })
 }
 
 export function detenerJuego() {
   juego.esferas = OLEADA.libre
+  if (juego.conteo) {
+    juego.conteo = false
+    avisar('conteo-cancelado', {})
+  }
   if (!juego.activo) return
   juego.activo = false
   juego.fuego = null

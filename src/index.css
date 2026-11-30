@@ -2875,6 +2875,76 @@ body.shop-cart-open > #root {
 .juego-aviso--gris .juego-aviso__titulo { color: #fff; font-size: clamp(1.4rem, 3vw, 2.2rem); }
 .juego-aviso--amarillo .juego-aviso__titulo { font-size: clamp(3rem, 8vw, 6rem); }
 .juego-aviso--oleada .juego-aviso__titulo { color: #22e3ff; }
+/* El conteo antes del reloj (JuegoHUD, lib/conteoPartida.js): las orillas de la
+   escena se oscurecen debajo del HUD y cada número cae enorme al centro; llega en
+   runas y se glitchea a letras. El ¡YA! va en amarillo y sale creciendo mientras la
+   oscuridad se va. */
+.juego-conteo {
+  position: fixed;
+  inset: 0;
+  z-index: 999987;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+.juego-conteo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, rgba(13, 7, 20, 0) 38%, rgba(13, 7, 20, 0.6) 100%);
+  animation: juego-conteo-entra 0.45s ease-out both;
+}
+.juego-conteo--sale::before {
+  animation: juego-conteo-sale 0.5s ease-in both;
+}
+.juego-conteo__num {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: min(34vh, 60vw);
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  -webkit-text-stroke: 0.06em #0d0714;
+  paint-order: stroke fill;
+  text-shadow: 0 0.06em 0 #0d0714;
+  animation: juego-conteo-num 0.95s linear both;
+}
+.juego-conteo__num--ya {
+  font-size: min(26vh, 22vw);
+  color: var(--amarillo);
+  animation-name: juego-conteo-ya;
+  animation-duration: 0.9s;
+}
+/* En runas: los números son los numerales mayas de SKULLEYGLYPH (gotas). Sin
+   letter-spacing, como los avisos. */
+.juego-conteo__num--runas {
+  font-family: 'Skulley Glyph Variable Bold', 'Skulley Glyph Variable', var(--font-display);
+  letter-spacing: 0;
+}
+@keyframes juego-conteo-entra {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes juego-conteo-sale {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes juego-conteo-num {
+  0% { opacity: 0; transform: scale(2.1); animation-timing-function: cubic-bezier(0.2, 0, 0.4, 1); }
+  16% { opacity: 1; transform: scale(0.9); animation-timing-function: ease-out; }
+  28% { transform: scale(1.05); animation-timing-function: ease-in-out; }
+  40% { transform: scale(1); }
+  80% { opacity: 1; transform: scale(1); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: scale(0.82); }
+}
+@keyframes juego-conteo-ya {
+  0% { opacity: 0; transform: scale(2.3); animation-timing-function: cubic-bezier(0.2, 0, 0.4, 1); }
+  15% { opacity: 1; transform: scale(0.88); animation-timing-function: ease-out; }
+  28% { transform: scale(1.08); animation-timing-function: ease-in-out; }
+  42% { transform: scale(1); }
+  70% { opacity: 1; transform: scale(1.04); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: scale(1.5); }
+}
 /* Los ojos de M.A.D.R.E. cuando se hace trampa (OjosMadreJuego): encima del
    juego y debajo del HUD; ni el canvas ni nada adentro recibe el puntero. */
 .ojos-madre-juego,
@@ -2939,7 +3009,8 @@ body.shop-cart-open > #root {
   100% { transform: scale(1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .juego-reloj, .juego-reloj--urgente, .juego-bono, .juego-aviso, .juego-fiebre, .juego-mult { animation: none !important; }
+  .juego-reloj, .juego-reloj--urgente, .juego-bono, .juego-aviso, .juego-fiebre, .juego-mult,
+  .juego-conteo::before, .juego-conteo__num { animation: none !important; }
 }
 
 /* ═══════════════════════════════════════════════════════════════════

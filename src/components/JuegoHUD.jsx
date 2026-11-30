@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { escuchar, juego, RELOJ, FUEGO } from '../lib/juegoEsferas.js'
+import { CONTEO } from '../lib/conteoPartida.js'
 import { playTic, playChicharra } from '../lib/juegoSonidos.js'
 import { useGlitchRunas, textoGlitch } from '../hooks/useGlitchRunas.js'
 
@@ -13,6 +14,23 @@ function TituloGlitch({ texto, ms }) {
   useEffect(() => { disparar() }, [disparar])
   return (
     <p className={`juego-aviso__titulo${fase?.letras ? '' : ' juego-aviso__titulo--runas'}${fase?.tiembla ? ' glitch-runas' : ''}`}>
+      {textoGlitch(texto, fase)}
+    </p>
+  )
+}
+
+// El conteo antes del reloj (lib/conteoPartida.js): cada número cae en runas (el
+// numeral maya de SKULLEYGLYPH), se lee un instante (CONTEO.runas) y se glitchea a
+// letras con el mismo glitch de los avisos, pero no regresa a runas: el siguiente lo
+// releva.
+function NumeroConteo({ texto, ya }) {
+  const { fase, disparar } = useGlitchRunas(true, { sonido: false, sostieneMs: 60000 })
+  useEffect(() => {
+    const id = setTimeout(disparar, CONTEO.runas * 1000)
+    return () => clearTimeout(id)
+  }, [disparar])
+  return (
+    <p className={`juego-conteo__num${ya ? ' juego-conteo__num--ya' : ''}${fase?.letras ? '' : ' juego-conteo__num--runas'}${fase?.tiembla ? ' glitch-runas' : ''}`}>
       {textoGlitch(texto, fase)}
     </p>
   )
@@ -39,6 +57,7 @@ const TEXTOS = {
     oleada: (n) => `¡+${n} ESFERAS!`,
     oleadaSub: (total) => `Ya hay ${total} en juego`,
     reloj: 'Tiempo',
+    ya: '¡YA!',
   },
   en: {
     fiebre: 'FEVER!',
@@ -53,6 +72,7 @@ const TEXTOS = {
     oleada: (n) => `+${n} SPHERES!`,
     oleadaSub: (total) => `${total} in play now`,
     reloj: 'Time',
+    ya: 'GO!',
   },
 }
 
@@ -66,8 +86,11 @@ function JuegoHUD({ isCompactUi = false, lang = 'es', sectionLabel = {} }) {
   const [aviso, setAviso] = useState(null)
   // Segundos ganados o perdidos que suben junto al reloj.
   const [bonos, setBonos] = useState([])
+  // El conteo: { n, id } (n = null antes del 3, 0 en el ¡YA!) mientras dura.
+  const [conteo, setConteo] = useState(() => (juego.conteo ? { n: null, id: 0 } : null))
   const idRef = useRef(0)
   const avisoTimer = useRef(null)
+  const conteoTimer = useRef(null)
   const trRef = useRef(tr)
   trRef.current = tr
   const labelRef = useRef(sectionLabel)
@@ -82,7 +105,18 @@ function JuegoHUD({ isCompactUi = false, lang = 'es', sectionLabel = {} }) {
     }
     const quitar = escuchar((tipo, d) => {
       const t = trRef.current
-      if (tipo === 'inicio') {
+      if (tipo === 'preparar') {
+        setReloj(Math.ceil(d.reloj))
+        setConteo({ n: null, id: 0 })
+      } else if (tipo === 'conteo') {
+        idRef.current += 1
+        setConteo({ n: d.n, id: idRef.current })
+        clearTimeout(conteoTimer.current)
+        if (d.n === 0) conteoTimer.current = setTimeout(() => setConteo(null), CONTEO.ya * 1000)
+      } else if (tipo === 'conteo-cancelado') {
+        clearTimeout(conteoTimer.current)
+        setConteo(null)
+      } else if (tipo === 'inicio') {
         setReloj(Math.ceil(d.reloj))
         setFiebre(false)
         setAviso(null)
@@ -126,6 +160,7 @@ function JuegoHUD({ isCompactUi = false, lang = 'es', sectionLabel = {} }) {
     return () => {
       quitar()
       clearTimeout(avisoTimer.current)
+      clearTimeout(conteoTimer.current)
     }
   }, [])
 
@@ -149,6 +184,13 @@ function JuegoHUD({ isCompactUi = false, lang = 'es', sectionLabel = {} }) {
           ))}
         </div>
       </div>
+      {conteo && (
+        <div className={`juego-conteo${conteo.n === 0 ? ' juego-conteo--sale' : ''}`} role="status">
+          {conteo.n != null && (
+            <NumeroConteo key={conteo.id} texto={conteo.n === 0 ? tr.ya : String(conteo.n)} ya={conteo.n === 0} />
+          )}
+        </div>
+      )}
       {aviso && (
         <div key={aviso.id} className={`juego-aviso juego-aviso--${aviso.tono}`} style={{ top: arriba + 88 }} role="status">
           <TituloGlitch texto={aviso.titulo} ms={aviso.ms} />

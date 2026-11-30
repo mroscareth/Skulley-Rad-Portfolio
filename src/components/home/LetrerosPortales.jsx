@@ -7,7 +7,7 @@ import { cargarGrupoEstilo, copiaLocal } from '../../lib/cargarEstilo.js'
 import { setObstaculosExtra } from '../../lib/obstaculosHome.js'
 import { sectionColors } from '../../lib/appHelpers.js'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
-import { juego } from '../../lib/juegoEsferas.js'
+import { enPartida } from '../../lib/juegoEsferas.js'
 
 // Un letrero de neón de doble cara detrás de cada portal (Oscar, 2026-11-24: "se va a ver más
 // cyberpunk"; reemplazó a los hitos labrados, que a su vez reemplazaron a los menhires). El nombre de
@@ -241,7 +241,8 @@ export default function LetrerosPortales({ portales, portalMixMap, visible = tru
     const dt = Math.min(delta, 0.05)
     const t = state.clock.elapsedTime
     const G = LETREROS.guarda
-    const quiere = juego.activo ? 1 : 0
+    // se guardan desde el conteo de la partida: el ¡YA! los encuentra ya en su fosa
+    const quiere = enPartida() ? 1 : 0
     let alguno = false
     for (const L of letreros.current) {
       const f = L.fosoDe?.[lang] || Object.values(L.fosoDe || {})[0]

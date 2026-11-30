@@ -196,7 +196,8 @@ import useSkinSystem from './game/useSkinSystem.js'
 import useTicketDiscount from './hooks/useTicketDiscount.js'
 import { useShopCartCtx } from './lib/shopCartContext.jsx'
 import { startGameSession, endGameSession } from './lib/gameSession.js'
-import { iniciarJuego, detenerJuego, escuchar as escucharJuego } from './lib/juegoEsferas.js'
+import { iniciarJuego, detenerJuego, escuchar as escucharJuego, juego } from './lib/juegoEsferas.js'
+import { empezarConteo } from './lib/conteoPartida.js'
 import { castigarConDron, avisarDron } from './lib/droneNpc.js'
 import { EVENTO_GANADA, EVENTO_QUEST, comentarProyecto, intentarEntrega, misionesAbiertas, llavesQuest, fusionarQuest } from './lib/misionesOfrenda.js'
 import { EVENTO_OFRENDAS, TOTAL_OFRENDAS, nivelOfrenda } from './lib/ofrendas.js'
@@ -614,6 +615,8 @@ function SiteApp() {
   terminarPartidaRef.current = () => {
     // Ya terminó (END GAME mientras corría el aviso del tiempo).
     if (!sphereGameActive) return
+    // END GAME en el conteo: todavía no se jugaba nada, se cancela sin fin de partida.
+    if (juego.conteo) { setSphereGameActive(false); return }
     const finalScore = scoreStore.get()
     detenerJuego()
     try { endGameSession(finalScore, getRewardTier(finalScore)?.tier, { authenticated }) } catch { }
@@ -2702,11 +2705,14 @@ function SiteApp() {
     setZoidianDialogOpen(false)
     setEntregaArgus(null)
   }, [zoidianDialogOpen, section, sphereGameActive, customizeOpen, transitionState.active])
+  // La partida y su boleto arrancan en el ¡YA! del conteo (lib/conteoPartida.js).
   const empezarPartida = useCallback(() => {
     setSphereGameActive(true)
     scoreStore.reset()
-    startGameSession()
-    iniciarJuego([])
+    empezarConteo(() => {
+      startGameSession()
+      iniciarJuego([])
+    })
   }, [])
 
   // Volver al inicio: la pantalla principal (/), con la cortinilla.
@@ -4388,9 +4394,7 @@ function SiteApp() {
           cheatAlertProcessingRef.current = false
           if (cheatAlertDismissTimerRef.current) clearTimeout(cheatAlertDismissTimerRef.current)
           setCheatAlertVisible(false)
-          setSphereGameActive(true)
-          startGameSession()
-          iniciarJuego([])
+          empezarPartida()
         }}
       />
       {/* Mobile HUD: joystick + horizontal power bar (hamburger breakpoint, HOME, orb off).

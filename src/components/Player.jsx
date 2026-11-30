@@ -58,7 +58,7 @@ import { tickPantallaMochila } from '../lib/mochilaTraductor.js'
 import { sacarDeObstaculos, sacarAlClaro } from '../lib/obstaculosHome.js'
 import { avisarExplosion } from '../lib/explosionesHome.js'
 import { caidaRetenida } from '../lib/caidaHome.js'
-import { juego } from '../lib/juegoEsferas.js'
+import { juego, enPartida } from '../lib/juegoEsferas.js'
 import { SIESTA, URL_IDLES, URL_COBIJA, URL_GUITARRA, URL_PUA, GUITARRA, CLIP_IDLE, siesta, ponerEstado, respiracion } from '../lib/siestaSkulley.js'
 import CobijaSkulley from './home/CobijaSkulley.jsx'
 import { sonarRonquido, sonarSilbido, sonarPuf, sonarRasgueo, sonarCaeGuitarra, sonarCachaGuitarra } from '../lib/siestaSonidos.js'
@@ -4998,7 +4998,7 @@ export default function Player({
     // fácil de romper con layouts raros.
     const isSpace = (e) => e && (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar')
     const onKeyDown = (e) => {
-      if (!e || e.repeat || !isSpace(e) || !powerEnabledRef.current) return
+      if (!e || e.repeat || !isSpace(e) || !powerEnabledRef.current || juego.conteo) return
       if (idleRef.current.bloquea) { idleRef.current.despierta = true; return }
       const tag = (e.target?.tagName || '').toLowerCase()
       if (tag === 'input' || tag === 'textarea' || e.target?.isContentEditable) return
@@ -5909,7 +5909,7 @@ export default function Player({
     const l = laserRef.current
     const permitido = homeLanded && powerEnabledRef.current && !customizeActiveRef.current
       && !orbActiveRef.current && !showOrbRef.current && !disassembleActiveRef.current
-      && !eggActiveRef.current && !juego.activo
+      && !eggActiveRef.current && !enPartida()
     const ocupado = quiereMover || I.despierta || k.charging || k.t >= 0 || (l.phase && l.phase !== 'off')
     I.despierta = false
     if (!A) {
@@ -6086,7 +6086,7 @@ export default function Player({
       const tag = (el?.tagName || '').toLowerCase()
       return tag === 'input' || tag === 'textarea' || !!el?.isContentEditable
     })()
-    const powerBlocked = typing || customizeActiveRef.current || !powerEnabledRef.current || idleRef.current.bloquea
+    const powerBlocked = typing || customizeActiveRef.current || !powerEnabledRef.current || idleRef.current.bloquea || juego.conteo
     const pressed = !!keyboard?.action && !powerBlocked
     // --- IMPROVED DELTA SMOOTHING ---
     // Wider limits: 1/144 (high refresh) to 1/10 (100ms, very low FPS)
@@ -6740,6 +6740,8 @@ export default function Player({
     // Customizer abierto: congela la locomoción (sin early-return → idle y el
     // simulador siguen vivos; solo se anula el input para que no camine).
     if (customizeActiveRef.current) { xInputRaw = 0; zInputRaw = 0; inputMag = 0 }
+    // El conteo de la partida (lib/conteoPartida.js): quieto hasta el ¡YA!.
+    if (juego.conteo) { xInputRaw = 0; zInputRaw = 0; inputMag = 0 }
     // Los idles: acostado (o levantándose) no camina; lo que quisiera moverlo lo despierta.
     pasoIdles(dtRaw, inputMag > 0 || !!keyboard.action)
     if (idleRef.current.bloquea) { xInputRaw = 0; zInputRaw = 0; inputMag = 0 }

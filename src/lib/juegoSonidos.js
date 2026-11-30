@@ -9,6 +9,9 @@
 //   - carambola: dos tacazos de billar y un "ding"; doblete: el ding doble.
 //   - portal en llamas: llamarada que crece.
 //   - reloj: un tic seco cada segundo en los últimos diez y una chicharra al final.
+//   - conteo (lib/conteoPartida.js): en cada número, un golpe con un pitido en sol;
+//     en el ¡YA!, el mismo pitido una cuarta arriba que resuelve en do con un acorde
+//     de campanas y un barrido que sube.
 // Nada por debajo de ~250 Hz: las bocinas de laptop y celular no dan graves.
 
 import { getSfxBus, getNoiseBuffer } from './sfx.js'
@@ -57,11 +60,12 @@ function campana(ctx, out, t, f, pico = 0.18, dur = 0.5) {
   nota(ctx, out, t, { f: f * 2.76, pico: pico * 0.35, dur: dur * 0.5 })
 }
 
-function suena(voz, datos, vol = 1, largo = 1.6) {
-  const bus = getSfxBus()
+// `d` = { ctx, out } para medirlo en un OfflineAudioContext contra la música.
+function suena(voz, datos, vol = 1, largo = 1.6, d = null) {
+  const bus = d || getSfxBus()
   if (!bus) return
   const { ctx, out } = bus
-  if (ctx.state !== 'running') return
+  if (!d && ctx.state !== 'running') return
   try {
     const g = ctx.createGain()
     g.gain.value = vol
@@ -147,6 +151,31 @@ function chicharra(ctx, out, t) {
   nota(ctx, out, t, { f: 330, tipo: 'sawtooth', pico: 0.12, dur: 0.75 })
   nota(ctx, out, t, { f: 336, tipo: 'sawtooth', pico: 0.12, dur: 0.75 })
 }
+
+const SOL = 783.99
+
+function conteoNumero(ctx, out, t) {
+  soplo(ctx, out, t, { de: 5200, a: 2400, q: 1.2, pico: 0.08, dur: 0.05 })
+  nota(ctx, out, t, { f: 560, f2: 290, tipo: 'triangle', pico: 0.15, dur: 0.14 })
+  nota(ctx, out, t, { f: SOL, tipo: 'square', pico: 0.07, dur: 0.32 })
+  nota(ctx, out, t, { f: SOL, pico: 0.2, dur: 0.5 })
+}
+
+function conteoArranque(ctx, out, t) {
+  soplo(ctx, out, t, { de: 420, a: 6200, q: 0.7, pico: 0.22, dur: 0.5 })
+  nota(ctx, out, t, { f: 640, f2: 280, tipo: 'triangle', pico: 0.26, dur: 0.22 })
+  nota(ctx, out, t, { f: DO * 2, tipo: 'square', pico: 0.07, dur: 0.55 })
+  nota(ctx, out, t, { f: DO * 2, pico: 0.16, dur: 0.8 })
+  ;[12, 16, 19, 24].forEach((s, i) => campana(ctx, out, t + 0.04 + i * 0.035, semis(s), 0.12, 1.1))
+}
+
+// El nivel de los dos, medido con ponderación K contra la música (~-23.6 LUFS, mezcla.js) con la
+// cadena del bus: cada número como la patada (+4.4 dB) y el ¡YA! más arriba (+5.9). Se midió con el
+// bus ya sonando medio segundo antes: recién creado, el limitador se come el golpe de un sonido corto.
+export const NIVEL_CONTEO = { numero: 1.45, arranque: 1 }
+
+export const playConteoNumero = (d = null) => suena(conteoNumero, {}, NIVEL_CONTEO.numero, 0.6, d)
+export const playConteoArranque = (d = null) => suena(conteoArranque, {}, NIVEL_CONTEO.arranque, 1.6, d)
 
 export const playSubeRacha = (mult) => suena(subeRacha, { mult }, 1.1)
 export const playRompeRacha = () => suena(rompeRacha, {}, 1)

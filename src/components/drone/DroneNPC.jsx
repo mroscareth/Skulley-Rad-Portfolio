@@ -706,7 +706,8 @@ export default function DroneNPC({
   useEffect(() => escucharJuego((tipo, d) => {
     const P = partidaRef.current
     const ahora = performance.now() / 1000
-    if (tipo === 'inicio') {
+    // desde el conteo (lib/conteoPartida.js): no juzga con lo de la partida anterior
+    if (tipo === 'preparar' || tipo === 'inicio') {
       P.capturas = []
       P.ultimaCaptura = 0
       P.ultimoAcierto = ahora

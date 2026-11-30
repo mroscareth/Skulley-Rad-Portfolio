@@ -6,6 +6,7 @@
 //   · la fila es corta y caduca: cada frase dice cuánto puede esperar (`espera`) y lo viejo se tira, para
 //     que nada salga fuera de contexto; si alguien ya tenía frase en la fila, la nueva la reemplaza;
 //   · mientras hay una charla abierta (las barras de cine) la fila se pausa y se vacía;
+//   · en el conteo de la partida (lib/conteoPartida.js) nadie habla: lo que se pida se tira;
 //   · un susto sí corta (Oscar, 2026-11-25: "eso sí debería ser un shock moment que corte los
 //     diálogos"): un rayo que le pega a alguien sin guion o el despiece de Skulley llaman `choque()`:
 //     todos se callan de golpe, la fila se vacía y hay un respiro (`silencioChoque`) antes de que
@@ -41,6 +42,7 @@ const st = {
   libreEn: 0,
   fila: [],         // { quien, texto, iniciar, d, caduca, prioridad }
   pausa: false,
+  callado: false,
   vigia: 0,
 }
 const completadores = new Set()
@@ -49,7 +51,7 @@ const oyentesChoque = new Set()
 
 function puede() {
   const t = ahora()
-  return !st.pausa && (!st.habla || t >= st.habla.hasta) && t >= st.libreEn
+  return !st.pausa && !st.callado && (!st.habla || t >= st.habla.hasta) && t >= st.libreEn
 }
 
 function arrancar(p) {
@@ -75,6 +77,7 @@ function vigilar() {
  * `prioridad` ordena la fila (lo que provocó el jugador va antes; los trozos de una misma frase, más).
  */
 export function pedirTurno({ quien, texto, iniciar, espera = TURNO.esperaDef, prioridad = 0 }) {
+  if (st.callado) return false
   const d = tiempoLinea(texto)
   const p = { quien, texto, iniciar, d, caduca: ahora() + espera, prioridad }
   if (!st.fila.length && puede()) { arrancar(p); return true }
@@ -116,6 +119,13 @@ export function hablandoTexto() {
 export function pausarTurnos(on) {
   st.pausa = Boolean(on)
   if (st.pausa) st.fila = []
+  else st.libreEn = Math.max(st.libreEn, ahora() + TURNO.entre)
+}
+
+/** El conteo de la partida: nadie pide turno mientras dura (lo que se pida se tira, no espera al ¡YA!). */
+export function callarTurnos(on) {
+  st.callado = Boolean(on)
+  if (st.callado) st.fila = []
   else st.libreEn = Math.max(st.libreEn, ahora() + TURNO.entre)
 }
 

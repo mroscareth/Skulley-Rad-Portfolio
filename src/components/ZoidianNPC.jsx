@@ -12,7 +12,7 @@ import { sectionColors } from '../lib/appHelpers.js'
 import SpeechBubble3D from './SpeechBubble3D.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { playSfx } from '../lib/sfx.js'
-import { escuchar as escucharJuego, juego } from '../lib/juegoEsferas.js'
+import { escuchar as escucharJuego, enPartida } from '../lib/juegoEsferas.js'
 import { crearMaterialMochila, crearCaraMochila } from './argus/pantallaMochila.js'
 import { crearRelojHolograma } from './argus/relojHolograma.js'
 import { argus, escucharArgus, avisarArgus, picarArgus, picarArgusLejos, argusEnojado, animoArgus } from '../lib/argusNpc.js'
@@ -1178,7 +1178,7 @@ export default function ZoidianNPC({
     if (msg.dice) decirRef.current?.(null, { texto: msg.dice, delay: 0, tomado: true })
     // le debe una ofrenda a Skulley y está lejos (lib/misionesOfrenda.js `intentarEntrega`): lo llama de vez
     // en cuando para que vaya. La entrega es su trato en modo 'entrega' (ZoidianDialog), en cinemática.
-    if (msg.llamaOfrenda && !d.on && !d.escena && !juego.activo && !argusEnojado()) {
+    if (msg.llamaOfrenda && !d.on && !d.escena && !enPartida() && !argusEnojado()) {
       const p = lookAtRef?.current?.position
       const dist = p ? Math.hypot(p.x - argus.pos.x, p.z - argus.pos.z) : Infinity
       const ahora = performance.now() / 1000
@@ -1537,7 +1537,7 @@ export default function ZoidianNPC({
   const handleClick = (e) => {
     e.stopPropagation()
     // en la partida no se platica (App no abre la escena) y no cuenta
-    if (dialogoRef.current.on || juego.activo) return
+    if (dialogoRef.current.on || enPartida()) return
     const r = argus.cerca ? picarArgus() : picarArgusLejos()
     if (r.tipo === 'charla') {
       try { onClick?.() } catch { }

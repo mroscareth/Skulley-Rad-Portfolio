@@ -527,6 +527,7 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
   const handleSpherePointerDown = (e, idx) => {
     // Oculta esperando su oleada: el raycast de three no se salta lo invisible.
     if (orbsRef.current[idx]?._inactiva) return
+    if (gameActiveRef.current && juego.conteo) return
     // La dorada con el cursor es trampa grave: castigo inmediato (Oscar). Ni se
     // levanta.
     if (gameActiveRef.current && orbsRef.current[idx]?._dorada) {
@@ -1159,6 +1160,9 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
 
     // ── Juego de esferas: reloj, calendario, dorada y portal en llamas ──
     const jugando = gameActive && juego.activo
+    // El conteo de la partida (lib/conteoPartida.js): ya son las de la primera
+    // oleada, quietas hasta el ¡YA! (sin choques, capturas ni arrastre).
+    const congeladas = gameActive && juego.conteo
     const ahoraS = performance.now() / 1000
     const soltarDorada = (ms) => {
       const candidatas = orbsRef.current.filter((o) => !o._isCursed && !o._isDragging && !o._dorada && !o._thunderHidden && !o._inactiva)
@@ -1202,7 +1206,7 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
     // reaparecen en el centro; las que sobran se van con un estallido chico,
     // nunca la corrupta, la que arrastras ni la dorada.
     {
-      const deseadas = jugando ? juego.esferas : OLEADA.libre
+      const deseadas = jugando || congeladas ? juego.esferas : OLEADA.libre
       let activas = 0
       for (const s of orbsRef.current) if (!s._inactiva) activas += 1
       if (activas < deseadas) {
@@ -1339,6 +1343,15 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
       }
       s._thunderHidden = false
       if (s._isDragging) continue // Skip physics for sphere being dragged
+      if (congeladas) {
+        // La que venía en el aire termina de caer, derecho y sin rebote.
+        const piso = GROUND_Y + s.radius
+        s.vel.set(0, Math.min(0, s.vel.y) - GRAVITY * dt, 0)
+        s.pos.y = Math.max(piso, s.pos.y + s.vel.y * dt)
+        if (s.pos.y <= piso) s.vel.y = 0
+        s._visible = true
+        continue
+      }
       s.vel.y -= GRAVITY * dt
       s.pos.addScaledVector(s.vel, dt)
       if (s.spawnCooldown && s.spawnCooldown > 0) s.spawnCooldown = Math.max(0, s.spawnCooldown - dt)
@@ -1604,7 +1617,7 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
     // Sphere-to-sphere collisions
     const arr = orbsRef.current
     const tNowFrame = state.clock.elapsedTime
-    for (let i = 0; i < arr.length; i++) {
+    for (let i = 0; i < arr.length && !congeladas; i++) {
       for (let j = i + 1; j < arr.length; j++) {
         const a = arr[i]
         const b = arr[j]
@@ -1701,7 +1714,7 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
     // Portal capture (optimized — no object creation)
     // Uses a dwell timer so sphere-to-sphere micro-bounces inside a portal
     // don't prevent capture indefinitely.
-    if (portals && portals.length) {
+    if (portals && portals.length && !congeladas) {
       const SPEED_STOP = 0.06
       const DWELL_CAPTURE_TIME = 0.3 // seconds inside portal zone before force-capture
       const portalRad = portalRadius
