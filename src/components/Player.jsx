@@ -30,7 +30,7 @@ import {
   LASER_ARM_YAW, laserReachFor,
 } from '../lib/laserPose.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from '../lib/characterColors.js'
-import { URL_LENTES, URL_LENTES3D, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
 import { telaDe } from '../lib/telaProp.js'
 import { crearApartaManos } from '../lib/apartaManos.js'
 import { crearConstructorTela, colocarTela, pasoTela as pasoTelaSuelta, escribirTela, normalesDeMalla, bajoDe } from '../lib/telaSuelta.js'
@@ -54,6 +54,7 @@ import { applyNeonOrb } from '../lib/applyNeonOrb.js'
 import { rayoTocaDron, bolaAlEscudo, golpeEscudo } from '../lib/droneNpc.js'
 import { pasoCaminata } from '../lib/caminataAuto.js'
 import { cine } from '../lib/cinematicaOfrenda.js'
+import { tickPantallaMochila } from '../lib/mochilaTraductor.js'
 import { sacarDeObstaculos, sacarAlClaro } from '../lib/obstaculosHome.js'
 import { avisarExplosion } from '../lib/explosionesHome.js'
 import { caidaRetenida } from '../lib/caidaHome.js'
@@ -281,6 +282,9 @@ export default function Player({
   const munequerasGltf = useGLTF(URL_MUNEQUERAS, true)
   const beanieGltf = useGLTF(URL_BEANIE, true)
   const lentes3dGltf = useGLTF(URL_LENTES3D, true)
+  const mochilaGltf = useGLTF(URL_MOCHILA, true)
+  // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
+  useFrame(() => tickPantallaMochila())
   const correrGltf = useGLTF(URL_CORRER, true)
   const idleGltf = useGLTF(URL_IDLE, true)
   // la cobijita de la siesta (lib/siestaSkulley.js): con lo demás, para que el warm-up compile su material
@@ -318,6 +322,7 @@ export default function Player({
     try { ponerPantalones(s, pantalonesGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[pantalones]', e) }
     try { ponerMunequeras(s, munequerasGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[munequeras]', e) }
     try { ponerBeanie(s, beanieGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[beanie]', e) }
+    try { ponerMochila(s, mochilaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mochila]', e) }
     try { ponerGuitarra(s, guitarraGltf, puaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[guitarra]', e) }
     // Con los bóxers (o los pantalones), las manos se abren para no atravesarlos; con la chamarra, el
     // hoodie o la inflada, los brazos, para que las mangas no se metan al costado (se mide en reposo).
@@ -327,7 +332,7 @@ export default function Player({
       s.userData.apartaManos = crearApartaManos(s, (b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld))
     } catch { }
     return s
-  }, [originalScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, guitarraGltf, puaGltf])
+  }, [originalScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, guitarraGltf, puaGltf])
 
   // CRITICAL: Clone animation clips per scene swap. Three.js AnimationClips cache
   // PropertyBinding objects that reference specific skeleton nodes. When the scene
@@ -397,6 +402,8 @@ export default function Player({
         // por mesh (obj.visible), no por material.
         let isPupilMesh = false
         const cloned = mats.map((m) => {
+          // la pantalla de la mochila de Argus lleva su shader y sus uniforms compartidos (accesorios.js): tal cual
+          if (m?.userData?.pantallaMochila) return m
           try {
             const mm = (m && m.isMaterial && typeof m.clone === 'function') ? m.clone() : m
             // preserve skinning if applicable
@@ -1196,6 +1203,9 @@ export default function Player({
     for (let i = 0; i < pr.mallas.length; i++) {
       const m = pr.mallas[i]
       if (m.userData.deIdle) continue // la guitarra del solo: la muestra pasoIdles
+      // la mochila de Argus se queda fuera en la cinemática del final (él se acuesta en la cama; entra con un corte)
+      // y en la siesta que pida ella
+      if (m.userData.accesorio === 'mochila' && (cine.activo || siesta.estado !== 'nada')) { m.visible = false; continue }
       m.visible = libre && !!estado[m.userData.accesorio]
     }
   }
@@ -5950,7 +5960,9 @@ export default function Player({
       else if (I.fase === 'sale' && frac(A.sale) >= SIESTA.saleLibre) idleCortar(SIESTA.saleFundido)
     } else {
       I.quieto += dt
-      if (I.fase === 'nada' && I.total < 0.01 && !cine.activo) {
+      // con la mochila de Argus no hay solo ni siesta propios: el brazo del rasgueo cruza un tirante y,
+      // acostado, el disco se metería en el piso (medido en Blender, scripts/skulley-anim/mochila.py)
+      if (I.fase === 'nada' && I.total < 0.01 && !cine.activo && !accesoriosRef.current.mochila) {
         if (I.quieto >= SIESTA.dormirTras) idleEmpezar('entra', SIESTA.entraFundido)
         else if (I.quieto >= SIESTA.guitarraTras && !I.toco) {
           I.toco = true

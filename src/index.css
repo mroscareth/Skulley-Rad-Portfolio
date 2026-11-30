@@ -7339,6 +7339,8 @@ div:has(> #privy-dialog-backdrop) {
 .dlg-texto--runas { font-weight: 500; letter-spacing: 0; text-transform: uppercase; font-size: clamp(1.6rem, 2.4vw, 2.6rem); line-height: 1.22; }
 .dlg-texto--runas .dlg-texto-resto { visibility: hidden; }
 .dlg-nombre--runas { font-size: 1.3em; text-transform: uppercase; letter-spacing: 0; }
+/* con la mochila de Argus, lo que todavía no se traduce va en runas dentro del renglón en letras */
+.dlg-runas { font-weight: 500; letter-spacing: 0; text-transform: uppercase; font-size: 1.15em; }
 .dlg-menu ul {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

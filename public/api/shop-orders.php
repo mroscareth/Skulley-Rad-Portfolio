@@ -517,6 +517,13 @@ function handleRefund(): void
         )->rowCount();
         if ($restored) $note .= ' + ticket devuelto a la cuenta';
     }
+    // Igual con el ticket del juego (la mochila), si este pedido lo quemó. El
+    // logro del objeto se queda: no hace falta quitárselo.
+    $reward = (string)($order['reward'] ?? '');
+    if ($full && $reward !== '' && $order['profile_id'] !== null
+        && GameRewards::restore((int)$order['profile_id'], $reward, (int)$order['id'])) {
+        $note .= " + ticket del juego ({$reward}) devuelto a la cuenta";
+    }
     $updates['notes'] = trim((string)$order['notes'] . "\n" . $note);
     Database::update('shop_orders', $updates, 'id = ?', [(int)$order['id']]);
 

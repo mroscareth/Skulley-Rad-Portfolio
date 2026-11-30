@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { prepararCordones } from './cordonesHoodie.js'
 export { pasoCordones } from './cordonesHoodie.js'
+import { PANTALLA_MOCHILA } from './mochilaTraductor.js'
 
 // Props de Skulley hechos en Blender (Character/SkulleyRad.blend). Cada GLB trae
 // el prop en la pose de reposo, en las coordenadas del personaje: aquí se
@@ -12,7 +13,7 @@ export { pasoCordones } from './cordonesHoodie.js'
 // (CharacterNormalPass solo entinta SkinnedMesh), los fundidos de opacidad y
 // el despiece (Player despieza los nodos Egg_*: por eso se llama Egg_Lentes).
 // Estado (cuáles van puestos) y URLs, en un módulo sin three
-export { URL_LENTES, URL_LENTES3D, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
+export { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
 
 const MATERIALES_LENTES = {
   Lentes_Armazon: { color: 0x121212, roughness: 0.32, metalness: 0 },
@@ -81,6 +82,269 @@ export function ponerLentes3D(escena, gltf, hueso = 'headx') {
 
 /** La guitarra del solo como `Egg_Guitarra`, colgada del pecho (`spine_03x`), y su púa como `Egg_GuitarraPua`,
  *  del pulgar (`thumb3r`); `userData.deIdle`: las muestra el idle, no Customize. */
+// La mochila de Argus (Oscar, 2026-11-29; scripts/skulley-anim/mochila.py): el disco con pantalla de su espalda,
+// rígido en el pecho (spine_03, como la guitarra), con dos tirantes. La pantalla es la carita de Argus en su propio
+// shader (lib/mochilaTraductor.js): hace caras y, cuando traduce al Unemployed Alien, habla.
+const MATERIALES_MOCHILA = {
+  Mochila_Cuerpo: { color: 0x101014, roughness: 0.55, metalness: 0 },
+  Mochila_Aro: { color: 0x44444e, roughness: 0.45, metalness: 0 },
+  Mochila_Tirante: { color: 0x131318, roughness: 0.85, metalness: 0 },
+}
+const MOCHILA = { id: 'mochila', malla: 'Egg_Mochila', materiales: MATERIALES_MOCHILA, base: 'Mochila_Cuerpo', conUv: true, especial: { Mochila_Pantalla: materialPantallaMochila } }
+
+export function ponerMochila(escena, gltf) {
+  return ponerEnCabeza(escena, gltf, MOCHILA, 'spine_03x')
+}
+
+// La carita de la mochila de Skulley, en unidades de la pantalla (-1..1; x = la izquierda del dueño, vista desde
+// atrás). Sale del UV de la pantalla (mochila.py lo pone de 0 a 1; el GLB voltea la v). Los ojos son los del drone de
+// M.A.D.R.E. (lib/pantallaDrone.js; Oscar, 2026-11-29: "para los ojos básate en los que hiciste para M.A.D.R.E."): sus
+// pastillas, sus ^ ^ gruesos, la cuchilla filosa del enojo, el ojo chiquito y alzado con el ? de la confundida, los
+// taches que se mecen, la ceja caída con la lágrima de la tristeza, el parpadeo que se estira al abrir, los ojos que
+// se angostan al voltear y crece el del lado al que miran, las fallas de señal, la rejilla de LEDs y la luz roja del
+// enojo; más los de la mochila (corazones, estrellas, la tapa plana del aburrido). La boca es un tubo de globo de
+// payaso (Oscar: "que se vean más como tubos o globos, como esos globos con los que hacen figuritas"): grosor parejo,
+// puntas redondas y su brillo de globo en bandas, que se dobla en cada gesto (recto, en arco, en aro para la O, en D
+// para la risa), ondula, saca un globito de lengua o son las barras de ecualizador. Las expresiones, el parpadeo y la
+// mirada viven en lib/mochilaTraductor.js: aquí todo son uniforms (cambiar de cara no compila nada). Player y los
+// demás no la clonan (`userData.pantallaMochila`): los uniforms son los compartidos de PANTALLA_MOCHILA. Su clave de
+// programa es propia: con la de Argus ('pantallaMochila1') three le daba el programa de él, sin su dibujo.
+const PANTALLA_VERT_PARS = /* glsl */`
+varying vec2 vPantUv;
+`
+const PANTALLA_FRAG_PARS = /* glsl */`
+varying vec2 vPantUv;
+uniform float uTiempo;
+uniform float uBarras;
+uniform float uLatido;
+uniform float uGlitch;
+uniform float uRojo;
+uniform vec2 uMirar;
+uniform vec2 uCara;
+uniform vec4 uOjoA;     // abre (el parpadeo; de más, se estira), feliz (^; negativo, v), enojo (la cuchilla), triste
+uniform vec4 uOjoA2;    // alto de la tapa plana, escala, giro, cuánto sube
+uniform vec4 uOjoB;
+uniform vec4 uOjoB2;
+uniform vec2 uChicos;   // el ojo chiquito de la confundida, de cada lado
+uniform vec4 uBoca;     // medio ancho, flecha del arco (+ sonrisa: las puntas arriba), radio del tubo, onda
+uniform vec2 uBoca2;    // abre (el tubo da la vuelta como un aro), tapa (otro tubo arriba cierra la D de la risa)
+uniform vec2 uBocaPos;
+uniform vec4 uExtra;    // corazones, taches, estrellas, lengua
+uniform vec2 uPregunta; // el ? de la confundida: tamaño (con su brinco) y lado
+// las pastillas de M.A.D.R.E. (miden 0.508 de alto y 0.19 de ancho), arriba de la boca
+#define OJO_X 0.213
+#define OJO_Y 0.13
+#define OJO_H 0.1596
+#define OJO_R 0.0946
+#define BOCA vec3(-0.0113, -0.3024, 0.028)
+#define BOCA_W 0.3208
+vec2 giraP(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
+float capsVP(vec2 p, float h, float r) { p.y -= clamp(p.y, -h, h); return length(p) - r; }
+float capsHP(vec2 p, float w, float r) { p.x -= clamp(p.x, -w, w); return length(p) - r; }
+float dot2P(vec2 v) { return dot(v, v); }
+float hashP(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float segP(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
+}
+// almendra de puntas filosas arriba y abajo (iq): ancho 2(r - d), alto 2·sqrt(r² - d²)
+float vesicaP(vec2 p, float r, float d) {
+  p = abs(p);
+  float b = sqrt(r * r - d * d);
+  return ((p.y - b) * d > p.x * b) ? length(p - vec2(0.0, b)) : length(p - vec2(-d, 0.0)) - r;
+}
+// arco de radio r entre los ángulos a0 y a1 (a0 < a1), grosor th
+float arcoAP(vec2 p, float r, float a0, float a1, float th) {
+  float a = atan(p.y, p.x);
+  float am = 0.5 * (a0 + a1), ah = 0.5 * (a1 - a0);
+  float da = mod(a - am + 3.14159265, 6.2831853) - 3.14159265;
+  if (abs(da) <= ah) return abs(length(p) - r) - th;
+  vec2 e0 = r * vec2(cos(a0), sin(a0)), e1 = r * vec2(cos(a1), sin(a1));
+  return min(length(p - e0), length(p - e1)) - th;
+}
+// signo de interrogación de ~0.24 de alto, con el punto abajo
+float preguntaP(vec2 p) {
+  float th = 0.024;
+  float gancho = arcoAP(p - vec2(0.0, 0.055), 0.058, -1.25, 3.4, th);
+  float palo = segP(p, vec2(0.024, 0.003), vec2(0.0, -0.035)) - th;
+  float punto = length(p - vec2(0.0, -0.1)) - th * 1.15;
+  return min(min(gancho, palo), punto);
+}
+float corazonP(vec2 p) {
+  p.x = abs(p.x);
+  if (p.y + p.x > 1.0) return sqrt(dot2P(p - vec2(0.25, 0.75))) - 0.35355;
+  return sqrt(min(dot2P(p - vec2(0.0, 1.0)), dot2P(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+}
+float estrellaP(vec2 p, float r, float rf) {
+  const vec2 k1 = vec2(0.809016994375, -0.587785252292);
+  const vec2 k2 = vec2(-0.809016994375, -0.587785252292);
+  p.x = abs(p.x);
+  p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+  p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+  p.x = abs(p.x);
+  p.y -= r;
+  vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+  float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+  return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+}
+// Un ojo, como los de M.A.D.R.E.: e relativo a su centro, con x volteada en el de la derecha (x > 0 es hacia el
+// centro de la cara en los dos). der: 1 en el de la derecha (el de la lágrima).
+float ojoP(vec2 e, vec4 o, vec4 o2, float chico, float der) {
+  e = giraP(e - vec2(0.0, o2.w), o2.z);
+  float d = capsVP(e, OJO_H * mix(1.0, 0.38, chico), OJO_R * mix(1.0, 0.92, chico));
+  // feliz: ^ (o v)
+  float f = min(abs(o.y), 1.0);
+  if (f > 0.001) {
+    vec2 q = vec2(e.x, e.y * sign(o.y)) - vec2(0.0, -0.11);
+    float a = max(abs(length(q) - 0.15) - 0.05, -q.y);
+    a = min(a, min(length(q + vec2(0.15, 0.0)), length(q - vec2(0.15, 0.0))) - 0.05);
+    d = mix(d, a, f);
+  }
+  // enojo: una almendra larga inclinada (la punta de adentro abajo) con la orilla de arriba cortada recta, como ceja
+  if (o.z > 0.001) {
+    vec2 q = e - vec2(-0.045, 0.01);
+    vec2 u = vec2(-0.72617, 0.68692);
+    float b = vesicaP(giraP(q, 1.5708 - atan(u.y, u.x)), 0.47, 0.37);
+    d = mix(d, max(b, dot(q, vec2(u.y, -u.x)) - 0.03), o.z);
+  }
+  // triste: la pastilla cortada arriba por una ceja que cae hacia afuera, y una lágrima que escurre del derecho
+  if (o.w > 0.001) {
+    vec2 q = e - vec2(0.0, -0.035);
+    float t = max(capsVP(q, OJO_H * 0.62, OJO_R), q.y - (0.03 + 0.42 * q.x));
+    if (der > 0.5) {
+      float c = fract(uTiempo * 0.32);
+      vec2 l = e - vec2(-0.11, -0.2 - c * 0.42);
+      float gota = length(l * vec2(1.0, 0.8)) - 0.042 * (1.0 - c * 0.55);
+      gota = min(gota, max(segP(l, vec2(0.0), vec2(0.0, 0.085)) - 0.026 * (1.0 - c * 0.55), -l.y));
+      t = min(t, gota + step(0.92, c) + (1.0 - o.w) * 0.3);
+    }
+    d = mix(d, t, o.w);
+  }
+  // la tapa plana (aburrido, sospecha)
+  d = max(d, e.y - o2.x);
+  if (uExtra.x > 0.001) {
+    float s = 0.3 * uLatido;
+    d = mix(d, corazonP((e + vec2(0.0, 0.14 * uLatido)) / s) * s, uExtra.x);
+  }
+  if (uExtra.y > 0.001) {
+    vec2 q = giraP(e, 0.18 * sin(uTiempo * 2.6 + der * 2.1));
+    float b = 0.105;
+    d = mix(d, min(segP(q, vec2(-b, -b), vec2(b, b)), segP(q, vec2(-b, b), vec2(b, -b))) - 0.04, uExtra.y);
+  }
+  if (uExtra.z > 0.001) d = mix(d, estrellaP(giraP(e, uTiempo * 0.6), 0.18 * uLatido, 0.45) - 0.012, uExtra.z);
+  // el parpadeo cierra en una rayita (los ^, los taches, los corazones y las estrellas no parpadean)
+  float ab = max(o.x, max(f * 0.6, max(uExtra.x, max(uExtra.y, uExtra.z))));
+  return mix(capsHP(e - vec2(0.0, -0.03), OJO_R * 1.05, 0.038), d, clamp(ab, 0.0, 1.0));
+}
+// Los dos ojos (y el ? de la confundida). Al voltear se angostan y crece el del lado al que miran; al abrir de más
+// se estiran (squash and stretch), como los de M.A.D.R.E.
+float ojosP(vec2 p) {
+  vec2 m = uMirar * vec2(0.2, 0.12);
+  float ang = 1.0 - 0.14 * abs(uMirar.x);
+  vec2 c = vec2(0.0, OJO_Y) + m;
+  float estA = max(uOjoA.x, 1.0), estB = max(uOjoB.x, 1.0);
+  vec2 sA = vec2(ang / sqrt(estA), estA) * (1.0 - 0.08 * uMirar.x) * uOjoA2.y;
+  vec2 sB = vec2(ang / sqrt(estB), estB) * (1.0 + 0.08 * uMirar.x) * uOjoB2.y;
+  vec2 ea = (p - c + vec2(OJO_X, 0.0)) / sA;
+  vec2 eb = (p - c - vec2(OJO_X, 0.0)) / sB;
+  eb.x = -eb.x;
+  float d = min(ojoP(ea, uOjoA, uOjoA2, uChicos.x, 0.0) * min(sA.x, sA.y), ojoP(eb, uOjoB, uOjoB2, uChicos.y, 1.0) * min(sB.x, sB.y));
+  if (uPregunta.x > 0.01) {
+    float s = uPregunta.x * (1.0 + 0.04 * sin(uTiempo * 6.0));
+    vec2 q = giraP(p - vec2(0.42 * uPregunta.y, 0.36 + 0.015 * sin(uTiempo * 3.1)), -0.18 * uPregunta.y) / s;
+    d = min(d, preguntaP(q) * s);
+  }
+  return d;
+}
+// la línea por el centro del tubo de la boca: un arco de medio ancho w y flecha s (+ las puntas arriba), o una recta
+float bocaCentroP(vec2 q, float w, float s) {
+  if (abs(s) < 0.003) { q.x -= clamp(q.x, -w, w); return length(q); }
+  q.y *= sign(s);
+  s = abs(s);
+  w = max(w, 0.001);
+  float R = (w * w + s * s) / (2.0 * s);
+  vec2 r = vec2(abs(q.x), R - 0.5 * s - q.y);
+  float k = min(w / R, 1.0);
+  float ap = s > R ? 3.14159265 - asin(k) : asin(k);
+  vec2 sc = vec2(sin(ap), cos(ap));
+  return (sc.y * r.x > sc.x * r.y) ? length(r - sc * R) : abs(length(r) - R);
+}
+float bocaP(vec2 pb) {
+  vec2 q = pb;
+  q.y -= uBoca.w * 0.03 * sin(q.x * 26.0 + uTiempo * 5.0);
+  float s = uBoca.y, rt = uBoca.z, h = max(uBoca2.x, 0.0), w = max(uBoca.x, 0.0);
+  // el tubo; abierta, da la vuelta alrededor de la línea como un aro
+  float d = abs(bocaCentroP(q, w, s) - h) - rt;
+  // la risa: otro tubo de punta a punta cierra la D
+  d = min(d, capsHP(q - vec2(0.0, 0.5 * s), w, rt) + 0.2 * (1.0 - clamp(uBoca2.y, 0.0, 1.0)));
+  // la lengua: un globito que cuelga de un lado
+  d = min(d, capsVP(q - vec2(0.07, -0.5 * abs(s) - h - 0.06), 0.035, rt * 1.1) + 0.2 * (1.0 - clamp(uExtra.w, 0.0, 1.0)));
+  // procesando: nueve barras que suben y bajan a lo ancho de la boca
+  if (uBarras > 0.01) {
+    float barras = 1e3;
+    for (int i = 0; i < 9; i++) {
+      float fi = float(i);
+      float x = -BOCA_W + fi * (BOCA_W / 4.0);
+      float hb = 0.025 + 0.19 * abs(sin(uTiempo * (7.0 + fi * 1.7) + fi * 2.1)) * (0.45 + 0.55 * abs(sin(uTiempo * 3.1 + fi)));
+      barras = min(barras, capsVP(pb - vec2(x, 0.0), hb, 0.036));
+    }
+    d = mix(d, barras, smoothstep(0.15, 0.6, uBarras));
+  }
+  return d;
+}
+`
+const PANTALLA_FRAG = /* glsl */`
+{
+  vec2 ps = vec2(1.0 - 2.0 * vPantUv.x, 1.0 - 2.0 * vPantUv.y);
+  // la cara a 1.4 veces: en la pantalla de Skulley se perdía en lo negro
+  vec2 p = ps * 0.72 - uCara;
+  // falla de señal: franjas que se recorren de lado un instante (la de M.A.D.R.E.)
+  if (uGlitch > 0.0) {
+    float franja = floor(p.y * 9.0);
+    float tg = floor(uTiempo * 24.0);
+    p.x += step(0.55, hashP(vec2(franja, tg))) * (hashP(vec2(franja, tg + 9.0)) - 0.5) * 0.13 * uGlitch;
+  }
+  float d = ojosP(p);
+  vec2 pb = giraP(p - BOCA.xy - uBocaPos - uMirar * vec2(0.1, 0.06), BOCA.z);
+  float boca = bocaP(pb);
+  vec3 cian = mix(vec3(4.0 / 255.0, 229.0 / 255.0, 242.0 / 255.0), vec3(1.0, 0.165, 0.11), uRojo);
+  // la rejilla de LEDs de M.A.D.R.E.: no recorta la forma, le da textura a los ojos y en el negro se alcanzan a ver
+  // los apagados; si la pantalla se ve chica se funde para no hacer moiré
+  vec2 f = fract((ps * 0.5 + 0.5) * 40.0) - 0.5;
+  float celdaPx = (2.0 / 40.0) / max(fwidth(ps.x), 1e-5);
+  float aaL = 1.2 / max(celdaPx, 1.0);
+  float led = 1.0 - smoothstep(-aaL, aaL, length(max(abs(f) - 0.2, 0.0)) - 0.17);
+  led = mix(1.0, led, smoothstep(3.0, 7.0, celdaPx));
+  vec3 apagado = mix(vec3(0.043, 0.09, 0.133), vec3(0.165, 0.031, 0.024), uRojo) * led;
+  float aa = max(fwidth(d), 1e-5) * 0.7;
+  vec3 col = mix(apagado, cian * mix(0.5, 1.0, led), 1.0 - smoothstep(-aa, aa, d));
+  // el globo: el tubo visto como un cilindro inflado (su normal sale de cuánto se mete cada pixel y hacia dónde
+  // queda la orilla), con la luz arriba a la izquierda vista desde atrás, en bandas duras: orilla oscura, cian y brillo
+  vec2 gb = vec2(bocaP(pb + vec2(0.003, 0.0)) - boca, bocaP(pb + vec2(0.0, 0.003)) - boca);
+  float rt = mix(uBoca.z, 0.036, smoothstep(0.15, 0.6, uBarras));
+  float u = clamp(1.0 + boca / max(rt, 0.01), 0.0, 1.0);
+  vec3 N = vec3(normalize(gb + 1e-7) * u, sqrt(max(1.0 - u * u, 0.0)));
+  float luz = dot(N, vec3(0.43, 0.53, 0.73));
+  float fl = max(fwidth(luz), 1e-3);
+  vec3 colBoca = mix(cian * 0.42, cian, smoothstep(0.22 - fl, 0.22 + fl, luz));
+  colBoca = mix(colBoca, mix(cian, vec3(1.0), 0.78), smoothstep(0.93 - fl, 0.93 + fl, luz));
+  float ab = max(fwidth(boca), 1e-5) * 0.7;
+  outgoingLight = mix(col, colBoca, 1.0 - smoothstep(-ab, ab, boca));
+}
+`
+function materialPantallaMochila() {
+  const m = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })
+  m.name = 'Mochila_Pantalla'
+  m.userData.pantallaMochila = true
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, PANTALLA_MOCHILA)
+    shader.vertexShader = PANTALLA_VERT_PARS + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPantUv = uv;')
+    shader.fragmentShader = PANTALLA_FRAG_PARS + shader.fragmentShader.replace('#include <opaque_fragment>', PANTALLA_FRAG + '\n#include <opaque_fragment>')
+  }
+  m.customProgramCacheKey = () => 'pantallaMochilaSkulley5'
+  return m
+}
+
 export function ponerGuitarra(escena, gltf, gltfPua = null) {
   const hechos = [...ponerEnCabeza(escena, gltf, GUITARRA, 'spine_03x')]
   if (gltfPua) hechos.push(...ponerEnCabeza(escena, gltfPua, PUA, 'thumb3r'))
@@ -106,9 +370,10 @@ function ponerEnCabeza(escena, gltfLentes, cfg, hueso) {
     if (!o.isMesh || !o.geometry) return
     const g = o.geometry.clone()
     g.applyMatrix4(o.matrixWorld)          // reposo, en las coordenadas de la escena del personaje
-    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k)
+    for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(cfg.conUv && k === 'uv')) g.deleteAttribute(k)
     geos.push(g)
-    mats.push(material(cfg, o.material?.name))
+    const especial = cfg.especial?.[o.material?.name]
+    mats.push(especial ? especial() : material(cfg, o.material?.name))
   })
   if (!geos.length) return []
   const geo = mergeGeometries(geos, true)

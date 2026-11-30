@@ -70,7 +70,7 @@ function SelectorFuego({ skinId, lang }) {
 }
 
 // Los íconos de cada prop (lib/iconosTinta.js). Un prop nuevo dibuja el suyo allá.
-export const ICONOS_PROP = { lentes: 'lentes', lentes3d: 'lentes3d', boxers: 'boxers', pantalones: 'pantalones', chamarra: 'chamarra', hoodie: 'hoodie', tenis: 'tenis', inflada: 'inflada', botas: 'botas', munequeras: 'munequeras', beanie: 'beanie' }
+export const ICONOS_PROP = { lentes: 'lentes', lentes3d: 'lentes3d', boxers: 'boxers', pantalones: 'pantalones', chamarra: 'chamarra', hoodie: 'hoodie', tenis: 'tenis', inflada: 'inflada', botas: 'botas', munequeras: 'munequeras', beanie: 'beanie', mochila: 'mochila' }
 
 // Props por parte del cuerpo (Oscar, 2026-11-17): a la izquierda la parte y a
 // la derecha lo que hay para ella. Un prop nuevo va en ACCESORIOS (con
@@ -82,7 +82,7 @@ const PARTES = [
   { id: 'piernas', es: 'Piernas', en: 'Legs', icono: 'piernas' },
   { id: 'pies', es: 'Pies', en: 'Feet', icono: 'pies' },
 ]
-const PARTE_DE = { lentes: 'cabeza', lentes3d: 'cabeza', chamarra: 'torso', hoodie: 'torso', inflada: 'torso', boxers: 'piernas', pantalones: 'piernas', tenis: 'pies', botas: 'pies', munequeras: 'munecas', beanie: 'cabeza' }
+const PARTE_DE = { lentes: 'cabeza', lentes3d: 'cabeza', chamarra: 'torso', hoodie: 'torso', inflada: 'torso', boxers: 'piernas', pantalones: 'piernas', tenis: 'pies', botas: 'pies', munequeras: 'munecas', beanie: 'cabeza', mochila: 'torso' }
 const parteDe = (a) => a.parte || PARTE_DE[a.id] || 'torso'
 
 function useAccesorios() {

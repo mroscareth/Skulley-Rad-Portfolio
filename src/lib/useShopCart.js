@@ -95,9 +95,11 @@ export function useShopCart() {
   const detailed = items.map((it) => {
     const product = byId(it.productId)
     const variant = product?.variants?.find(v => v.id === it.variantId) || null
-    const maxQty = typeof variant?.quantityAvailable === 'number' ? variant.quantityAvailable : Infinity
-    return { ...it, product, variant, maxQty }
-  }).filter(it => !!it.product && !!it.variant && it.variant.price > 0)
+    // la mochila con su ticket (o cualquier objeto virtual) es una sola pieza
+    const tope = product?.gratis || product?.unlocks ? 1 : Infinity
+    const maxQty = Math.min(tope, typeof variant?.quantityAvailable === 'number' ? variant.quantityAvailable : Infinity)
+    return { ...it, qty: Math.min(it.qty, maxQty), product, variant, maxQty }
+  }).filter(it => !!it.product && !!it.variant && (it.variant.price > 0 || it.product.gratis))
 
   const hiddenCount = items.length - detailed.length
   const totalItems = detailed.reduce((sum, it) => sum + it.qty, 0)
@@ -120,6 +122,8 @@ export function useShopCart() {
       replaceToken: readPendingCheckout(),
     })
     try { localStorage.setItem(PENDING_KEY, res.token) } catch { }
+    // todo en 0 (la mochila con su ticket): el pedido ya quedó listo en el servidor, sin pasar por Stripe
+    if (res.free) return `${window.location.origin}/lost-and-found-shop?pedido=${encodeURIComponent(res.token)}`
     return res.url
   }, [detailed, region])
 

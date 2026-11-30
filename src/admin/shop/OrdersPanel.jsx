@@ -83,7 +83,7 @@ const PAID_STATUSES = ['paid', 'preparing', 'shipped', 'delivered']
 const UNPAID_STATUSES = ['pending', 'awaiting_payment']
 const FULFILL_STEPS = ['paid', 'preparing', 'shipped', 'delivered']
 const FULFILL_STEP_LABELS = { paid: 'Pagado', preparing: 'En preparación', shipped: 'Enviado', delivered: 'Entregado' }
-const PAYMENT_LABELS = { card: 'Tarjeta', oxxo: 'OXXO' }
+const PAYMENT_LABELS = { card: 'Tarjeta', oxxo: 'OXXO', reward: 'Ticket del juego' }
 const LANG_LABELS = { es: 'español', en: 'inglés' }
 
 // En celular los botones chicos crecen a 44 px para el dedo.

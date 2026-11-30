@@ -107,6 +107,8 @@ const INK = '#0a0510'
 const TICKET_PALETTES = {
   gold: { word: 'GOLDEN', base: '#FFC21A', shade: '#E89D00', shine: '#FFF2B0' },
   silver: { word: 'SILVER', base: '#DCE2EA', shade: '#A3ADBB', shine: '#FFFFFF' },
+  // el de la mochila de Argus (public/api/game-rewards.php): en el cian de su pantalla; en el talón, GRATIS
+  mochila: { word: 'ARGUS', base: '#3FE0E8', shade: '#14AEB8', shine: '#D9FDFF' },
 }
 
 export function GoldenTicketArt(props) {
@@ -117,7 +119,7 @@ export function SilverTicketArt(props) {
   return <TicketArt tier="silver" pct={10} {...props} />
 }
 
-export function TicketArt({ tier = 'gold', pct = 35, className = '', label }) {
+export function TicketArt({ tier = 'gold', pct = 35, className = '', label, talon = null }) {
   const clipId = useId()
   const p = TICKET_PALETTES[tier] || TICKET_PALETTES.gold
   return (
@@ -158,9 +160,9 @@ export function TicketArt({ tier = 'gold', pct = 35, className = '', label }) {
         textAnchor="middle"
         dominantBaseline="central"
         className="golden-ticket__word"
-        fontSize="28"
+        fontSize={talon && talon.length > 4 ? 19 : 28}
       >
-        {pct}%
+        {talon || `${pct}%`}
       </text>
       {/* Destello toon */}
       <path d={SPARKLE} transform="translate(144 22)" fill="#fff" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../auth/authContext.js'
 import { takeGameToken, peekPendingClaim, clearPendingClaim } from '../lib/gameSession.js'
+import { setTicketMochila } from '../lib/ticketMochila.js'
 
 const API_BASE = `${import.meta.env.BASE_URL}api/profile.php`
 
@@ -13,6 +14,8 @@ const API_BASE = `${import.meta.env.BASE_URL}api/profile.php`
 export default function useUserProfile() {
   const { authenticated, user, ready, getAccessToken } = useAuth()
   const [profile, setProfile] = useState(null)
+  // el ticket de la mochila de Argus (lib/ticketMochila.js): la tienda lo lee para dejarla en 0
+  useEffect(() => { setTicketMochila(profile?.mochila_ticket ?? null) }, [profile])
   const [loading, setLoading] = useState(false)
   const syncedRef = useRef(null) // Track which privy_id we've synced
 
@@ -110,6 +113,8 @@ export default function useUserProfile() {
           profile: json.profile,
           // { awarded: silver|gold|null, upgraded, reason, pct, resets_at }
           ticket: json.ticket || null,
+          // el ticket de la mochila de Argus: { kind, awarded, reason, min_score, ticket }
+          reward: json.reward || null,
         }
       }
       return null

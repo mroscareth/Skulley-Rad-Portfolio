@@ -7,12 +7,16 @@ import HumoDron from '../drone/HumoDron.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, escucharAlien, ALIEN_HOME } from '../../lib/alienNpc.js'
 import { sacarAlien } from '../../lib/dialogoAlien.js'
-import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO } from '../../lib/turnoGlobos.js'
+import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO, tiempoLinea } from '../../lib/turnoGlobos.js'
+import { conTraductor, TRADUCE, marcarHablaMochila } from '../../lib/mochilaTraductor.js'
+import { playHechizo } from '../../lib/hechizoSound.js'
 import { argus, avisarArgus } from '../../lib/argusNpc.js'
 import { dron, avisarDron } from '../../lib/droneNpc.js'
 import { juego } from '../../lib/juegoEsferas.js'
 import { setObstaculosExtra, sacarAlClaro, CELDA } from '../../lib/obstaculosHome.js'
 import { escogerDestino, libre, ruta as rutaA, rutaLibre } from '../../lib/paseoAlien.js'
+import { finalVisto } from '../../lib/cinematicaOfrenda.js'
+import { EVENTO_OFRENDAS } from '../../lib/ofrendas.js'
 
 // The Unemployed Alien en la home (Oscar, 2026-11-28). Pasea por todo el lugar (Oscar, 2026-11-29): el
 // claro, el camino al norte y la plaza del portal de SKULLEYGLYPH (lib/paseoAlien.js escoge el destino y
@@ -30,7 +34,10 @@ import { escogerDestino, libre, ruta as rutaA, rutaLibre } from '../../lib/paseo
 // y ya repuesto lo comenta; Argus o M.A.D.R.E. se burlan si andan cerca. Se oscurece con el color de sus
 // materiales: no compila nada.
 //
-// Montado como Argus y el drone: desde que la escena está como home y nunca se desmonta.
+// Aparece después de la cinemática del Día de los Skulleys (Oscar, 2026-11-29): antes no está. Montado como
+// Argus y el drone desde que la escena está como home y nunca se desmonta; mientras no aparece espera bajo el
+// piso (`ESCONDIDO`) sin lógica, sin círculo sólido ni sombra: oculto, three no lo compilaría con la escena y
+// sus programas se compilarían al aparecer.
 
 const VER_R = 9            // a esta distancia se detiene y voltea a ver a Skulley
 const CERCA_R = 6          // dentro de esto se puede abrir la charla
@@ -51,6 +58,34 @@ export const PASEO_NPC = {
   vuelve: 3,               // s después de que Skulley se va, vuelve a pasear
   choca: 2.2,              // Skulley así de cerca: frena en seco
 }
+const ESCONDIDO = -60
+const LEJOS = 1e5
+
+/** Si ya llegó (vio la cinemática del final de la ofrenda). En desarrollo, localStorage.skulley_alien_forzar '1' / '0'. */
+export function alienPresente() {
+  if (import.meta.env.DEV && typeof localStorage !== 'undefined') {
+    const f = localStorage.getItem('skulley_alien_forzar')
+    if (f === '1' || f === '0') return f === '1'
+  }
+  return finalVisto()
+}
+export function useAlienPresente() {
+  const [p, setP] = useState(alienPresente)
+  useEffect(() => {
+    const revisa = () => setP(alienPresente())
+    window.addEventListener('quest-ofrenda-cambio', revisa)
+    window.addEventListener(EVENTO_OFRENDAS, revisa)
+    // la cuenta que trae el final visto de otra computadora lo escribe sin aviso (fusionarQuest)
+    const id = setInterval(revisa, 2000)
+    return () => {
+      window.removeEventListener('quest-ofrenda-cambio', revisa)
+      window.removeEventListener(EVENTO_OFRENDAS, revisa)
+      clearInterval(id)
+    }
+  }, [])
+  return p
+}
+
 export const QUEMA_ALIEN = { trueno: 2.8, portal: 4.0, dura: 6, sale: 3, negro: 0.86, habla: 0.6 }
 const HABLA = ['Idle', 'Hablar', 'Hablar_Animado', 'Hablar_Queja', 'Hablar_Cuenta', 'Voltear']
 const _p = new THREE.Vector3()
@@ -65,14 +100,14 @@ function escogerGesto() {
 const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const entre = ([a, b]) => a + Math.random() * (b - a)
 
-export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef = null }) {
+export default function AlienNPC({ playerRef, onHablar, visible = true, presente = true, grupoRef = null }) {
   const { lang } = useLanguage()
   const ctrlRef = useRef(null)
   const raizRef = useRef(null)
   const giroRef = useRef(null)
   const anclaRef = useRef(null)
   const base = useMemo(() => Math.atan2(-ALIEN_HOME.x, -ALIEN_HOME.z), [])
-  const [globo, setGlobo] = useState({ on: false, typed: '', full: '' })
+  const [globo, setGlobo] = useState({ on: false, typed: '', full: '', letras: false })
   const E = useRef({
     pos: { x: ALIEN_HOME.x, z: ALIEN_HOME.z }, yaw: base,
     modo: 'quieto', ruta: null, iRuta: 0, v: 0, tMarcha: 0, frenaT: 0, vFrena: 0, armado: false, fasePrev: 0,
@@ -91,6 +126,8 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
   langRef.current = lang
   const visibleRef = useRef(visible)
   visibleRef.current = visible
+  const presenteRef = useRef(presente)
+  presenteRef.current = presente
 
   const ponerRaiz = useCallback((g) => {
     raizRef.current = g
@@ -98,6 +135,10 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
   }, [grupoRef])
 
   const registrarObs = () => {
+    if (!presenteRef.current) {
+      if (obsLlave.current !== 'fuera') { obsLlave.current = 'fuera'; setObstaculosExtra('alien', []) }
+      return
+    }
     const r = obs.r
     const k = `${Math.floor((obs.x - r) / CELDA)}|${Math.floor((obs.x + r) / CELDA)}|${Math.floor((obs.z - r) / CELDA)}|${Math.floor((obs.z + r) / CELDA)}`
     if (k === obsLlave.current) return
@@ -117,7 +158,9 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
   const limpiar = () => { for (const id of timers.current) { clearTimeout(id); clearInterval(id) } timers.current = [] }
 
   // su globo: pide turno (lib/turnoGlobos.js), se escribe a TURNO.letras y se queda lo que tarda en leerse
-  // en mayúsculas: las runas grandes (las minúsculas miden la altura de la x y en el globo se perdían)
+  // en mayúsculas: las runas grandes (las minúsculas miden la altura de la x y en el globo se perdían).
+  // Con la mochila de Argus puesta (lib/mochilaTraductor.js), ya escrita se traduce a letras con el hechizo
+  // de los marquees y se queda lo que tarda en leerse en letras.
   const decir = useMemo(() => (frase, { alAcabar = null, prioridad = 0, espera = 8 } = {}) => {
     if (!frase) return
     const texto = frase.toLocaleUpperCase()
@@ -125,22 +168,35 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
       limpiar()
       let i = 0
       E.current.hablando = true
-      setGlobo({ on: true, typed: '', full: texto })
+      const traduce = conTraductor()
+      setGlobo({ on: true, typed: '', full: texto, letras: false })
+      const traducir = () => {
+        timers.current.push(setTimeout(() => {
+          try { playHechizo(false) } catch { }
+          alien.hablaUltimo = performance.now()
+          setGlobo({ on: true, typed: frase, full: frase, letras: true })
+        }, TRADUCE.espera * 1000))
+      }
       const id = setInterval(() => {
         i += 1
-        setGlobo({ on: true, typed: texto.slice(0, i), full: texto })
+        setGlobo({ on: true, typed: texto.slice(0, i), full: texto, letras: false })
         if (/[\p{L}\p{N}]/u.test(texto[i - 1] || '')) alien.hablaUltimo = performance.now()
-        if (i >= texto.length) clearInterval(id)
+        if (i >= texto.length) { clearInterval(id); if (traduce) traducir() }
       }, 1000 / TURNO.letras)
       timers.current.push(id)
-      completar.current = () => { clearInterval(id); i = texto.length; setGlobo({ on: true, typed: texto, full: texto }) }
+      completar.current = () => {
+        clearInterval(id)
+        i = texto.length
+        setGlobo(traduce ? { on: true, typed: frase, full: frase, letras: true } : { on: true, typed: texto, full: texto, letras: false })
+      }
+      const dura = d.total + (traduce ? TRADUCE.espera + tiempoLinea(frase).leer * 0.7 : 0)
       timers.current.push(setTimeout(() => {
         completar.current = null
         E.current.hablando = false
-        setGlobo({ on: false, typed: '', full: '' })
+        setGlobo({ on: false, typed: '', full: '', letras: false })
         soltarTurno('alien')
         alAcabar?.()
-      }, d.total * 1000))
+      }, dura * 1000))
     }
     pedirTurno({ quien: 'alien', texto, espera, prioridad, iniciar: mostrar })
   }, [])
@@ -186,7 +242,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
   // el rayo de la esfera corrupta
   const quemar = () => {
     const e = E.current
-    if (e.dialogo || !visibleRef.current) return
+    if (e.dialogo || !visibleRef.current || !presenteRef.current) return
     choque({ quien: 'alien' })
     e.modo = 'quemado'
     e.ruta = null
@@ -236,7 +292,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
       limpiar()
       completar.current = null
       E.current.hablando = false
-      setGlobo({ on: false, typed: '', full: '' })
+      setGlobo({ on: false, typed: '', full: '', letras: false })
     })
     const q3 = escucharAlien((m) => {
       const e = E.current
@@ -244,7 +300,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
         e.dialogo = true
         alien.dialogo = true
         limpiar()
-        setGlobo({ on: false, typed: '', full: '' })
+        setGlobo({ on: false, typed: '', full: '', letras: false })
         e.hablando = false
         if (e.modo === 'camina') frenar()
         else if (e.modo === 'gira') { e.modo = 'quieto'; e.ruta = null }
@@ -282,6 +338,21 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
     e.t += dt
     const C = ctrlRef.current
     const pl = playerRef?.current
+    // la pantalla de la mochila de Argus en Skulley: ondas mientras el alien habla y ella traduce
+    {
+      let cerca = e.dialogo
+      if (!cerca && pl && presente) { pl.getWorldPosition(_p); cerca = Math.hypot(_p.x - e.pos.x, _p.z - e.pos.z) < GLOBO_R }
+      if (cerca && conTraductor() && performance.now() - alien.hablaUltimo < 160) marcarHablaMochila()
+    }
+    if (!presente) {
+      // todavía no llega: bajo el piso, sin lógica
+      if (raizRef.current && raizRef.current.position.y !== ESCONDIDO) raizRef.current.position.set(ALIEN_HOME.x, ESCONDIDO, ALIEN_HOME.z)
+      alien.cerca = false
+      alien.pos.x = LEJOS
+      alien.pos.z = LEJOS
+      registrarObs()
+      return
+    }
     if (!C || !pl || !visible) return
     pl.getWorldPosition(_p)
     const dx = _p.x - e.pos.x
@@ -447,7 +518,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
           position={[0, ALIEN_HOME.alto * 0.5, 0]}
           onClick={(ev) => {
             ev.stopPropagation()
-            if (E.current.dialogo || juego.activo || E.current.modo === 'quemado') return
+            if (!presenteRef.current || E.current.dialogo || juego.activo || E.current.modo === 'quemado') return
             if (alien.cerca) onHablar?.()
             else decir(sacarAlien(langRef.current, 'globos'))
           }}
@@ -470,7 +541,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, grupoRef
         layoutText={globo.full}
         offset={[2.2, 0.2, 0]}
         evitar={cuerpo}
-        fuente={FUENTE_RUNAS_GLOBO}
+        fuente={globo.letras ? null : FUENTE_RUNAS_GLOBO}
       />
       {/* el humo de la quemada (en el mundo) */}
       <HumoDron fuenteRef={humo} />

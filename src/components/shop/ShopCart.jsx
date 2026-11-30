@@ -171,6 +171,8 @@ export default function ShopCart({
     digitalOnly: isEn ? 'Download it from your account right after paying.' : 'Lo descargas desde tu cuenta en cuanto pagues.',
     subtotal: 'Subtotal',
     proceed: isEn ? 'Checkout' : 'Ir a pagar',
+    redeem: isEn ? 'Redeem for free' : 'Canjear gratis',
+    free: isEn ? 'Free' : 'Gratis',
     paused: isEn ? 'Checkout paused' : 'Pagos en pausa',
     signIn: isEn ? 'Sign in to pay' : 'Inicia sesión para pagar',
     digitalNeedsAccount: isEn
@@ -404,7 +406,7 @@ export default function ShopCart({
                             </button>
                           </div>
                         )}
-                        <PriceTag size="sm" amount={unitPrice * it.qty} className="shrink-0" />
+                        <PriceTag size="sm" amount={unitPrice * it.qty} className="shrink-0" gratis={it.product?.gratis ? { palabra: tr.free } : null} />
                       </div>
                     </div>
                   </li>
@@ -498,7 +500,7 @@ export default function ShopCart({
                       className={`shop-btn shop-btn--primary ml-auto shrink-0 min-h-[52px] px-5 sm:px-6 text-xs gap-2 ${FOCUS_RING}`}
                     >
                       {checkoutEnabled && !checkingOut && <IconoTinta nombre="candado" tam={24} className="shrink-0" />}
-                      <span>{checkingOut ? tr.redirecting : (checkoutEnabled ? tr.proceed : tr.paused)}</span>
+                      <span>{checkingOut ? tr.redirecting : (checkoutEnabled ? (cart.subtotal === 0 ? tr.redeem : tr.proceed) : tr.paused)}</span>
                     </button>
                   )}
                 </div>

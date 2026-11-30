@@ -82,6 +82,20 @@ function handleList(): void
 
 // ── Unlock (idempotente) para el usuario del token ─────────
 
+/** Si la llave la otorga un producto de la tienda o un premio del juego (game-rewards.php). */
+function logroDeLaTienda(string $key): bool
+{
+    require_once __DIR__ . '/game-rewards.php';
+    foreach (GAME_REWARDS as $r) {
+        if (($r['unlocks'] ?? '') === $key) return true;
+    }
+    try {
+        return (bool)Database::fetchOne('SELECT 1 FROM shop_products WHERE unlocks = ? LIMIT 1', [$key]);
+    } catch (\Throwable $e) {
+        return false; // la columna llega con el esquema de la tienda
+    }
+}
+
 function handleUnlock(): void
 {
     if (!Middleware::rateLimit('achievement_unlock', 30, 60)) {
@@ -96,6 +110,11 @@ function handleUnlock(): void
     if (!$key) Middleware::error('achievement_key_required');
     if (!preg_match('/^[a-z0-9_]{1,64}$/', $key)) {
         Middleware::error('invalid_achievement_key');
+    }
+    // Lo que da la tienda (los objetos virtuales: `shop_products.unlocks`, como la mochila de Argus) solo lo
+    // otorga el servidor al pagarse o al canjear su ticket del juego: nadie se lo da a sí mismo por aquí.
+    if (logroDeLaTienda($key)) {
+        Middleware::error('achievement_not_unlockable', 403);
     }
 
     $profile = Database::fetchOne(

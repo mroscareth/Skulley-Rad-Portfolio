@@ -260,6 +260,8 @@ PROPS = {
     "Guitarra": dict(archivo="guitarra", piel=False, imagenes=False),
     # la púa del solo (guitarra.py, pua_modelar): colgada del pulgar derecho
     "Pua": dict(archivo="pua", piel=False, imagenes=False),
+    # la mochila de Argus (mochila.py): sin piel, colgada de spine_03.x; con UV para el shader de su pantalla
+    "Mochila": dict(archivo="mochila", piel=False, imagenes=False, uv=True),
 }
 SALIDA_PROPS = os.path.join(REPO, "public", "props")
 
@@ -296,7 +298,7 @@ def exportar_prop(nombre, carpeta=SALIDA_PROPS, armature=ARMATURE):
             export_morph=False, export_materials="EXPORT", export_yup=True,
             export_image_format=cfg.get("formato", "AUTO") if cfg.get("imagenes", True) else "NONE",
             export_cameras=False, export_lights=False, export_extras=False,
-            export_texcoords=cfg["piel"], export_normals=True, export_tangents=False,
+            export_texcoords=cfg["piel"] or cfg.get("uv", False), export_normals=True, export_tangents=False,
             export_vertex_color="NONE",
         )
     finally:

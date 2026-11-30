@@ -343,6 +343,9 @@ function productToDraft(p) {
     category_id: p?.category_id ? String(p.category_id) : '',
     status: p?.status || 'draft',
     kind: p?.kind || 'physical',
+    // objeto del juego (la mochila de Argus): qué logro otorga y qué ticket lo hace gratis (game-rewards.php)
+    unlocks: p?.unlocks || '',
+    reward: p?.reward || '',
     edition: p?.edition || 'open',
     edition_size: numToStr(p?.edition_size),
     featured: !!p?.featured,
@@ -409,6 +412,8 @@ function buildPayload(d) {
     category_id: d.category_id ? Number(d.category_id) : null,
     status: d.status,
     kind: d.kind,
+    unlocks: d.unlocks.trim(),
+    reward: d.reward,
     edition: d.edition,
     edition_size: d.edition === 'limited' ? toInt(d.edition_size) : null,
     featured: !!d.featured,
@@ -448,7 +453,7 @@ function validateDraft(d) {
       if (n !== null && (typeof n !== 'number' || n < 0)) return localError('invalid_price', { index: i })
     }
   }
-  if (d.kind === 'digital' && d.status === 'active' && !d.digital_files.length) {
+  if (d.kind === 'digital' && d.status === 'active' && !d.digital_files.length && !d.unlocks.trim()) {
     return localError('digital_files_required')
   }
   return null
@@ -1328,6 +1333,30 @@ function ProductEditor({ initialDraft, isCopy, categories, onClose }) {
               ]}
             />
           </div>
+
+          {draft.kind === 'digital' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <TextField
+                  label="Objeto del juego (opcional)"
+                  value={draft.unlocks}
+                  onChange={(v) => set({ unlocks: v.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
+                  maxLength={64}
+                  placeholder="prop_mochila"
+                />
+                <p className="a-help">El logro que se le da a quien lo compra; con él ya no pide archivos. La mochila de Argus es prop_mochila.</p>
+              </div>
+              <Segmented
+                label="Gratis con un ticket del juego"
+                value={draft.reward}
+                onChange={(v) => set({ reward: v })}
+                options={[
+                  { value: '', label: 'No' },
+                  { value: 'mochila', label: 'Ticket de la mochila' },
+                ]}
+              />
+            </div>
+          )}
 
           {(draft.edition === 'limited' || draft.kind === 'physical') && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

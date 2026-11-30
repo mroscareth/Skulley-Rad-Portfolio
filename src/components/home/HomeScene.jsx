@@ -297,7 +297,7 @@ import { PrecalentarGlobo } from '../SpeechBubble3D.jsx'
 import FloatingExclamation from '../FloatingExclamation.jsx'
 import ZoidianNPC from '../ZoidianNPC.jsx'
 import DroneNPC from '../drone/DroneNPC.jsx'
-import AlienNPC from '../alien/AlienNPC.jsx'
+import AlienNPC, { useAlienPresente } from '../alien/AlienNPC.jsx'
 import { patadaAlDron } from '../../lib/droneNpc.js'
 import { patadaARenderbox } from '../../lib/renderboxHome.js'
 import PortalParticles from '../PortalParticles.jsx'
@@ -558,6 +558,8 @@ export default function HomeScene({
   // Group raíz del zoidian — lo llena ZoidianNPC; SilhouetteShadow lo lee.
   const zoidianRef = useRef(null)
   const alienRef = useRef(null)
+  // el alien llega después de la cinemática del Día de los Skulleys (AlienNPC)
+  const alienPresente = useAlienPresente()
   // Luces de las esferas, montadas aparte para que el conteo de luces no cambie
   // cuando HomeOrbs se desmonta (ver OrbLightRig).
   const orbLightRigRef = useRef(null)
@@ -875,20 +877,22 @@ export default function HomeScene({
             />
           </group>
         )}
-        {/* The Unemployed Alien: pasea por el claro, el camino y la plaza del glifo y busca trabajo
-            en runas; su charla la abre App (DialogoAlien). Monta desde el warm-up como Argus. */}
+        {/* The Unemployed Alien: llega después de la cinemática del Día de los Skulleys; pasea por el claro,
+            el camino y la plaza del glifo y busca trabajo en runas; su charla la abre App (DialogoAlien).
+            Monta desde el warm-up como Argus (antes de llegar, espera bajo el piso). */}
         {npcsMontados && (
           <group visible={npcsVisibles}>
             <AlienNPC
               grupoRef={alienRef}
               playerRef={playerRef}
               visible={npcsVisibles}
+              presente={alienPresente}
               onHablar={() => { try { onHablarAlien?.() } catch { } }}
             />
             <SilhouetteShadow
               key={`alienshadow:${isMobilePerf ? 1 : 0}`}
               playerRef={alienRef}
-              enabled={npcsVisibles}
+              enabled={npcsVisibles && alienPresente}
               size={2.6}
               opacity={Boolean(isMobilePerf || degradedMode) ? 0.42 : 0.52}
               resolution={isMobilePerf ? 128 : 192}

@@ -23,8 +23,10 @@ require_once __DIR__ . '/stripe.php';
 // Los tickets del minigame (Silver 10 %, Golden 35 %) se ganan en profile.php
 // y se cobran aquí. Sus reglas, porcentajes y cupones: game-tickets.php.
 require_once __DIR__ . '/game-tickets.php';
+// Premios que no son descuento (el ticket de la mochila): game-rewards.php.
+require_once __DIR__ . '/game-rewards.php';
 
-const SHOP_SCHEMA_VERSION = '3';
+const SHOP_SCHEMA_VERSION = '4';
 
 const SHOP_PRODUCT_STATUSES = ['draft', 'active', 'archived'];
 const SHOP_PRODUCT_KINDS = ['physical', 'digital'];
@@ -282,6 +284,23 @@ class Shop
         } catch (\Throwable $e) {
             // Ya existe.
         }
+
+        // v4: objetos virtuales y premios del juego (2026-11-29). `unlocks` es
+        // el logro que otorga el producto al pagarse (p. ej. prop_mochila; sin
+        // archivos que bajar), `reward` el ticket de game-rewards.php que lo
+        // deja en 0, y en el pedido, el ticket que se usó.
+        foreach ([
+            "ALTER TABLE shop_products ADD COLUMN unlocks VARCHAR(64) NOT NULL DEFAULT '' AFTER digital_files",
+            "ALTER TABLE shop_products ADD COLUMN reward VARCHAR(32) NOT NULL DEFAULT '' AFTER unlocks",
+            "ALTER TABLE shop_orders ADD COLUMN reward VARCHAR(32) NOT NULL DEFAULT '' AFTER golden_ticket",
+        ] as $sql) {
+            try {
+                $pdo->exec($sql);
+            } catch (\Throwable $e) {
+                // Ya existe.
+            }
+        }
+        GameRewards::ensureSchema();
 
         self::seedDefaults();
         self::setSetting('shop_schema_version', SHOP_SCHEMA_VERSION);
@@ -747,6 +766,9 @@ class Shop
                     'alt_es' => (string)($i['alt_es'] ?? ''),
                 ], $images),
                 'options' => array_values(self::jsonDecode($p['options'])),
+                // Objeto virtual: el logro que otorga, y el ticket del juego que lo deja gratis.
+                'unlocks' => (string)($p['unlocks'] ?? ''),
+                'reward' => (string)($p['reward'] ?? ''),
                 'weight_g' => (int)$p['weight_g'],
                 'created_at' => $p['created_at'],
                 'variants' => $byProduct[$pid] ?? [],
@@ -829,6 +851,8 @@ class Shop
             'refunded' => self::money($o['refunded']),
             'has_physical' => (bool)$o['has_physical'],
             'has_digital' => (bool)$o['has_digital'],
+            // El ticket del juego que dejó una línea en 0 (game-rewards.php), o ''.
+            'reward' => (string)($o['reward'] ?? ''),
             'shipping_name' => $o['shipping_name'],
             'shipping_address' => self::jsonDecode($o['shipping_address'], null),
             'shipping_method' => $o['shipping_method'],
@@ -853,6 +877,8 @@ class Shop
                 'unit_price' => self::money($i['unit_price']),
                 'qty' => (int)$i['qty'],
             ], self::orderItems((int)$o['id']));
+            // Logros que da el pedido (objetos virtuales): ya están en la cuenta si está pagado.
+            $out['unlocks'] = self::orderUnlocks((int)$o['id']);
         }
         if ($full) {
             $out['email'] = $o['email'];
@@ -1006,46 +1032,97 @@ class Shop
                 $pdo->commit();
                 return false;
             }
-
-            $items = self::orderItems($orderId);
-            foreach ($items as $it) {
-                if ($it['variant_id'] === null) continue;
-                Database::query(
-                    'UPDATE shop_variants SET stock = GREATEST(stock - ?, 0) WHERE id = ? AND stock IS NOT NULL',
-                    [(int)$it['qty'], (int)$it['variant_id']]
-                );
+            if (!self::fulfill($order)) {
+                // Se cobró, así que se honra; pero el ticket ya se había usado en otro pedido.
+                error_log("[shop] order {$orderId} paid with reward '{$order['reward']}' that was no longer alive");
+                $note = trim((string)$order['notes'] . "\n[" . self::now() . "] El ticket del juego ({$order['reward']}) ya se había usado en otro pedido; esta línea salió en 0 igual.");
+                Database::update('shop_orders', ['notes' => $note], 'id = ?', [$orderId]);
             }
-
-            $now = self::now();
-            $digitalOnly = !(int)$order['has_physical'];
-            Database::update('shop_orders', [
-                'status' => $digitalOnly ? 'delivered' : 'paid',
-                'paid_at' => $now,
-                'delivered_at' => $digitalOnly ? $now : null,
-                'expires_at' => null,
-            ], 'id = ?', [$orderId]);
-
-            if ((int)$order['golden_ticket'] === 1 && $order['profile_id'] !== null) {
-                Database::update('user_profiles', ['ticket_burned' => 1], 'id = ?', [(int)$order['profile_id']]);
-            }
-
-            if ((int)$order['has_digital'] === 1) {
-                self::issueDownloads($order, $items);
-            }
-
             $pdo->commit();
         } catch (\Throwable $e) {
             $pdo->rollBack();
             throw $e;
         }
 
+        self::sendPaidEmails($orderId);
+        return true;
+    }
+
+    /**
+     * Lo que pasa cuando un pedido queda pagado: descuenta stock, lo marca
+     * pagado (o entregado si no hay nada que empacar), quema el ticket de
+     * descuento y el del juego, otorga los logros de los objetos virtuales y
+     * emite los derechos de descarga.
+     *
+     * Corre dentro de una transacción ya abierta (markPaid, o el pedido gratis
+     * de shop-checkout.php). Devuelve false si el pedido traía un ticket del
+     * juego que ya no estaba vivo; quien llama decide si se honra igual.
+     */
+    public static function fulfill(array $order): bool
+    {
+        $orderId = (int)$order['id'];
+        $items = self::orderItems($orderId);
+        foreach ($items as $it) {
+            if ($it['variant_id'] === null) continue;
+            Database::query(
+                'UPDATE shop_variants SET stock = GREATEST(stock - ?, 0) WHERE id = ? AND stock IS NOT NULL',
+                [(int)$it['qty'], (int)$it['variant_id']]
+            );
+        }
+
+        $now = self::now();
+        $digitalOnly = !(int)$order['has_physical'];
+        Database::update('shop_orders', [
+            'status' => $digitalOnly ? 'delivered' : 'paid',
+            'paid_at' => $now,
+            'delivered_at' => $digitalOnly ? $now : null,
+            'expires_at' => null,
+        ], 'id = ?', [$orderId]);
+
+        $profileId = $order['profile_id'] !== null ? (int)$order['profile_id'] : null;
+        if ((int)$order['golden_ticket'] === 1 && $profileId !== null) {
+            Database::update('user_profiles', ['ticket_burned' => 1], 'id = ?', [$profileId]);
+        }
+
+        $rewardOk = true;
+        $reward = (string)($order['reward'] ?? '');
+        if ($reward !== '' && $profileId !== null) {
+            $rewardOk = GameRewards::burn($profileId, $reward, $orderId);
+        }
+
+        // Los objetos virtuales piden cuenta (shop-checkout.php), así que siempre hay a quién dárselos.
+        if ($profileId !== null) {
+            foreach (self::orderUnlocks($orderId) as $key) {
+                GameRewards::grantAchievement($profileId, $key, ['source' => 'shop', 'order' => (string)$order['order_number']]);
+            }
+        }
+
+        if ((int)$order['has_digital'] === 1) {
+            self::issueDownloads($order, $items);
+        }
+        return $rewardOk;
+    }
+
+    /** Confirmación al comprador y aviso a Oscar. Fuera de la transacción: un correo caído no tumba un pago. */
+    public static function sendPaidEmails(int $orderId): void
+    {
         require_once __DIR__ . '/shop-mailer.php';
         $fresh = self::orderById($orderId);
         if ($fresh) {
             ShopMailer::orderConfirmation($fresh);
             ShopMailer::adminNewOrder($fresh);
         }
-        return true;
+    }
+
+    /** Logros que otorgan los productos de un pedido (objetos virtuales, `shop_products.unlocks`). */
+    public static function orderUnlocks(int $orderId): array
+    {
+        $rows = Database::fetchAll(
+            "SELECT DISTINCT p.unlocks FROM shop_order_items i JOIN shop_products p ON p.id = i.product_id
+             WHERE i.order_id = ? AND p.unlocks <> ''",
+            [$orderId]
+        );
+        return array_values(array_map(fn($r) => (string)$r['unlocks'], $rows));
     }
 
     /**

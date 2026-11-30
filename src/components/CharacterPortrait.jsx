@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import IconoTinta from './ui/IconoTinta.jsx'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { tickPantallaMochila } from '../lib/mochilaTraductor.js'
 import { useGLTF, useAnimations } from '@react-three/drei'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
@@ -14,7 +15,7 @@ import PortraitGlobo from './PortraitGlobo.jsx'
 import { applyToonBanding } from '../lib/toonBanding.js'
 import { compileAsyncSafe } from '../lib/compileAsyncSafe.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from '../lib/characterColors.js'
-import { URL_LENTES, URL_LENTES3D, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_INFLADA, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerBoxers, ponerChamarra, ponerHoodie, ponerInflada, ponerPantalones, ponerMunequeras, ponerBeanie, mostrarAccesorios, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_INFLADA, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerInflada, ponerPantalones, ponerMunequeras, ponerBeanie, mostrarAccesorios, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
 import { crearApartaManos } from '../lib/apartaManos.js'
 import { applyCharacterSkinShader, materialTakesSkin, skinLineColor, SKIN_LINE_COLOR_EVENT, getSkinForcedColors } from '../lib/skinShaders.js'
 import CharacterNormalPass from './fx/CharacterNormalPass.jsx'
@@ -111,6 +112,9 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
   const munequerasGltf = useGLTF(URL_MUNEQUERAS, true)
   const beanieGltf = useGLTF(URL_BEANIE, true)
   const lentes3dGltf = useGLTF(URL_LENTES3D, true)
+  const mochilaGltf = useGLTF(URL_MOCHILA, true)
+  // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
+  useFrame(() => tickPantallaMochila())
   const idleGltf = useGLTF(URL_IDLE, true)
   // Detect GPU compressed-texture support once per renderer
   useEffect(() => { detectKTX2Support(gl) }, [gl])
@@ -164,6 +168,7 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
 
     try { ponerLentes(clone, lentesGltf) } catch { }
     try { ponerLentes3D(clone, lentes3dGltf) } catch { }
+    try { ponerMochila(clone, mochilaGltf) } catch { }
     try { ponerBoxers(clone, boxersGltf) } catch { }
     try { ponerChamarra(clone, chamarraGltf) } catch { }
     try { ponerHoodie(clone, hoodieGltf) } catch { }
@@ -178,7 +183,7 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
       clone.userData.apartaManos = crearApartaManos(clone, (b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld))
     } catch { }
     return clone
-  }, [activeScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, infladaGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf])
+  }, [activeScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, infladaGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf])
 
   // Los props que se prenden y apagan en Customize, y lo que tapan (el pelo con el beanie)
   useEffect(() => {
@@ -236,8 +241,9 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
             return mm
           }
           if (Array.isArray(obj.material)) {
-            obj.material = obj.material.map((m) => toonify(m?.isMaterial ? m.clone() : m))
-          } else if (obj.material.isMaterial) {
+            // la pantalla de la mochila de Argus lleva su shader y uniforms compartidos (accesorios.js): tal cual
+            obj.material = obj.material.map((m) => (m?.userData?.pantallaMochila ? m : toonify(m?.isMaterial ? m.clone() : m)))
+          } else if (obj.material.isMaterial && !obj.material.userData?.pantallaMochila) {
             obj.material = toonify(obj.material.clone())
           }
         }

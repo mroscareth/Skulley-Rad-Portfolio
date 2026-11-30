@@ -163,6 +163,21 @@ export const DIALOGO_ALIEN = {
       'Ya decía yo que ese traje no era de buena calidad.',
       'Y aun así va a seguir buscando trabajo. Hay que admirarlo, poquito.',
     ],
+    // con la mochila de Argus puesta (Skulley lo entiende): la primera vez que se da cuenta, y lo que remata
+    // Skulley entendiéndolo
+    traductor: [
+      '¿Me entiendes? ¡Me entiendes! Llevo tres años hablándoles a los humanos y todos me contestan «ajá».',
+      'Espera, ¿me estás entendiendo? Entonces sí oíste lo de mi currículum. Qué vergüenza.',
+      '¡Por fin! ¿Sabes cuántas entrevistas de trabajo he hecho sin que nadie me entienda? Y me contrataron en dos.',
+      '¿Esa mochila traduce? Los humanos inventan cosas rarísimas, pero esta sí la necesitaba.',
+    ],
+    skulleyEntiende: [
+      'Ahora que te entiendo, casi te prefería en runas.',
+      'Te entiendo perfecto. Y aun así no sé qué contestarte.',
+      'Mi mochila traduce todo, menos tus planes de carrera.',
+      'Bienvenido a la Tierra. Aquí tampoco hay chamba.',
+      'Con razón nadie te contesta los correos.',
+    ],
   },
   en: {
     globos: [
@@ -300,6 +315,19 @@ export const DIALOGO_ALIEN = {
       "He's just smoking a little, it'll pass. You wear sunscreen, human.",
       'I always said that suit was poor quality.',
       "And he'll still keep job hunting. You have to admire him, a little.",
+    ],
+    traductor: [
+      'You understand me? You understand me! For three years I have talked to humans and they all just say "uh-huh."',
+      'Wait, you can understand me? So you heard the part about my résumé. How embarrassing.',
+      'Finally! Do you know how many job interviews I have done without anyone understanding me? And two of them hired me.',
+      'That backpack translates? Humans invent very strange things, but this one I needed.',
+    ],
+    skulleyEntiende: [
+      'Now that I understand you, I kind of liked you better in runes.',
+      'I understand you perfectly. And I still have no idea what to say.',
+      'My backpack translates everything except your career plans.',
+      'Welcome to Earth. No jobs here either.',
+      'No wonder nobody answers your emails.',
     ],
   },
 }

@@ -17,6 +17,8 @@ export const URL_MUNEQUERAS = `${import.meta.env.BASE_URL}props/munequeras.glb`
 export const URL_BEANIE = `${import.meta.env.BASE_URL}props/beanie.glb?v=8f70b39a`
 // Los lentes 3D de cartón (scripts/skulley-anim/lentes3d.py). Con su huella, como el beanie: cambiarla al re-exportarlos
 export const URL_LENTES3D = `${import.meta.env.BASE_URL}props/lentes3d.glb?v=40ff4c8f`
+// La mochila de Argus (scripts/skulley-anim/mochila.py). Con su huella: cambiarla al re-exportarla
+export const URL_MOCHILA = `${import.meta.env.BASE_URL}props/mochila.glb?v=d311145f`
 // Clips nuevos del mismo .blend (scripts/skulley-anim/exportar_animaciones.py)
 export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
@@ -52,30 +54,37 @@ export const ACCESORIOS = [
   { id: 'botas', es: 'Botas', en: 'Boots' },
   { id: 'munequeras', es: 'Muñequeras', en: 'Spiked cuffs' },
   { id: 'beanie', es: 'Beanie', en: 'Beanie' },
+  { id: 'mochila', es: 'Mochila de Argus', en: "Argus's backpack" },
 ]
 export const ACCESORIOS_EVENT = 'accesorios-cambiaron'
 const LLAVE = 'skulley_accesorios'
 // Los bóxers son broma: se descubren, no salen puestos
-const PRENDIDOS_DE_INICIO = { lentes: true, lentes3d: false, boxers: false, pantalones: false, chamarra: false, hoodie: false, inflada: false, tenis: false, botas: false, munequeras: false, beanie: false }
+const PRENDIDOS_DE_INICIO = { lentes: true, lentes3d: false, boxers: false, pantalones: false, chamarra: false, hoodie: false, inflada: false, tenis: false, botas: false, munequeras: false, beanie: false, mochila: false }
 // La chamarra, el hoodie y la inflada se encimaban (una adentro de la otra): ponerse una quita las otras.
 // Igual los tenis y las botas: los dos van en los pies. Y los bóxers y los pantalones: los bóxers son más
 // anchos y bajan casi a la rodilla, no caben debajo. Con el hoodie y la inflada, las muñequeras les aprietan
-// la manga (accesorios.js, cenirMangas): su puño no cabe en el hueco. Los dos lentes van en la cara.
+// la manga (accesorios.js, cenirMangas): su puño no cabe en el hueco. Los dos lentes van en la cara. La mochila de
+// Argus va sobre las costillas (mochila.py la mide contra el cuerpo): con las chamarras, el disco y los tirantes
+// atravesarían la tela.
 const SE_EXCLUYEN = {
   lentes: ['lentes3d'], lentes3d: ['lentes'],
-  chamarra: ['hoodie', 'inflada'], hoodie: ['chamarra', 'inflada'], inflada: ['chamarra', 'hoodie'],
+  chamarra: ['hoodie', 'inflada', 'mochila'], hoodie: ['chamarra', 'inflada', 'mochila'], inflada: ['chamarra', 'hoodie', 'mochila'],
+  mochila: ['chamarra', 'hoodie', 'inflada'],
   tenis: ['botas'], botas: ['tenis'],
   boxers: ['pantalones'], pantalones: ['boxers'],
 }
 
 // Props que se ganan con un logro (su llave en achievementsCatalog.js): los lentes 3D, cuando el rayo de la esfera
-// corrupta le pega al drone de M.A.D.R.E. (Oscar, 2026-11-19). Sin el logro no se pueden poner y, si ya estaban
+// corrupta le pega al drone de M.A.D.R.E. (Oscar, 2026-11-19), y la mochila de Argus, que se lleva de la tienda
+// (gratis con el ticket de 1,000 puntos; Oscar, 2026-11-29). Sin el logro no se pueden poner y, si ya estaban
 // puestos, no se ven: getAccesorios los regresa apagados, así Player, el retrato y el rig no necesitan saber de
 // logros. Los logros los pasa App (setLogrosDeProps, de useAchievements); hasta entonces cuentan como no ganados.
-export const LOGRO_DE_PROP = { lentes3d: 'prop_lentes3d' }
+export const LOGRO_DE_PROP = { lentes3d: 'prop_lentes3d', mochila: 'prop_mochila' }
 let logros = new Set()
 
 export function propDesbloqueado(id) {
+  // en desarrollo, localStorage.skulley_props_sin_candado = '1' deja probar los props que se ganan
+  if (import.meta.env.DEV && typeof localStorage !== 'undefined' && localStorage.getItem('skulley_props_sin_candado') === '1') return true
   const llave = LOGRO_DE_PROP[id]
   return !llave || logros.has(llave)
 }

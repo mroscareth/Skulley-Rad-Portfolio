@@ -8,6 +8,13 @@
  *   Header X-Privy-Token: identifica al comprador (golden ticket). Opcional,
  *   salvo que el carrito traiga algo digital (login_required).
  *   → { url, token }   (el frontend redirige a `url`)
+ *   → { free: true, token, order_number }   (todo salió en 0: pedido ya cumplido,
+ *     el frontend abre ?pedido=TOKEN; no hay Stripe)
+ *
+ * Premios del juego (game-rewards.php): un producto cuyo `reward` es un ticket
+ * que la cuenta tiene vivo va en 0 y una pieza. Si todo el carrito queda en 0
+ * no se va a Stripe; si hay algo con precio, la línea gratis viaja en 0 y el
+ * webhook quema el ticket al confirmarse el pago, como el golden ticket.
  *
  * El navegador solo manda QUÉ quiere y CUÁNTO. Precio, moneda, stock,
  * descuento y envío salen de MySQL — nunca del cliente.
@@ -39,7 +46,9 @@ if (!Middleware::rateLimit('shop_checkout', 12, 60)) {
 
 Shop::ensureSchema();
 
-if (Shop::getSetting('checkout_enabled', '1') !== '1' || !StripeApi::isConfigured()) {
+// Stripe se revisa más abajo, cuando hay algo que cobrar: un pedido gratis
+// (ticket del juego) no lo necesita.
+if (Shop::getSetting('checkout_enabled', '1') !== '1') {
     Middleware::error('checkout_unavailable', 503);
 }
 
@@ -107,6 +116,33 @@ if (!empty($data['use_golden_ticket']) && $ticketTier !== null) {
     $useGolden = !$committed;
 }
 
+// Tickets del juego (la mochila de Argus) que este carrito podría usar. Igual
+// que el golden ticket: un solo checkout abierto por ticket. Si ya va en otro
+// checkout abierto, ese se cierra; si va en una ficha OXXO sin pagar o Stripe
+// ya lo cobró, está comprometido y la línea no sale gratis.
+$rewardState = []; // reward => 'available' | 'committed'
+if ($profile) {
+    $in = implode(',', array_fill(0, count($wanted), '?'));
+    $cartRewards = Database::fetchAll(
+        "SELECT DISTINCT p.reward FROM shop_variants v JOIN shop_products p ON p.id = v.product_id
+         WHERE v.id IN ({$in}) AND p.reward <> ''",
+        array_keys($wanted)
+    );
+    foreach ($cartRewards as $r) {
+        $reward = (string)$r['reward'];
+        if (!GameRewards::exists($reward) || GameRewards::status((int)$profile['id'], $reward) !== 'available') continue;
+        $state = 'available';
+        $open = Database::fetchAll(
+            "SELECT * FROM shop_orders WHERE profile_id = ? AND reward = ? AND status IN ('pending','awaiting_payment')",
+            [(int)$profile['id'], $reward]
+        );
+        foreach ($open as $o) {
+            if ($o['status'] === 'awaiting_payment' || !Shop::closePending($o)) $state = 'committed';
+        }
+        $rewardState[$reward] = $state;
+    }
+}
+
 // ── 1. Validar y apartar ──
 $pdo = Database::getInstance();
 $pdo->beginTransaction();
@@ -115,7 +151,7 @@ try {
     $in = implode(',', array_fill(0, count($ids), '?'));
     $rows = Database::fetchAll(
         "SELECT v.*, p.status AS p_status, p.kind, p.title_en, p.title_es, p.options AS p_options,
-                p.images AS p_images, p.archive_id
+                p.images AS p_images, p.archive_id, p.unlocks AS p_unlocks, p.reward AS p_reward
          FROM shop_variants v
          JOIN shop_products p ON p.id = v.product_id
          WHERE v.id IN ({$in})
@@ -131,6 +167,7 @@ try {
     $subtotalCents = 0;
     $hasPhysical = false;
     $hasDigital = false;
+    $freeRewards = []; // reward => variant_id de la línea que va gratis
 
     foreach ($wanted as $vid => $qty) {
         $v = $byId[$vid] ?? null;
@@ -138,8 +175,44 @@ try {
             $problems[] = ['variant_id' => $vid, 'reason' => 'not_found', 'available' => 0];
             continue;
         }
+
+        // Objeto virtual: otorga un logro, así que es digital, pide cuenta y
+        // se lleva una sola pieza (dos no dan nada más).
+        $unlocks = (string)($v['p_unlocks'] ?? '');
+        $reward = (string)($v['p_reward'] ?? '');
+        if ($unlocks !== '' || $reward !== '') {
+            if (!$profile) {
+                // Que responda login_required (abajo), no no_price.
+                $hasDigital = true;
+                continue;
+            }
+            if ($unlocks !== '') {
+                $qty = 1;
+                if (GameRewards::hasAchievement((int)$profile['id'], $unlocks)) {
+                    $problems[] = ['variant_id' => $vid, 'reason' => 'owned', 'available' => 0];
+                    continue;
+                }
+            }
+        }
+
+        $free = false;
+        if ($reward !== '' && !isset($freeRewards[$reward]) && isset($rewardState[$reward])) {
+            // Otro pedido abierto ya lo trae (otra pestaña que pagó a la vez, o una ficha OXXO).
+            // Las variantes van bloqueadas, así que esto ve lo que los demás ya apartaron.
+            $held = $rewardState[$reward] === 'committed' || Database::fetchOne(
+                "SELECT id FROM shop_orders WHERE profile_id = ? AND reward = ? AND status IN ('pending','awaiting_payment') AND expires_at > ? LIMIT 1",
+                [(int)$profile['id'], $reward, Shop::now()]
+            );
+            if ($held) {
+                $problems[] = ['variant_id' => $vid, 'reason' => 'reward_in_use', 'available' => 0];
+                continue;
+            }
+            $free = true;
+            $qty = 1;
+        }
+
         $price = $v[$priceField];
-        if ($price === null || (float)$price <= 0) {
+        if (!$free && ($price === null || (float)$price <= 0)) {
             $problems[] = ['variant_id' => $vid, 'reason' => 'no_price', 'available' => 0];
             continue;
         }
@@ -149,8 +222,9 @@ try {
             $problems[] = ['variant_id' => $vid, 'reason' => 'stock', 'available' => $available];
             continue;
         }
+        if ($free) $freeRewards[$reward] = $vid;
 
-        $kind = $v['kind'] === 'digital' ? 'digital' : 'physical';
+        $kind = $v['kind'] === 'digital' || $unlocks !== '' ? 'digital' : 'physical';
         $hasPhysical = $hasPhysical || $kind === 'physical';
         $hasDigital = $hasDigital || $kind === 'digital';
 
@@ -160,7 +234,7 @@ try {
         $images = Shop::jsonDecode($v['p_images']);
         $image = (string)($v['image_url'] ?: ($images[0]['url'] ?? ''));
 
-        $unitCents = Shop::cents($price);
+        $unitCents = $free ? 0 : Shop::cents($price);
         $subtotalCents += $unitCents * $qty;
         $lines[] = [
             'variant_id' => $vid,
@@ -187,6 +261,31 @@ try {
         $pdo->rollBack();
         Middleware::error('login_required', 401);
     }
+    if (!$lines) {
+        $pdo->rollBack();
+        Middleware::error('empty_cart');
+    }
+
+    // Todo en 0: solo líneas gratis por ticket del juego (las demás siempre
+    // tienen precio > 0). Ni Stripe ni golden ticket: no hay nada que cobrar.
+    $isFree = $subtotalCents === 0;
+    if ($isFree) {
+        $useGolden = false;
+        // El ticket se vuelve a leer bloqueado: dos pedidos gratis a la vez no lo usan dos veces.
+        foreach ($freeRewards as $reward => $vid) {
+            $row = Database::fetchOne(
+                'SELECT used_at FROM game_rewards WHERE profile_id = ? AND reward = ? FOR UPDATE',
+                [(int)$profile['id'], $reward]
+            );
+            if (!$row || $row['used_at'] !== null) {
+                $pdo->rollBack();
+                Middleware::error('items_unavailable', 409, ['items' => [['variant_id' => $vid, 'reason' => 'reward_in_use', 'available' => 0]]]);
+            }
+        }
+    } elseif (!StripeApi::isConfigured()) {
+        $pdo->rollBack();
+        Middleware::error('checkout_unavailable', 503);
+    }
 
     $discountCents = $useGolden ? (int)round($subtotalCents * $ticketPct / 100) : 0;
     $token = Shop::token();
@@ -201,12 +300,15 @@ try {
         'total' => ($subtotalCents - $discountCents) / 100,
         'discount_label' => $useGolden ? $ticketLabel : '',
         'golden_ticket' => $useGolden ? 1 : 0,
+        // Un pedido usa a lo más un ticket del juego (hoy solo existe la mochila).
+        'reward' => (string)(array_key_first($freeRewards) ?? ''),
         'has_physical' => $hasPhysical ? 1 : 0,
         'has_digital' => $hasDigital ? 1 : 0,
         'privy_id' => $profile ? $privyId : null,
         'profile_id' => $profile ? (int)$profile['id'] : null,
         'email' => (string)($profile['email'] ?? ''),
-        'expires_at' => Shop::at(SHOP_HOLD_TTL),
+        'payment_method' => $isFree ? 'reward' : '',
+        'expires_at' => $isFree ? null : Shop::at(SHOP_HOLD_TTL),
     ]);
     $orderNumber = 'SR-' . (1000 + $orderId);
     Database::update('shop_orders', ['order_number' => $orderNumber], 'id = ?', [$orderId]);
@@ -225,6 +327,18 @@ try {
             'qty' => $l['qty'],
         ]);
     }
+
+    // Pedido gratis: se cumple aquí mismo, en la misma transacción (stock,
+    // ticket quemado, logro del objeto). Es la única excepción a "solo el
+    // webhook marca pagado": no se mueve dinero, así que no hay pago que
+    // Stripe tenga que confirmar.
+    if ($isFree && !Shop::fulfill(Shop::orderById($orderId))) {
+        $pdo->rollBack();
+        Middleware::error('items_unavailable', 409, ['items' => array_map(
+            fn($vid) => ['variant_id' => $vid, 'reason' => 'reward_in_use', 'available' => 0],
+            array_values($freeRewards)
+        )]);
+    }
     $pdo->commit();
 } catch (\Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
@@ -232,10 +346,17 @@ try {
     Middleware::error('checkout_failed', 500);
 }
 
+if ($isFree) {
+    Shop::sendPaidEmails($orderId);
+    Middleware::success(['free' => true, 'token' => $token, 'order_number' => $orderNumber]);
+}
+
 // ── 2. Checkout Session ──
 $cur = strtolower($currency);
 $lineItems = [];
+$hasZeroLine = false;
 foreach ($lines as $l) {
+    $hasZeroLine = $hasZeroLine || $l['unit_cents'] === 0;
     $productData = ['name' => mb_substr($l['title'] !== '' ? $l['title'] : 'Skulley Rad', 0, 250)];
     if ($l['options_label'] !== '') $productData['description'] = $l['options_label'];
     $img = Shop::absoluteUrl($l['image_url']);
@@ -327,6 +448,16 @@ if (!$res['ok'] && str_contains((string)$res['error'], 'branding_settings')) {
     // igual, con el branding del Dashboard.
     unset($params['branding_settings']);
     $res = StripeApi::createCheckoutSession($params, 'checkout_' . $token . '_nb');
+}
+if (!$res['ok'] && $hasZeroLine && $res['status'] === 400) {
+    // Las líneas en 0 piden la API 2023-08-16 o posterior. Si la cuenta va en
+    // una anterior, la línea gratis sale de Stripe y se queda en el pedido
+    // (el webhook quema el ticket con el pedido, no con la línea).
+    $params['line_items'] = array_values(array_filter(
+        $params['line_items'],
+        fn($li) => (int)$li['price_data']['unit_amount'] > 0
+    ));
+    $res = StripeApi::createCheckoutSession($params, 'checkout_' . $token . '_sin0');
 }
 if (!$res['ok'] || empty($res['data']['url'])) {
     Shop::release($orderId, 'expired');

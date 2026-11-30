@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag from './PriceTag.jsx'
+import PriceTag, { GRATIS_TICKET } from './PriceTag.jsx'
 import AddButton from './AddButton.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import { clicDeSpa, shopHref } from '../../lib/sectionRouting.js'
@@ -174,7 +174,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
 
       {/* Precio a la izquierda, la única acción a la derecha. */}
       <footer className="flex items-center justify-between gap-3 mt-auto pt-4">
-        <ProductCardPrice product={product} />
+        <ProductCardPrice product={product} isEn={isEn} />
 
         <AddButton product={product} lang={lang} onAdd={onAdd} className="shop-card__cta" />
       </footer>
@@ -185,11 +185,12 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
 // Sub-componente que aplica el golden ticket si está activo. Aislado así el
 // hook usePriceWithDiscount no dispara re-renders del card entero cuando
 // cambia el discount activo.
-function ProductCardPrice({ product }) {
+function ProductCardPrice({ product, isEn = false }) {
   const { finalPrice, originalPrice, hasDiscount, pct } = usePriceWithDiscount(
     product.price,
     product.priceOriginal,
   )
+  if (product.gratis) return <PriceTag amount={0} gratis={GRATIS_TICKET[isEn ? 'en' : 'es']} />
   return (
     <PriceTag
       amount={finalPrice}

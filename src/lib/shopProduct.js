@@ -16,7 +16,10 @@ function formatRecoveredDate(raw) {
 
 const pick = (obj, base, lang) => obj?.[`${base}_${lang}`] || obj?.[`${base}_${lang === 'es' ? 'en' : 'es'}`] || ''
 
-export function adaptProduct(p, { lang = 'es', currency = 'MXN' } = {}) {
+export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila = false } = {}) {
+  // Con el ticket del juego vivo (public/api/game-rewards.php), el producto de ese premio sale en 0 y una pieza:
+  // el servidor lo vuelve a decidir en el checkout. Sin precio y sin ticket, no se ofrece.
+  const gratis = !!p.reward && p.reward === 'mochila' && ticketMochila
   const priceKey = currency === 'MXN' ? 'price_mxn' : 'price_usd'
   const compareKey = currency === 'MXN' ? 'compare_mxn' : 'compare_usd'
 
@@ -37,7 +40,7 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN' } = {}) {
     ;(v.option_values || []).forEach((canonical, i) => {
       if (options[i]) selectedOptions[options[i].name] = localValue(i, canonical)
     })
-    const price = v[priceKey] != null ? Number(v[priceKey]) : null
+    const price = gratis ? 0 : (v[priceKey] != null ? Number(v[priceKey]) : null)
     const compare = v[compareKey] != null ? Number(v[compareKey]) : null
     const available = v.available // null = sin límite
     return {
@@ -45,7 +48,7 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN' } = {}) {
       sku: v.sku || null,
       selectedOptions,
       // Sin precio en esta moneda la variante no se vende en esta región.
-      availableForSale: price !== null && price > 0 && (available === null || available > 0),
+      availableForSale: (gratis || (price !== null && price > 0)) && (available === null || available > 0),
       quantityAvailable: available,
       price: price ?? 0,
       priceOriginal: compare !== null && price !== null && compare > price ? compare : null,
@@ -54,7 +57,7 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN' } = {}) {
     }
   })
 
-  const priced = variants.filter(v => v.price > 0)
+  const priced = variants.filter(v => v.price > 0 || (gratis && v.availableForSale))
   const defaultVariant = variants.find(v => v.availableForSale) || priced[0] || variants[0] || null
 
   let unitsRemaining = 0
@@ -97,7 +100,10 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN' } = {}) {
     sellableInRegion: priced.length > 0,
     featured: !!p.featured,
     kind: p.kind,
-    digital: p.kind === 'digital',
+    digital: p.kind === 'digital' || !!p.unlocks,
+    reward: p.reward || '',
+    unlocks: p.unlocks || '',
+    gratis,
     edition: p.edition,
     editionSize: p.edition_size ?? null,
   }

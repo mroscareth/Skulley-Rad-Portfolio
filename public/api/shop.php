@@ -45,6 +45,8 @@ try {
         // queda para los clientes que todavía lo leen.
         'tickets' => GameTickets::publicTiers(),
         'golden_ticket_pct' => GameTickets::pct('gold'),
+        // Premios del juego que dejan un producto en 0 (`reward` del producto).
+        'rewards' => GameRewards::publicRewards(),
     ]);
 } catch (\Throwable $e) {
     error_log('[shop] catalog failed: ' . $e->getMessage());

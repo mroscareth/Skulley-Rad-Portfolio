@@ -30,6 +30,12 @@ class ShopMailer
         $items = Shop::orderItems((int)$order['id']);
         $downloads = Shop::publicDownloads($order);
         $physical = (bool)(int)$order['has_physical'];
+        // Objetos virtuales (otorgan un logro, sin archivos) y pedidos en 0 por un ticket del juego.
+        $virtual = (bool)Shop::orderUnlocks((int)$order['id']);
+        $charged = (float)$order['total'] > 0;
+        $virtualLine = $es
+            ? ' Lo virtual ya está en tu cuenta: entra a skulleyrad.com con ella para usarlo.'
+            : ' Your virtual items are already in your account: sign in at skulleyrad.com to use them.';
 
         $subject = $es ? "Tu pedido {$num} está confirmado" : "Your order {$num} is confirmed";
         $title = $es ? 'Gracias por tu compra' : 'Thanks for your order';
@@ -48,14 +54,25 @@ class ShopMailer
             if ($downloads) {
                 $intro .= $es ? ' Tus archivos digitales ya están listos para descargar.' : ' Your digital files are ready to download.';
             }
-        } else {
+            if ($virtual) $intro .= $virtualLine;
+        } elseif ($downloads && !$virtual && $charged) {
             $intro = $es
                 ? "{$hello} Ya recibí tu pago y tus archivos están listos para descargar."
                 : "{$hello} your payment went through and your files are ready to download.";
+        } else {
+            $intro = $charged
+                ? ($es ? "{$hello} Ya recibí tu pago y tu pedido está confirmado." : "{$hello} your payment went through and your order is confirmed.")
+                : ($es ? "{$hello} Tu pedido está confirmado." : "{$hello} your order is confirmed.");
+            if ($downloads) {
+                $intro .= $es ? ' Tus archivos están listos para descargar.' : ' Your files are ready to download.';
+            }
+            if ($virtual) $intro .= $virtualLine;
         }
         $preheader = $physical
             ? ($es ? 'Gracias por tu compra. Lo envío en 7 a 10 días hábiles.' : 'Thanks for your order. It ships within 7 to 10 business days.')
-            : ($es ? 'Gracias por tu compra. Tus archivos están listos.' : 'Thanks for your order. Your files are ready.');
+            : ($downloads
+                ? ($es ? 'Gracias por tu compra. Tus archivos están listos.' : 'Thanks for your order. Your files are ready.')
+                : ($es ? 'Tu pedido está confirmado.' : 'Your order is confirmed.'));
 
         $html = SkulleyMail::p(SkulleyMail::e($intro));
         $text = "{$title}\n{$subtitle}\n\n{$intro}\n";

@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { findVariantBySelection } from '../../lib/shopProduct.js'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag from './PriceTag.jsx'
+import PriceTag, { GRATIS_TICKET } from './PriceTag.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import ProductDescription from './ProductDescription.jsx'
 import HelpLink from '../help/HelpLink.jsx'
@@ -411,6 +411,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
             <div className="sticky bottom-0 mt-auto bg-[#0d0714] border-t-2 border-white/10 px-5 sm:px-8 lg:px-10 py-4 flex items-center justify-between gap-4">
               <PriceTag
                 size="lg"
+                gratis={product?.gratis ? GRATIS_TICKET[isEn ? 'en' : 'es'] : null}
                 amount={unitFinalPrice * qty}
                 struck={unitStruck ? unitStruck * qty : null}
                 pct={ticketActive ? ticketPct : 0}

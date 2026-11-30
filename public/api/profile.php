@@ -27,6 +27,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/middleware.php';
 require_once __DIR__ . '/privy-auth.php';
 require_once __DIR__ . '/game-tickets.php';
+// El ticket de la mochila de Argus (1,000 puntos, una vez por cuenta) vive en game-rewards.php.
+require_once __DIR__ . '/game-rewards.php';
 
 // Los tickets (Silver 1,500 → 10 %, Golden 6,000 → 35 %, 10 Golden al mes,
 // uno por cuenta al mes) viven en game-tickets.php. El checkout aplica el
@@ -136,8 +138,8 @@ try {
             break;
         case 'tickets':
             // Pestaña Premios de Argus: cuánto pide y da cada ticket y cuántos
-            // Golden quedan este mes.
-            Middleware::success(GameTickets::publicStats());
+            // Golden quedan este mes. `rewards`: los premios que no son descuento.
+            Middleware::success(GameTickets::publicStats() + ['rewards' => GameRewards::publicRewards()]);
             break;
 
         // ── Admin endpoints ──────────────────────────────────────
@@ -549,6 +551,16 @@ function handleSaveScore(): void
         $ticket = GameTickets::award($profile, $score, ipTicketQuotaUsed($session, (int)$profile['id']));
     }
 
+    // El ticket de la mochila va aparte de Silver/Golden: se pueden ganar los dos
+    // en la misma partida. El puntaje ya está guardado, así que una falla aquí
+    // no debe tumbar la respuesta.
+    try {
+        $reward = GameRewards::award('mochila', $profile, $score, $clean);
+    } catch (\Throwable $e) {
+        error_log("[profile] reward award failed for profile {$profile['id']}: " . $e->getMessage());
+        $reward = ['kind' => 'mochila', 'awarded' => false, 'reason' => 'error', 'min_score' => GAME_REWARDS['mochila']['score'], 'ticket' => null];
+    }
+
     $updated = Database::fetchOne('SELECT * FROM user_profiles WHERE id = ?', [$profile['id']]);
 
     Middleware::success([
@@ -560,6 +572,7 @@ function handleSaveScore(): void
             'pct' => GameTickets::pct($ticket['awarded']),
             'resets_at' => date('Y-m-01', strtotime('first day of next month')),
         ],
+        'reward'         => $reward,
     ]);
 }
 
@@ -765,6 +778,8 @@ function formatProfile(array $row): array
         'ticket_pct'     => GameTickets::pct(GameTickets::tierOf($row)),
         'ticket_won_at'  => $row['ticket_won_at'] ?? null,
         'high_score'     => (int)$row['high_score'],
+        // Ticket de la mochila de Argus (game-rewards.php): null | 'available' | 'used'.
+        'mochila_ticket' => GameRewards::status((int)$row['id'], 'mochila'),
     ];
 }
 
@@ -866,6 +881,8 @@ function ensureTables(): void
 
     // Niveles de ticket: columnas en user_profiles y la bitácora de premios.
     GameTickets::ensureSchema();
+    // Premios que no son descuento (el ticket de la mochila).
+    GameRewards::ensureSchema();
 }
 
 /**

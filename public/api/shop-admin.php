@@ -229,6 +229,18 @@ function handleProductSave(): void
 
     $status = in_array($d['status'] ?? '', SHOP_PRODUCT_STATUSES, true) ? $d['status'] : 'draft';
     $kind = in_array($d['kind'] ?? '', SHOP_PRODUCT_KINDS, true) ? $d['kind'] : 'physical';
+
+    // Objeto virtual (2026-11-29): `unlocks` = logro que otorga al pagarse
+    // (p. ej. prop_mochila), `reward` = ticket del juego que lo deja en 0
+    // (game-rewards.php). Sin la llave no se tocan: el conector y un CMS
+    // viejo mandan el producto sin ellas y no deben borrarlas.
+    $prevVirtual = $id !== null ? Database::fetchOne('SELECT unlocks, reward FROM shop_products WHERE id = ?', [$id]) : null;
+    $unlocks = array_key_exists('unlocks', $d) ? trim((string)$d['unlocks']) : (string)($prevVirtual['unlocks'] ?? '');
+    $reward = array_key_exists('reward', $d) ? trim((string)$d['reward']) : (string)($prevVirtual['reward'] ?? '');
+    if ($unlocks !== '' && !preg_match('/^[a-z0-9_]{1,64}$/', $unlocks)) Middleware::error('invalid_unlocks');
+    if ($reward !== '' && !GameRewards::exists($reward)) Middleware::error('invalid_reward');
+    // Un objeto virtual no se envía: es digital (pide cuenta), aunque no tenga archivos.
+    if ($unlocks !== '') $kind = 'digital';
     $edition = in_array($d['edition'] ?? '', SHOP_EDITIONS, true) ? $d['edition'] : 'open';
     $editionSize = $edition === 'limited' ? cleanInt($d['edition_size'] ?? null) : ($edition === 'unique' ? 1 : null);
     if ($edition === 'limited' && !$editionSize) Middleware::error('edition_size_required');
@@ -339,7 +351,7 @@ function handleProductSave(): void
             'size' => (int)($f['size'] ?? 0),
         ];
     }
-    if ($kind === 'digital' && $status === 'active' && !$files) Middleware::error('digital_files_required');
+    if ($kind === 'digital' && $status === 'active' && !$files && $unlocks === '') Middleware::error('digital_files_required');
 
     $row = [
         'title_en' => mb_substr($titleEn, 0, 200),
@@ -357,6 +369,8 @@ function handleProductSave(): void
         'images' => Shop::json($images),
         'options' => Shop::json($options),
         'digital_files' => Shop::json($files),
+        'unlocks' => $unlocks,
+        'reward' => $reward,
     ];
     // Sin la llave no se toca: un guardado parcial no debe reordenar el catálogo.
     if (array_key_exists('display_order', $d)) $row['display_order'] = (int)$d['display_order'];

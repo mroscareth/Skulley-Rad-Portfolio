@@ -182,6 +182,23 @@ export const ACHIEVEMENTS = [
       es: 'Hay algo que el escudo de M.A.D.R.E. no detiene.',
     },
   },
+  {
+    // Desbloquea la mochila de Argus en Customize → Props: con ella Skulley entiende al Unemployed Alien.
+    // La da el servidor al llevársela de la tienda (gratis con el ticket de 1,000 puntos en una partida).
+    key: 'prop_mochila',
+    source: 'achievement',
+    icon: '🎒',
+    live: true,
+    title: { en: "Argus's Backpack", es: 'Mochila de Argus' },
+    description: {
+      en: "Got Argus's backpack. Now you understand the Unemployed Alien.",
+      es: 'Conseguiste la mochila de Argus. Ahora entiendes al Unemployed Alien.',
+    },
+    hint: {
+      en: 'Score 1,000 points in one round and redeem the ticket in the shop.',
+      es: 'Haz 1,000 puntos en una partida y canjea el ticket en la tienda.',
+    },
+  },
 ]
 
 // Devuelve título/descr/hint resueltos al idioma dado.

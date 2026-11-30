@@ -20,6 +20,7 @@
 // el renglón a media lectura.
 
 import { dialogoMadre } from './dialogoMadre.js'
+import { finalVisto } from './cinematicaOfrenda.js'
 
 const num = (n, lang) => Number(n || 0).toLocaleString(lang === 'es' ? 'es-MX' : 'en-US')
 
@@ -171,6 +172,8 @@ export function dialogoArgus(lang, datos) {
         { t: 'Es uno por cuenta cada mes. Juega con tu sesión iniciada o, si no, inicia sesión al terminar y lo reclamas.' },
         { t: `¿Ya tienes el plateado y no lo has usado? Haz ${g} y te lo cambio por el dorado.`, cara: 'feliz', muestra: 'dorado' },
         { t: 'Y se aplica solito en tu carrito. Sirve para una compra.', accion: 'Trato', cara: 'feliz' },
+        // el ticket de la mochila (public/api/game-rewards.php): solo cuando ya anda por aquí el alien
+        ...(finalVisto() ? [{ t: `Y si haces ${num(1000, lang)} en una partida, te doy un boleto para llevarte gratis mi mochila de la tienda. Con ella le entiendes al loquito que anda buscando chamba.`, accion: 'Presumir', cara: 'feliz' }] : []),
       ],
       // al aceptar, M.A.D.R.E. llega junto a Argus (DroneNPC, modo juego) y apaga los portales
       jugar: [
@@ -296,6 +299,7 @@ export function dialogoArgus(lang, datos) {
       { t: "It's one per account each month. Play logged in, or log in when the game ends to claim it." },
       { t: `Got a silver one you haven't used? Score ${g} and I'll swap it for the golden one.`, cara: 'feliz', muestra: 'dorado' },
       { t: 'And it applies itself in your cart. It works on one order.', accion: 'Trato', cara: 'feliz' },
+      ...(finalVisto() ? [{ t: `And score ${num(1000, lang)} in one game and I'll give you a ticket to take my backpack from the store for free. With it you'll understand that weirdo who's looking for a job.`, accion: 'Presumir', cara: 'feliz' }] : []),
     ],
     jugar: [
       { t: "That's it! Let the show begin.", accion: 'Celebrar', cara: 'carcajada' },

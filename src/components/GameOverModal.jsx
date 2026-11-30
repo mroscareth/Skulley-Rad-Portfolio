@@ -72,6 +72,9 @@ const ES = {
   ticketUpgraded: 'Tu Silver ahora es Golden',
   ticketBody: (pct) => `${pct} % de descuento en una compra de la tienda. Ya está en tu carrito.`,
   soldOutSilver: 'Se acabaron los Golden de este mes, así que te llevas el Silver.',
+  mochilaTitle: 'Ganaste el ticket de la mochila de Argus',
+  mochilaBody: 'Canjéalo gratis en la tienda. Con la mochila puesta, Skulley entiende al Unemployed Alien.',
+  mochilaTalon: 'GRATIS',
   noTicket: {
     holding: 'Ya tienes un ticket sin usar: úsalo en la tienda antes de ganar otro.',
     monthly_limit: (date) => `Ya ganaste tu ticket de este mes. Puedes ganar otro a partir del ${date}.`,
@@ -109,6 +112,9 @@ const EN = {
   ticketUpgraded: 'Your Silver is now Golden',
   ticketBody: (pct) => `${pct}% off one order in the shop. It’s already in your cart.`,
   soldOutSilver: 'This month’s Golden tickets are gone, so you get the Silver.',
+  mochilaTitle: 'You earned Argus’s backpack ticket',
+  mochilaBody: 'Redeem it for free in the shop. Wearing the backpack, Skulley understands the Unemployed Alien.',
+  mochilaTalon: 'FREE',
   noTicket: {
     holding: 'You already have an unused ticket: use it in the shop before winning another.',
     monthly_limit: (date) => `You already won this month’s ticket. You can win another from ${date}.`,
@@ -150,6 +156,8 @@ function GameOverModal({ t, open, finalScore = 0, onExit, onPlayAgain, onLogin, 
   // Lo que decidió el servidor con esta partida:
   // { awarded: silver|gold|null, upgraded, reason, pct, resets_at }.
   const [ticketResult, setTicketResult] = useState(null)
+  // el ticket de la mochila de Argus (game-rewards.php): { kind, awarded, reason, min_score, ticket }
+  const [rewardResult, setRewardResult] = useState(null)
   // La partida en números: se lee al abrir, de las capturas que ya se cerraron.
   const stats = useMemo(() => (open ? lastRunStats() : null), [open])
 
@@ -160,6 +168,7 @@ function GameOverModal({ t, open, finalScore = 0, onExit, onPlayAgain, onLogin, 
     const onClaimed = (e) => {
       setClaimed(true)
       setTicketResult(e?.detail?.ticket || null)
+      setRewardResult(e?.detail?.reward || null)
     }
     window.addEventListener('score-claimed', onClaimed)
     return () => window.removeEventListener('score-claimed', onClaimed)
@@ -180,6 +189,7 @@ function GameOverModal({ t, open, finalScore = 0, onExit, onPlayAgain, onLogin, 
         setScoreSaved(true)
         setIsNewHighScore(result.newHighScore || false)
         setTicketResult(result.ticket || null)
+        setRewardResult(result.reward || null)
       }
     }).catch(() => {}).finally(() => {
       savingRef.current = false
@@ -195,6 +205,7 @@ function GameOverModal({ t, open, finalScore = 0, onExit, onPlayAgain, onLogin, 
       setIsNewHighScore(false)
       setClaimed(false)
       setTicketResult(null)
+      setRewardResult(null)
       savingRef.current = false
       if (phaseTimerRef.current) clearTimeout(phaseTimerRef.current)
       if (animRef.current) cancelAnimationFrame(animRef.current)
@@ -454,6 +465,20 @@ function GameOverModal({ t, open, finalScore = 0, onExit, onPlayAgain, onLogin, 
               {ticketResult.reason === 'gold_sold_out' && (
                 <p className="argus-premio__quedan">{tr.soldOutSilver}</p>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* El ticket de la mochila de Argus, en la misma banda. */}
+        {done && rewardResult?.awarded && (
+          <div className="argus-premio game-over-pop" style={{ margin: '1.5rem 0 0' }}>
+            <svg className="argus-prize-rays" viewBox="-50 -50 100 100" aria-hidden>
+              <path d={PRIZE_RAYS} fill="#0a0510" opacity="0.07" />
+            </svg>
+            <TicketArt tier="mochila" talon={tr.mochilaTalon} className="golden-ticket--idle argus-premio__boleto" />
+            <div className="argus-premio__texto">
+              <p className="argus-display argus-premio__titulo">{tr.mochilaTitle}</p>
+              <p className="argus-premio__dato">{tr.mochilaBody}</p>
             </div>
           </div>
         )}

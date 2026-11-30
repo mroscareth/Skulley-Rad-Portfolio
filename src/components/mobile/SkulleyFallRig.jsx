@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { tickPantallaMochila } from '../../lib/mochilaTraductor.js'
 import { useGLTF, useAnimations } from '@react-three/drei'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
@@ -28,7 +29,7 @@ import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { registrarCabeza } from '../../lib/cabezaEnPantalla.js'
 import { instalarPrepaso } from '../../lib/prepasoProfundidad.js'
 import LlamaMano from '../fx/LlamaMano.jsx'
-import { URL_LENTES, URL_LENTES3D, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
 import { telaDe } from '../../lib/telaProp.js'
 import { crearApartaManos } from '../../lib/apartaManos.js'
 import { armarLentesArticulados, ponerPiezasLentes, BISAGRAS_DE } from '../../lib/lentesArticulados.js'
@@ -1140,6 +1141,7 @@ useGLTF.preload(URL_BOTAS, true)
 useGLTF.preload(URL_MUNEQUERAS, true)
 useGLTF.preload(URL_BEANIE, true)
 useGLTF.preload(URL_LENTES3D, true)
+useGLTF.preload(URL_MOCHILA, true)
 // El idle corregido (reemplaza al de character.glb)
 useGLTF.preload(URL_IDLE, true)
 // Cuadros con Skulley en pantalla antes de preparar lo que solo usa la historia
@@ -1181,6 +1183,9 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
   const munequerasGltf = useGLTF(URL_MUNEQUERAS, true)
   const beanieGltf = useGLTF(URL_BEANIE, true)
   const lentes3dGltf = useGLTF(URL_LENTES3D, true)
+  const mochilaGltf = useGLTF(URL_MOCHILA, true)
+  // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
+  useFrame(() => tickPantallaMochila())
 
   const cloned = useMemo(() => {
     const clone = SkeletonUtils.clone(scene)
@@ -1189,6 +1194,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
     // (como en Player). Cuáles se ven se decide cada cuadro (ver `propsRef`).
     try { ponerLentes(clone, lentesGltf) } catch { }
     try { ponerLentes3D(clone, lentes3dGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[lentes3d]', e) }
+    try { ponerMochila(clone, mochilaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mochila]', e) }
     try {
       const b = ponerBoxers(clone, boxersGltf)?.[0]
       if (b) telaDe(b)
@@ -1245,7 +1251,8 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
       obj.frustumCulled = false
       const src = Array.isArray(obj.material) ? obj.material : [obj.material]
       const out = src.map((m) => {
-        if (!m?.clone) return m
+        // la pantalla de la mochila de Argus lleva su shader y uniforms compartidos (accesorios.js): tal cual
+        if (!m?.clone || m.userData?.pantallaMochila) return m
         const mm = m.clone()
         try {
           mm.envMapIntensity = 0.5
@@ -1263,7 +1270,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
       obj.material = Array.isArray(obj.material) ? out : out[0]
     })
     return clone
-  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf])
+  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf])
 
   // Las manos se apartan de los bóxers sobre la pose de cada cuadro: antes
   // del mixer regresan a lo que él dejó (registrado antes de useAnimations).
