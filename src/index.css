@@ -7361,11 +7361,54 @@ div:has(> #privy-dialog-backdrop) {
   color: #0a0a0a;
   border: 3px solid #000;
   border-radius: 1.4rem;
-  box-shadow: 7px 7px 0 #000;
+  box-shadow: 7px 7px 0 var(--dlg-color, #000);
   transform: translate(-50%, 140%) scale(0.92);
   opacity: 0;
-  transition: transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease;
+  transition: transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 220ms ease, box-shadow 200ms ease;
   cursor: pointer;
+  --dlg-ret-w: clamp(8.5rem, 11vw, 12rem);
+  --dlg-ret-x: 1.2rem;
+}
+/* El retrato en vivo de quien habla (RetratoDialogo + home/RetratoEnVivo; Oscar, 2026-12-01: no se distinguía
+   quién decía qué): encima de la caja, a la izquierda, asomado por arriba, con el nombre a su derecha arriba y
+   el texto después. La sombra dura del globo y la etiqueta van del color de quien habla (--dlg-color). */
+.dlg-globo:has(> .dlg-retrato) { padding-left: calc(var(--dlg-ret-x) + var(--dlg-ret-w) + 1.5rem); }
+.dlg-globo:has(> .dlg-retrato) .dlg-nombre { left: calc(var(--dlg-ret-x) + var(--dlg-ret-w) + 1.1rem); }
+.dlg-retrato {
+  position: absolute;
+  z-index: 1;
+  left: var(--dlg-ret-x);
+  bottom: 0.9rem;
+  width: var(--dlg-ret-w);
+  aspect-ratio: 0.88;
+  pointer-events: none;
+}
+.dlg-retrato__marco {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 3px solid #000;
+  border-radius: 14px;
+  background: var(--ret-color, #fff);
+  box-shadow: 5px 5px 0 #000;
+  transform: rotate(-3deg);
+  transform-origin: 50% 100%;
+}
+.dlg-retrato__lienzo { display: block; width: 100%; height: 100%; }
+/* cuando cambia quién habla: el de antes se hunde y el nuevo sale con rebote */
+.dlg-retrato__marco.is-fuera { opacity: 0; transform: translateY(14%) rotate(-3deg) scale(0.7); }
+.dlg-retrato__marco.is-entra { animation: dlg-retrato-entra 460ms cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.dlg-retrato__marco.is-sale { animation: dlg-retrato-sale 150ms ease-in both; }
+@keyframes dlg-retrato-entra {
+  from { opacity: 0; transform: translateY(14%) rotate(-3deg) scale(0.7); }
+  20% { opacity: 1; }
+  to { opacity: 1; transform: rotate(-3deg); }
+}
+@keyframes dlg-retrato-sale { to { opacity: 0; transform: translateY(10%) rotate(-3deg) scale(0.75); } }
+@media (prefers-reduced-motion: reduce) {
+  .dlg-retrato__marco.is-entra, .dlg-retrato__marco.is-sale { animation: none; }
+  .dlg-retrato__marco.is-sale { opacity: 0; }
 }
 .dlg-raiz.is-texto .dlg-globo,
 .dlg-raiz.is-menu .dlg-globo {
@@ -7380,7 +7423,7 @@ div:has(> #privy-dialog-backdrop) {
   left: 1.8rem;
   transform: translateY(-58%) rotate(-2.5deg);
   padding: 0.3rem 1rem 0.15rem;
-  background: var(--amarillo);
+  background: var(--dlg-color, var(--amarillo));
   color: #000;
   border: 3px solid #000;
   border-radius: 0.8rem;
@@ -7391,8 +7434,8 @@ div:has(> #privy-dialog-backdrop) {
   letter-spacing: 0.03em;
   white-space: nowrap;
 }
-.dlg-globo.is-enojo { box-shadow: 7px 7px 0 #ff2a1c; }
-.dlg-globo.is-enojo .dlg-nombre { background: #ff2a1c; color: #fff; }
+.dlg-globo.is-enojo { --dlg-color: #ff2a1c; }
+.dlg-globo.is-enojo .dlg-nombre { color: #fff; }
 .dlg-texto {
   margin: 0;
   font-family: var(--font-body);
@@ -7475,7 +7518,10 @@ div:has(> #privy-dialog-backdrop) {
   min-height: 0;
   padding: 1.9rem 2.2rem 1.5rem;
   cursor: default;
+  --dlg-ret-w: clamp(6.5rem, 8vw, 8.5rem);
 }
+/* el globo del aviso es más bajo: su retrato, más chico; y el texto le deja su lugar */
+.aviso-madre .dlg-globo:has(> .dlg-retrato) { padding-left: calc(var(--dlg-ret-x) + var(--dlg-ret-w) + 1.5rem); }
 .aviso-madre.is-on .dlg-globo {
   transform: translate(-50%, 0) scale(1);
   opacity: 1;

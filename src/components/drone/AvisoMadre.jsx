@@ -1,5 +1,6 @@
 import React, { useRef } from 'react'
 import RenglonRunas from './RenglonRunas.jsx'
+import RetratoDialogo, { colorDeGlobo } from './RetratoDialogo.jsx'
 import { useGlitchSolo, textoGlitch } from '../../hooks/useGlitchRunas.js'
 
 // Los avisos de M.A.D.R.E. en el juego de esferas (las trampas, App.jsx), con
@@ -18,7 +19,8 @@ export default function AvisoMadre({ visible = false, texto = '', enojo = false,
   const firma = useGlitchSolo(nombreRef, FIRMA_GLITCH)
   return (
     <div className={`aviso-madre${visible ? ' is-on' : ''}`} role="alert" aria-live="assertive">
-      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`}>
+      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`} style={colorDeGlobo('madre', enojo)}>
+        <RetratoDialogo quien="madre" activo={visible} />
         <span ref={nombreRef} className={`dlg-nombre${firma?.letras ? ' display-title--runas' : ''}${firma?.tiembla ? ' glitch-runas' : ''}`}>
           {textoGlitch('M.A.D.R.E.', firma)}
         </span>

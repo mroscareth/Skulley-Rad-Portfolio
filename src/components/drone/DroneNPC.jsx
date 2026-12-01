@@ -1511,6 +1511,7 @@ export default function DroneNPC({
     <>
       <DroneModel
         ref={grupoRef}
+        retrato="madre"
         caraRef={caraRef}
         size={TAM}
         caraAuto={false}

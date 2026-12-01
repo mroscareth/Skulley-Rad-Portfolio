@@ -66,6 +66,7 @@ import { sonarPrenden } from '../lib/petalosSonidos.js'
 import { crearGuitarraSolo } from '../lib/guitarraSolo.js'
 import HumoDron from './drone/HumoDron.jsx'
 import { ponerGuitarra } from '../lib/accesorios.js'
+import { registrarPersonaje } from '../lib/retratoDialogo.js'
 
 // Identidad fija para un componente definido dentro de otro: `render` cambia en cada
 // render del padre, pero React ve siempre el mismo tipo y no lo vuelve a montar.
@@ -7575,6 +7576,15 @@ export default function Player({
     _contornoCentro.y += ALTO_SKULLEY * 0.5
     medirContorno(contornoUniform, cam, size, renderer.getPixelRatio(), _contornoCentro, ALTO_SKULLEY)
   })
+  // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js); la cara a 2.1 (CARA_Y)
+  useEffect(() => registrarPersonaje('skulley', {
+    get raiz() { return playerRef.current },
+    alto: ALTO_SKULLEY,
+    contornos: [contornoUniform],
+    cabeza: (v) => { playerRef.current.getWorldPosition(v); v.y += 2.1; return v },
+    centro: (v) => { playerRef.current.getWorldPosition(v); v.y += ALTO_SKULLEY * 0.5; return v },
+    frente: (v) => playerRef.current.getWorldDirection(v),
+  }), [contornoUniform, playerRef])
 
   // El mismo contorno, sin color y escribiendo profundidad.
   const outlineDepthMaterial = useMemo(() => {

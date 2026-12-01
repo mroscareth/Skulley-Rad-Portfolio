@@ -19,6 +19,7 @@ import { argus, escucharArgus, avisarArgus, picarArgus, picarArgusLejos, argusEn
 import { dron, avisarDron } from '../lib/droneNpc.js'
 import { pedirTurno, soltarTurno, tiempoLinea, alCompletar, registrarCallar, choque, TURNO } from '../lib/turnoGlobos.js'
 import HumoDron from './drone/HumoDron.jsx'
+import { registrarPersonaje } from '../lib/retratoDialogo.js'
 
 // Zoidian (Argus) — NPC dueño del juego de las esferas. Vive donde antes flotaba
 // solo el "!" amarillo (entre los portales de Store y Contact); ahora el signo
@@ -109,6 +110,9 @@ const VISEMAS = {
 // frente. Las piezas de la boca por dentro van sin contorno y los dientes con uno
 // delgado (inflados con el grosor de todo el cuerpo eran picos negros entre los
 // dientes); lo muy chiquito (las pupilas) tampoco lleva.
+// dónde va su cara en el retrato en vivo, en fracción de lo que mide
+const RETRATO_CARA = 0.78
+
 function prepararHull(geo) {
   if (geo.attributes.normalSuave && geo.attributes.grosorHull) return
   const pos = geo.attributes.position
@@ -293,7 +297,7 @@ function valorExpr(nombre, k) {
 //   escribe, mueve la quijada y gesticula (clip Hablar).
 // `variedad`: idles de variedad cada tanto (en el retrato no).
 // `pitchMax`: cuánto puede levantar la cabeza (rad).
-export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColor = '#000000', pushRef = null, onMeasured, toon = null, pitchMax = 0.45, ctrlRef = null, hablaRef = null, variedad = false, dialogoRef = null, quemaRef = null }) {
+export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColor = '#000000', pushRef = null, onMeasured, toon = null, pitchMax = 0.45, ctrlRef = null, hablaRef = null, variedad = false, dialogoRef = null, quemaRef = null, retrato = null }) {
   const groupRef = useRef()
   const { scene: srcScene, animations } = useGLTF(ZOIDIAN_URL, true, true, extendGLTFLoaderKTX2)
 
@@ -471,6 +475,21 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
     _contornoCentro.y += alto * 0.5
     medirContorno(cloned.userData.__contorno, camera, size, gl.getPixelRatio(), _contornoCentro, alto)
   })
+
+  // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js)
+  useEffect(() => {
+    if (!retrato) return undefined
+    const s = new THREE.Vector3()
+    const altoMundo = () => { groupRef.current.getWorldScale(s); return fit.height * s.y }
+    return registrarPersonaje(retrato, {
+      get raiz() { return groupRef.current },
+      get alto() { return altoMundo() },
+      contornos: [cloned.userData.__contorno],
+      cabeza: (v) => { const a = altoMundo(); groupRef.current.getWorldPosition(v); v.y += a * RETRATO_CARA; return v },
+      centro: (v) => { const a = altoMundo(); groupRef.current.getWorldPosition(v); v.y += a * 0.5; return v },
+      frente: (v) => groupRef.current.getWorldDirection(v),
+    })
+  }, [retrato, cloned, fit])
 
   useEffect(() => { try { onMeasured?.(fit) } catch { } }, [fit, onMeasured])
   useEffect(() => {
@@ -1588,7 +1607,7 @@ export default function ZoidianNPC({
         {/* Hover = outline blanco (nada de escalar al NPC, se veía raro) */}
         <group ref={giroRef}>
           <ZoidianModel targetHeight={targetHeight} lookAtRef={lookAtRef} outlineColor={hovered ? '#ffffff' : '#000000'} pushRef={pushTimelineRef}
-            ctrlRef={ctrlRef} hablaRef={hablaRef} dialogoRef={dialogoRef} quemaRef={quemaRef} variedad />
+            ctrlRef={ctrlRef} hablaRef={hablaRef} dialogoRef={dialogoRef} quemaRef={quemaRef} variedad retrato="argus" />
         </group>
         {/* Ancla de la viñeta a la altura del pecho */}
         <object3D ref={mockAnchorRef} position={[0, targetHeight * 0.55, 0]} />

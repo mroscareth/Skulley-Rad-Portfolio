@@ -8,6 +8,7 @@ import { applyToonBanding } from '../../lib/toonBanding.js'
 import { crearMaterialPantalla, crearCara } from '../../lib/pantallaDrone.js'
 import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
 import TurbinaDrone from './TurbinaDrone.jsx'
+import { registrarPersonaje } from '../../lib/retratoDialogo.js'
 
 // El drone del imperio Etherean (modelo de Oscar) con su rig y sus acciones
 // (scripts/drone/armar_drone.py). Mismo toon que Skulley y Argus: banding de 2
@@ -165,6 +166,7 @@ const DroneModel = forwardRef(function DroneModel({
   caraRef = null,
   contornoColor = '#000000',
   fuegoEscala = 1,
+  retrato = null,
   children,
   ...grupo
 }, ref) {
@@ -250,6 +252,19 @@ const DroneModel = forwardRef(function DroneModel({
     r.getWorldScale(_contornoEscala)
     medirContorno(armado.grosor, camera, tamCanvas, gl.getPixelRatio(), _contornoCentro, size * armado.altoRel * _contornoEscala.y)
   })
+  // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js): el modelo va centrado en la raíz
+  useEffect(() => {
+    if (!retrato) return undefined
+    const s = new THREE.Vector3()
+    return registrarPersonaje(retrato, {
+      get raiz() { return raizRef.current },
+      get alto() { raizRef.current.getWorldScale(s); return size * armado.altoRel * s.y },
+      contornos: [armado.grosor],
+      cabeza: (v) => raizRef.current.getWorldPosition(v),
+      centro: (v) => raizRef.current.getWorldPosition(v),
+      frente: (v) => raizRef.current.getWorldDirection(v),
+    })
+  }, [retrato, armado, size])
   // el contorno blanco al pasar el mouse (como Argus): un uniform, no compila
   useEffect(() => { armado.contorno.color.set(contornoColor) }, [armado, contornoColor])
 

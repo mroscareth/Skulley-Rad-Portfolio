@@ -6,6 +6,7 @@ import { comentarProyecto, misionesAbiertas, pedirCosa, ganarOfrenda, MISION_IPA
 import { blipMadre } from '../../lib/blipMadre.js'
 import { useGlitchSolo, textoGlitch } from '../../hooks/useGlitchRunas.js'
 import RenglonRunas from './RenglonRunas.jsx'
+import RetratoDialogo, { colorDeGlobo } from './RetratoDialogo.jsx'
 
 // El diálogo con el drone de M.A.D.R.E. (Oscar, 2026-11-19: "cinemáticos, muy de
 // videojuego"). La UI del sitio se va (App), entran las barras de cine y abajo
@@ -275,7 +276,8 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
         </button>
       </div>
       <div className="dlg-barra dlg-barra--abajo" />
-      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`}>
+      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`} style={colorDeGlobo('madre', enojo)}>
+        <RetratoDialogo quien="madre" activo={fase === 'texto' || fase === 'menu'} />
         <span ref={nombreRef} className={`dlg-nombre${firma?.letras ? ' display-title--runas' : ''}${firma?.tiembla ? ' glitch-runas' : ''}`}>{textoGlitch(D.nombre, firma)}</span>
         {fase === 'menu' ? (
           <div className={`dlg-menu${menu === 'sino' ? ' dlg-menu--sino' : ''}`}>

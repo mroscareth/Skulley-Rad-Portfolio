@@ -14,6 +14,7 @@ import { misionesAbiertas, pedirCosa, ganarOfrenda } from '../lib/misionesOfrend
 import { trozos, textoDeRenglon, caraDeRenglon } from '../lib/dialogoMadre.js'
 import { PRIZE_RAYS, Sparkle } from './argusArt.jsx'
 import { Tecla, Raton, GlifoTactil } from './TutorialModal.jsx'
+import RetratoDialogo, { colorDeGlobo } from './drone/RetratoDialogo.jsx'
 
 // La escena del trato de Argus (Oscar, 2026-11-19: "cinemática, como la de
 // M.A.D.R.E."). Mismo lenguaje que su diálogo (DialogoMadre): la UI del sitio se
@@ -438,7 +439,8 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
           <Muestra tipo={muestra.tipo} D={D} gold={tickets.gold} silver={tickets.silver} />
         </div>
       )}
-      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`}>
+      <div className={`dlg-globo${enojo ? ' is-enojo' : ''}`} style={colorDeGlobo(habla, enojo)}>
+        <RetratoDialogo quien={habla} activo={fase === 'texto' || fase === 'menu'} />
         <span ref={nombreRef} className={`dlg-nombre${firma?.letras ? ' display-title--runas' : ''}${firma?.tiembla ? ' glitch-runas' : ''}`}>{textoGlitch(nombre, firma)}</span>
         {fase === 'menu' ? (
           <div className="dlg-menu">

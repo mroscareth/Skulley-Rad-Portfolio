@@ -548,7 +548,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
         </mesh>
         <group ref={giroRef} rotation={[0, base, 0]}>
           <Suspense fallback={null}>
-            <AlienModel targetHeight={ALIEN_HOME.alto} ctrlRef={ctrlRef} />
+            <AlienModel targetHeight={ALIEN_HOME.alto} ctrlRef={ctrlRef} retrato="alien" />
           </Suspense>
         </group>
         <object3D ref={anclaRef} position={[0, ALIEN_HOME.alto * 0.62, 0]} />

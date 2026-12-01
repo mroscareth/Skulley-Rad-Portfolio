@@ -7,6 +7,7 @@ import { blipAlien } from '../../lib/blipAlien.js'
 import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { conTraductor } from '../../lib/mochilaTraductor.js'
 import RenglonRunas from '../drone/RenglonRunas.jsx'
+import RetratoDialogo, { colorDeGlobo } from '../drone/RetratoDialogo.jsx'
 
 // La charla con The Unemployed Alien (Oscar, 2026-11-28), con las barras de cine de las escenas de
 // M.A.D.R.E. y Argus (.dlg-*): Skulley camina hasta quedar frente a él, el alien cuenta una plática
@@ -161,7 +162,8 @@ export default function DialogoAlien({ playerRef, onClose }) {
         </button>
       </div>
       <div className="dlg-barra dlg-barra--abajo" />
-      <div className="dlg-globo">
+      <div className="dlg-globo" style={colorDeGlobo(deSkulley ? 'skulley' : 'alien')}>
+        <RetratoDialogo quien={deSkulley ? 'skulley' : 'alien'} activo={fase === 'texto'} />
         {deSkulley ? (
           <>
             <span className="dlg-nombre">{T.skulley}</span>

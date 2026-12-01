@@ -306,6 +306,8 @@ import GoldenDissolveParticles from '../GoldenDissolveParticles.jsx'
 import SilhouetteShadow from '../SilhouetteShadow.jsx'
 import SlimeSlug3D from '../SlimeSlug3D.jsx'
 import { sectionColors } from '../../lib/appHelpers.js'
+import RetratoEnVivo from './RetratoEnVivo.jsx'
+import { retrato } from '../../lib/retratoDialogo.js'
 
 // CharacterPortrait is App-HUD (not scene). PostFX is scene but lazy-loaded;
 // re-import here so HomeScene owns the full render tree.
@@ -432,6 +434,12 @@ function ToonKeyLight({ playerRef, intensity = 2.4 }) {
   const _right = useRef(new THREE.Vector3())
   const _pos = useRef(new THREE.Vector3())
   const aislado = useRef(0)
+  // el retrato en vivo de los diálogos la pone de frente mientras graba (home/RetratoEnVivo.jsx)
+  useEffect(() => {
+    const datos = { luz: keyRef.current, objetivo: keyTgt.current }
+    retrato.luz = datos
+    return () => { if (retrato.luz === datos) retrato.luz = null }
+  }, [])
   useFrame((_, delta) => {
     const k = keyRef.current, kt = keyTgt.current
     if (!k || !kt) return
@@ -921,6 +929,9 @@ export default function HomeScene({
           </Suspense>
           </group>
         )}
+        {/* El retrato en vivo de quien habla en los diálogos de cine: graba al personaje antes del composer y lo
+            copia al marco del diálogo. Desde el warm-up, para que su programa ya esté. */}
+        {mainWarmStage >= 2 && <RetratoEnVivo />}
         {/* Floating "!" — ahora flota ARRIBA del zoidian, mismo trigger.
             Monta desde el warmup y no se desmonta: su luz cuenta para todos los
             materiales iluminados, y aparecer al aterrizar o irse con la sección

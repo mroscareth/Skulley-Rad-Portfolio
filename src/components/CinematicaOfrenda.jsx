@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import RenglonRunas from './drone/RenglonRunas.jsx'
+import RetratoDialogo, { colorDeGlobo } from './drone/RetratoDialogo.jsx'
 import { useTituloOrilla } from '../hooks/useTituloOrilla.js'
 import { blipMadre } from '../lib/blipMadre.js'
 import { useGlitchSolo, useGlitchRunas, textoGlitch } from '../hooks/useGlitchRunas.js'
@@ -313,7 +314,8 @@ export default function CinematicaOfrenda({ lang = 'es', onPortal, onFin, onTran
         )}
       </div>
       <div className="dlg-barra dlg-barra--abajo" />
-      <div className="dlg-globo">
+      <div className="dlg-globo" style={colorDeGlobo('madre')}>
+        <RetratoDialogo quien="madre" activo={fase === 'texto'} />
         <span ref={nombreRef} className={`dlg-nombre${firma?.letras ? ' display-title--runas' : ''}${firma?.tiembla ? ' glitch-runas' : ''}`}>{textoGlitch('M.A.D.R.E.', firma)}</span>
         {linea && (
           <RenglonRunas

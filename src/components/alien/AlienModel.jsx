@@ -6,6 +6,7 @@ import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
 import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
+import { registrarPersonaje } from '../../lib/retratoDialogo.js'
 
 // The Unemployed Alien: el GLB que sale de Character/UnemployedAlien.blend
 // (scripts/alien/clips_alien.py → exportar(): solo los huesos que deforman y los clips v2) con
@@ -50,9 +51,12 @@ function normalesSuaves(geo) {
 const _centro = new THREE.Vector3()
 const _escala = new THREE.Vector3()
 
+// dónde va su cara en el retrato en vivo, en fracción de lo que mide
+const RETRATO_CARA = 0.8
+
 // `ctrlRef.current` = { tocar(nombre, { fade, alAcabar }), acciones, mixer, escena, alto, escala, materiales }
 // `manual`: el visor maneja el tiempo de los clips (no corre el mixer solo).
-export default function AlienModel({ targetHeight = null, ctrlRef = null, manual = false, onListo = null }) {
+export default function AlienModel({ targetHeight = null, ctrlRef = null, manual = false, onListo = null, retrato = null }) {
   const { scene: src, animations } = useGLTF(URL_ALIEN, true, true, extendGLTFLoaderKTX2)
   const grupo = useRef()
   const { size, gl } = useThree()
@@ -168,6 +172,21 @@ export default function AlienModel({ targetHeight = null, ctrlRef = null, manual
     if (!manual && !ctrl.actual) ctrl.tocar('Idle', { fade: 0 })
     onListo?.(ctrl)
   }, [ctrl, ctrlRef, manual, onListo])
+
+  // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js); `grupo` cuelga del que gira
+  useEffect(() => {
+    if (!retrato) return undefined
+    const s = new THREE.Vector3()
+    const altoMundo = () => { grupo.current.getWorldScale(s); return armado.altoNativo * s.y }
+    return registrarPersonaje(retrato, {
+      get raiz() { return grupo.current },
+      get alto() { return altoMundo() },
+      contornos: [armado.contorno],
+      cabeza: (v) => { const a = altoMundo(); grupo.current.getWorldPosition(v); v.y += a * RETRATO_CARA; return v },
+      centro: (v) => { const a = altoMundo(); grupo.current.getWorldPosition(v); v.y += a * 0.5; return v },
+      frente: (v) => grupo.current.getWorldDirection(v),
+    })
+  }, [retrato, armado])
 
   useFrame(({ camera }, dt) => {
     if (!manual) armado.mixer.update(Math.min(dt, 0.1))
