@@ -125,7 +125,7 @@ const resources = {
       crossPortal: 'ENTER THE PORTAL',
       comingSoon: 'COMING SOON',
       locked: '?',
-      rejection: 'You are not welcome without a present.',
+      rejection: 'This place feels familiar… I should do something here.',
       offeringAccepted: 'The portal accepts your offering.',
       offeringHint: 'Drop a red orb into the portal.',
     },
@@ -301,10 +301,10 @@ const resources = {
       // La viñeta del retrato al agregar al carrito (PortraitGlobo): una por
       // escalón de piezas, 1 / 5 / 10 / 15+. Las tristes, al quitar, abajo.
       cartPhrases: [
-        'Hey, thanks for your purchase!',
+        'Thanks for your purchase! Excellent choice, by the way.',
         'Looks like M.A.D.R.E. is getting that new data center on the Moon after all.',
         'At this rate, I’m buying the pink Lamborghini I’ve always dreamed of!',
-        'Buddy, remember that compulsive shopping isn’t therapy, and I’m not a psychologist to judge you.',
+        "Buddy, compulsive shopping isn't therapy… but who am I to judge? Keep going!",
       ],
       // Al quitar piezas: una triste, en orden (la primera es la de Oscar).
       cartSadPhrases: [
@@ -313,39 +313,35 @@ const resources = {
         'Fine, M.A.D.R.E.’s data center stays in the basement.',
       ],
       eggPhrases: [
-        'Even after life, you poke my very soul to make your logo bigger? Let me rest…',
         "Yeah, a graphic designer's job is also to entertain you, right?",
-        "Fuck off, I'm tired of you…",
+        "Okay, dude, I'm sick to death of you.",
         'Did you know that this is considered bullying, right?',
         'Everything OK at home?',
-        'So this is what it feels like not being registered in social security?',
-        'Let me rest… go away, dude!',
+        'Let me rest in peace.',
         'If you keep poking my soul, I will not make your logo bigger.',
-        "I'm sending you an invoice for this, OK?",
+        "I'm billing you for this.",
         'I will report you for using pirate software.',
       ],
       phrases: [
         'I died waiting for feedback, literally.',
         'Death showed up without a brief, but I got the concept.',
         'I designed my own grave: minimalist and no-budget.',
-        'I trained the AI so well it fired me.',
         'Senior designer… until the $20-a-month version dropped.',
         'I went from creative designer to case study.',
-        'I mastered negative space, inside my fridge.',
-        'Go back to McDonald’s? Never. I’d rather die first…',
-        'The McDonald’s joke was supposed to be just a joke…',
+        'Finally nailed the perfect negative space: my fridge.',
+        "Go back to McDonald's? Never. I'd rather die first…",
+        "The McDonald's thing was supposed to be just a joke…",
         'I didn’t meet the deadline. The deadline met me.',
-        'Adobe keeps trying to charge my subscription, what part doesn’t it understand?',
+        "Adobe keeps trying to charge my subscription. What part of dead don't they get?",
         'I wonder if they use Comic Sans in hell.',
-        'They finally promoted me… to heaven.',
-        'Apparently someone locked me in here so I could keep working. I wonder...',
+        
       ],
     },
     cheat: {
-      phrases: ['I feel like this is cheating...'],
-      alert2: 'Human, I saw you dragging that orb. Do it again and you’re in trouble.',
-      alert3: 'I warned you, human. This hurts me more than it hurts you. Penalty: -9999 points.',
-      alertBlocked: 'Since you won’t listen, no more dragging for you. It’s for your own good.',
+      phrases: ["I feel like I'm being watched…"],
+      alert2: 'I saw that. No cheating.',
+      alert3: 'I warned you, human. Applying penalty: -9999 points.',
+      alertBlocked: "Since you're a cheater, no more dragging things for you.",
     },
     zoidian: {
       title: 'Argus',
@@ -366,23 +362,23 @@ const resources = {
       // hablando solo (cortes) o por picarlo mucho (clics); cada piquete de más
       // (insiste). Al cortarlo en su escena lo reclama (cortada, sinAdios).
       harto: {
-        cortes: ['Nope, buddy. You left me talking to myself, now you wait.', 'Not now. Next time, listen to the end.', 'Nah. First learn to listen.'],
-        clics: ['Hey, buddy! You’re gonna poke my eye out.', 'What am I, a button?', 'That’s enough, let me eat in peace.', 'I’m not a doorbell, buddy.'],
-        insiste: ['I said no.', 'Keep poking and I won’t talk to you all day.', 'I’m counting, okay? That’s a lot already.', 'Which part of “no” didn’t you get?', 'You’re making me mad, buddy.'],
-        cortada: ['Hey! I was talking to you.', 'Seriously, you’re leaving me hanging?', 'Fine, go. I didn’t want to talk anyway.'],
-        sinAdios: ['Not even a goodbye? Rude, buddy.', 'And there you go, no goodbye…'],
+        cortes: ['Nope, buddy, you left me talking to myself and now you wait.', "Not now, young man. We're not putting up with anything today.", "My feelings… who's gonna fix them?"],
+        clics: ['Hey, buddy! You’re gonna poke my eye out.', "I'm not a button for you to keep poking all the time, buddy, chill!", 'That’s enough, let me eat in peace.', 'I’m not a doorbell, buddy.'],
+        insiste: ['I said no.', "Keep poking and I'll block you, buddy.", "I'm counting, okay? That's a shit ton already.", 'Which part of “no” didn’t you get?', "I've had it up to here with you, buddy. I'm unfollowing you."],
+        cortada: ['Hey! I was talking to you.', 'Seriously, you’re leaving me hanging?', "Fine, go, I didn't want to talk anyway."],
+        sinAdios: ['Not even a goodbye? Rude, buddy.', 'And off he sailed… on a boat named Bad Friendship.'],
         lejos: ['Come closer, buddy! I can’t hear you from there.', 'Talking to me? Come over here.', 'Over here, buddy.'],
       },
       // La ofrenda (lib/misionesOfrenda.js): te llama de lejos y te da lo que te ganaste.
       ofrenda: {
-        llama: ['Hey, buddy! Come here a sec, I’ve got your thing.', 'Psst! Over here, buddy. What I promised you, I’ve got it right here.', 'Buddy! Don’t pretend you didn’t hear me, come get your stuff.'],
+        llama: ['Hey, buddy! Come here a sec, I’ve got your thing.', "Psst! Over here, buddy, I've got what I promised you.", 'Buddy! Don’t pretend you didn’t hear me, come get your stuff.'],
         cerillos: [
-          'I see you like fire, buddy. Here, Skulley’s matches: he treated them like treasure. And if M.A.D.R.E. asks, you don’t know where they came from.',
-          'Saw the smoke from here, buddy. A deal’s a deal: Skulley’s matches. Only one’s burnt, the one he lit. Don’t use them up.',
+          { t: "I see you like fire, you little pyro. Here, Skulley's matches, and if the boss asks, you don't know where they came from.", cara: 'sospecha' },
+          "Saw the smoke from here, buddy. A deal's a deal: Skulley's matches. Only one's burnt, the one he lit, so don't use them up.",
         ],
         almohada: [
-          'Over a thousand, buddy! Now that’s playing. Here, Skulley’s pillow. That one goes behind the broken portal, by the barricades.',
-          'That game wore me out just watching. Here, Skulley’s pillow. It goes all the way behind the portal, by the barricades, okay?',
+          { t: "Over a thousand, buddy, now that's playing! Here, Skulley's pillow. They say it goes behind the broken portal, by the barricades.", cara: 'feliz' },
+          "That game wore me out just watching. Here, Skulley's pillow, it goes all the way behind the portal, by the barricades.",
         ],
       },
       // Empujón por invadirle el espacio (distinto del rayo: acá el tema es
@@ -432,7 +428,7 @@ const resources = {
           'The boss? Not even I would dare, buddy.',
           'I saw everything. It was you, not me. Just so we’re clear.',
           'The boss is extra crispy! And it was your bolt, not mine.',
-          'Buddy, you’re done for! Well, not me. You.',
+          "Buddy, you're so screwed! Run!",
           'I’ll miss you, buddy. It was nice knowing you.',
           'That red orb packs a punch, huh!',
           'Ooh! You zapped the one who tucks you in.',
@@ -450,14 +446,14 @@ const resources = {
       // Lo que comenta durante la partida (ZoidianNPC, lib/juegoEsferas.js).
       juego: {
         x3: ['Nice one! ×3', 'Now we’re cooking!', 'That’s how you play!'],
-        x4: ['×4! Who taught you that?', 'No way, ×4!', 'You’re on fire!'],
+        x4: ['×4! Who taught you that?', 'Holy shit, ×4!', 'You’re on fire!'],
         fiebre: ['FEVER! Score everything!', 'They all count now, hurry!', 'Everything’s yellow, go go go!'],
         carambola: ['Carom! You can’t teach that', 'Ooh, off the rail!', 'What a shot!'],
         doblete: ['Two in one!', 'Double! Not even I can do that', 'Two with one kick!'],
         rompe: ['Oops… there goes your streak', 'Wrong portal, buddy', 'Watch the colors!'],
         dorada: ['The golden one! Catch it!', 'Don’t let the golden one get away!', 'That one’s worth 500, run!'],
-        doradaAtrapada: ['YOU GOT IT! 500!', 'Nobody catches the golden one… except you!', 'That’s worth gold, literally!'],
-        doradaFin: ['The golden one got away…', 'Oh well, next time', 'Slippery little thing'],
+        doradaAtrapada: ['YOU GOT IT! 500!', 'Nobody catches the golden one… except you!', 'That’s worth gold, literally!', "500 points to Gryffindor! That's what Dumbledore would say if you were Harry."],
+        doradaFin: ['The golden one got away…', 'Oh well, next time', 'Slippery little thing', "You're looking but you're not seeing!"],
         fuego: ['A portal’s on fire! Double points', 'Look at that burning portal!', 'Use the fire, buddy!'],
         tiempo: ['Time! Let’s see your score', 'That’s it! Not bad…', 'Time, time!'],
         oleada: ['More spheres incoming!', 'It’s raining spheres!', 'Here come more!'],
@@ -665,7 +661,7 @@ const resources = {
       crossPortal: 'ENTRA AL PORTAL',
       comingSoon: 'PRÓXIMAMENTE',
       locked: '?',
-      rejection: 'No eres bienvenido sin una ofrenda.',
+      rejection: 'Este lugar me parece familiar… algo debería de hacer aquí.',
       offeringAccepted: 'El portal acepta tu ofrenda.',
       offeringHint: 'Arroja una esfera roja al portal.',
     },
@@ -841,10 +837,10 @@ const resources = {
       // La viñeta del retrato al agregar al carrito (PortraitGlobo): una por
       // escalón de piezas, 1 / 5 / 10 / 15+. Las tristes, al quitar, abajo.
       cartPhrases: [
-        '¡Hey, gracias por tu compra!',
+        '¡Gracias por tu compra! Excelente elección, por cierto.',
         'Parece que M.A.D.R.E. sí va a construir su nuevo data center en la Luna.',
         '¡A este paso, me compro el Lamborghini rosa que siempre soñé!',
-        'Amigo, recuerda que comprar compulsivamente no es terapia psicológica, y yo no soy psicólogo para cuestionarte.',
+        'Amigo, comprar compulsivamente no es terapia… pero yo no soy nadie para juzgarte, ¡síguele!',
       ],
       // Al quitar piezas: una triste, en orden (la primera es la de Oscar).
       cartSadPhrases: [
@@ -853,15 +849,13 @@ const resources = {
         'Está bien, el data center de M.A.D.R.E. se queda en el sótano.',
       ],
       eggPhrases: [
-        '¿En serio? ¿Vas a seguir picando mi alma para hacer tu logo más grande?',
         'Sí, claro, el trabajo de un diseñador también es entretenerte, ¿no?',
-        'Ya basta, estoy cansado de ti…',
+        'Ya, carnal, me tienes hasta la madre.',
         '¿Sabías que esto se considera acoso?',
         '¿Todo bien en casa?',
-        'Así que esto es no estar registrado en la seguridad social…',
-        'Déjame descansar… ¡lárgate!',
+        'Déjame descansar en paz.',
         'Si sigues molestando, no voy a hacer tu logo más grande.',
-        'Te voy a mandar una factura por esto, ¿ok?',
+        'Esto te lo voy a facturar.',
         'Te voy a denunciar por usar software pirata.',
         '¡Deja de chingar! …Así dice mi tío cuando se enoja.',
       ],
@@ -869,24 +863,22 @@ const resources = {
         'Morí esperando feedback, literalmente.',
         'La muerte llegó sin brief, pero entendí el concepto.',
         'Diseñé mi propia tumba: minimalista y sin budget.',
-        'Entrené a la AI tan bien, que me despidió.',
         'Diseñador senior hasta que llegó la versión de 20 dólares al mes.',
         'Pasé de diseñador creativo a caso de estudio.',
-        'Logré diseñar el espacio negativo, en mi refrigerador.',
-        'Volver al Mcdonalds? Jamás, primero muerto...',
-        'Se suponía que el chiste del Mcdonalds era solo un chiste...',
+        'Por fin logré el espacio negativo perfecto: mi refrigerador.',
+        "¿Volver al McDonald's? Jamás, primero muerto…",
+        "Se suponía que lo del McDonald's era solo un chiste…",
         'No llegué al deadline. El deadline llegó a mí.',
-        'Adobe sigue tratando de cobrarme la suscripción, que no entiende?',
-        'Me pregunto si en el infierno usan Comic Sans?',
-        'Al fin me ascendieron, pero al cielo.',
-        'Al parecer alguien me encerro aqui para que siguiera trabajando. Me pregunto...',
+        'Adobe sigue intentando cobrarme la suscripción, ¿qué parte de muerto no entiende?',
+        'Me pregunto si en el infierno usan Comic Sans.',
+        
       ],
     },
     cheat: {
-      phrases: ['Siento que esto es hacer trampa...'],
-      alert2: 'Humano, te vi arrastrando esa esfera. A la otra te castigo.',
-      alert3: 'Te lo advertí, humano. Esto me duele más a mí que a ti. Penalización: -9999 puntos.',
-      alertBlocked: 'Como no entiendes, ya no vas a poder arrastrar nada. Es por tu bien.',
+      phrases: ['Siento que me están observando…'],
+      alert2: 'Te vi, nada de trampas.',
+      alert3: 'Te lo advertí, humano, aplicando penalización: -9999 puntos.',
+      alertBlocked: 'Como eres un tramposo, nada de arrastrar objetos para ti.',
     },
     zoidian: {
       title: 'Argus',
@@ -907,23 +899,23 @@ const resources = {
       // hablando solo (cortes) o por picarlo mucho (clics); cada piquete de más
       // (insiste). Al cortarlo en su escena lo reclama (cortada, sinAdios).
       harto: {
-        cortes: ['No, compa. Me dejaste hablando solo, ahora te aguantas.', 'Ahorita no. La próxima vez escúchame hasta el final.', 'Nel. Primero aprende a escuchar.'],
-        clics: ['¡Ya, compa! Me vas a sacar un ojo.', '¿Qué? ¿Soy botón o qué?', 'Ya estuvo, déjame comer tranquilo.', 'Ni que fuera timbre, compa.'],
-        insiste: ['Que no.', 'Sigue picando y no te vuelvo a hablar en todo el día.', 'Estoy contando, ¿eh? Ya van muchos.', '¿Qué parte de “no” no entendiste?', 'Me estás haciendo enojar, compa.'],
-        cortada: ['¡Ey! Te estaba hablando.', '¿Neta me vas a dejar hablando solo?', 'Ándale, vete. Al cabo ni quería.'],
-        sinAdios: ['¿Ni un adiós? Qué poca, compa.', 'Y se fue sin despedirse…'],
+        cortes: ['No, compa, me dejaste hablando solo y ahora te aguantas.', 'Ahorita no, joven. No andamos soportando.', 'Mis sentimientos… ¿quién va a repararlos?'],
+        clics: ['¡Ya, compa! Me vas a sacar un ojo.', '¡No soy un botón para que me estés picando a cada rato, compa, bájale!', 'Ya estuvo, déjame comer tranquilo.', 'Ni que fuera timbre, compa.'],
+        insiste: ['Que no.', 'Sigue picando y te bloqueo, compa.', 'Estoy contando, ¿eh? Ya van un chingo.', '¿Qué parte de “no” no entendiste?', 'Ya me tienes hasta la madre, compa. Te voy a dar unfollow.'],
+        cortada: ['¡Ey! Te estaba hablando.', '¿Neta me vas a dejar hablando solo?', 'Ándale, vete, al cabo que ni quería.'],
+        sinAdios: ['¿Ni un adiós? Qué poca, compa.', 'Y se marchó… y a su barco le llamó Mala Amistad.'],
         lejos: ['¡Acércate, compa! Desde allá no te oigo.', '¿Me hablas a mí? Vente para acá.', 'Aquí estoy, compa. Acércate.'],
       },
       // La ofrenda (lib/misionesOfrenda.js): te llama de lejos y te da lo que te ganaste.
       ofrenda: {
-        llama: ['¡Ey, compa! Ven tantito, ya tengo lo tuyo.', '¡Psst! Acá, compa. Lo que te prometí, aquí lo tengo.', '¡Compa! No te hagas, ven por lo tuyo.'],
+        llama: ['¡Ey, compa! Ven tantito, ya tengo lo tuyo.', '¡Psst! Acá, compa, aquí tengo lo que te prometí.', '¡Compa! No te hagas, ven por lo tuyo.'],
         cerillos: [
-          'Ya vi que te gusta la lumbre, compa. Ten, los cerillos de Skulley: los tenía como tesoro. Y si M.A.D.R.E. pregunta, tú no sabes de dónde salieron.',
-          'Vi el humo desde acá, compa. Trato es trato: los cerillos de Skulley. Nomás uno está quemado, el que prendió él. No me los gastes.',
+          { t: 'Ya vi que te gusta la lumbre, pirómano. Ten, los cerillos de Skulley, y si la jefa pregunta, tú no sabes de dónde salieron.', cara: 'sospecha' },
+          'Vi el humo desde acá, compa. Trato es trato: los cerillos de Skulley. Nomás uno está quemado, el que prendió él, así que no me los gastes.',
         ],
         almohada: [
-          '¡Pasaste de mil, compa! Eso sí es jugar. Ten, la almohada de Skulley. Esa va atrás del portal que no funciona, junto a las barricadas.',
-          'Con esa partida hasta yo me cansé de verte. Toma, la almohada de Skulley. Esa va hasta atrás del portal, junto a las barricadas, ¿eh?',
+          { t: '¡Pasaste de mil, compa, eso sí es jugar! Ten, la almohada de Skulley. Dicen que va atrás del portal que no funciona, junto a las barricadas.', cara: 'feliz' },
+          'Con esa partida hasta yo me cansé de verte. Toma, la almohada de Skulley, va hasta atrás del portal, junto a las barricadas.',
         ],
       },
       // Empujón por invadirle el espacio (distinto del rayo: acá el tema es
@@ -973,7 +965,7 @@ const resources = {
           '¿A la jefa? Eso ni yo me atrevo, compa.',
           'Yo vi todo. Fuiste tú, no yo. Que conste.',
           '¡La jefa quedó bien doradita! Y fue tu rayo, no el mío.',
-          '¡Compa, ya valiste! Bueno, yo no. Tú sí.',
+          '¡Compa, ya valiste madre! ¡Córrele!',
           'Te voy a extrañar, compa. Fue un gusto.',
           '¡Esa esfera roja sí pega duro, eh!',
           '¡Uy! Le diste a la que te tapa con la cobija.',
@@ -991,14 +983,14 @@ const resources = {
       // Lo que comenta durante la partida (ZoidianNPC, lib/juegoEsferas.js).
       juego: {
         x3: ['¡Eso, compa! ×3', '¡Ya se puso bueno!', '¡Así se juega!'],
-        x4: ['¡×4! ¿Quién te enseñó eso?', '¡No manches, ×4!', '¡Estás que ardes!'],
+        x4: ['¡×4! ¿Quién te enseñó eso?', '¡No mames, ×4!', '¡Estás que ardes!'],
         fiebre: ['¡FIEBRE! ¡Métele a todas!', '¡Ahorita todas valen, apúrate!', '¡Todo amarillo, dale, dale!'],
         carambola: ['¡Carambola! Eso no se enseña', '¡Uy, de banda!', '¡Qué tacazo!'],
         doblete: ['¡Dos de un jalón!', '¡Doblete! Ni yo puedo eso', '¡Dos de una sola patada!'],
         rompe: ['Uy… se te cayó la racha', 'Ese no era su portal, compa', '¡Fíjate en el color!'],
         dorada: ['¡La dorada! ¡Agárrala!', '¡No dejes que se te vaya la dorada!', '¡Esa vale 500, córrele!'],
-        doradaAtrapada: ['¡LA AGARRASTE! ¡500!', 'Nadie agarra la dorada… ¡nomás tú!', '¡Eso vale oro, literal!'],
-        doradaFin: ['Se te fue la dorada…', 'Ni modo, a la próxima', 'Esa dorada es bien escurridiza'],
+        doradaAtrapada: ['¡LA AGARRASTE! ¡500!', 'Nadie agarra la dorada… ¡nomás tú!', '¡Eso vale oro, literal!', '¡500 puntos para Gryffindor! Eso te diría Dumbledore si fueras Harry.'],
+        doradaFin: ['Se te fue la dorada…', 'Ni modo, a la próxima', 'Esa dorada es bien escurridiza', '¡Estás viendo y no ves!'],
         fuego: ['¡Un portal está en llamas! Vale doble', '¡Mira ese portal, está ardiendo!', '¡Aprovecha el fuego, compa!'],
         tiempo: ['¡Tiempo! A ver cuánto hiciste', '¡Se acabó! Nada mal…', '¡Tiempo, tiempo!'],
         oleada: ['¡Ahí vienen más esferas!', '¡Están lloviendo esferas!', '¡Más esferas, compa!'],
@@ -1083,6 +1075,9 @@ const resources = {
     },
   },
 }
+
+// lo lee la página de revisión de diálogos (dialogos.html, solo en desarrollo)
+export { resources }
 
 const LanguageContext = React.createContext({
   lang: 'en',

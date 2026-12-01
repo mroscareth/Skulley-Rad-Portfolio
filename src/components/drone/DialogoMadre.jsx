@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
-import { dialogoMadre, escoger, trozos } from '../../lib/dialogoMadre.js'
+import { dialogoMadre, escoger, trozos, textoDeRenglon, caraDeRenglon } from '../../lib/dialogoMadre.js'
 import { avisarDron, tomarSaludo, cerrarConMadre, siguienteProyecto } from '../../lib/droneNpc.js'
 import { comentarProyecto, misionesAbiertas, pedirCosa, ganarOfrenda, MISION_IPAD } from '../../lib/misionesOfrenda.js'
 import { blipMadre } from '../../lib/blipMadre.js'
@@ -70,15 +70,18 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
   const linea = cola ? cola.lineas[cola.i] : null
   // lo que dice al darte una ofrenda, por frases (lib/misionesOfrenda.js)
   const lineasEntrega = (id) => {
-    const t = (escoger(D.entregas?.[id], `entrega-${id}`, { lang }) || '').replaceAll('{n}', String(MISION_IPAD.proyectos))
-    return trozos(t).map((x) => ({ t: x, cara: 'feliz', accion: 'IdleJugueton' }))
+    const r = escoger(D.entregas?.[id], `entrega-${id}`, { lang })
+    const t = textoDeRenglon(r).replaceAll('{n}', String(MISION_IPAD.proyectos))
+    const cara = caraDeRenglon(r, 'feliz')
+    return trozos(t).map((x) => ({ t: x, cara, accion: 'IdleJugueton' }))
   }
   // dónde usaría una marca el proyecto que te enseñó: el suyo, si no el de su tipo (dialogoMadre.js `usos`)
   const lineasUso = (slug) => {
     const tipo = D.proyectos?.[slug]?.tipo
     const propios = D.usosProyecto?.[slug]
-    const t = escoger(propios || D.usos?.[tipo] || D.usos?.generico, `uso-${propios ? slug : tipo || 'generico'}`, { lang }) || ''
-    return trozos(t).map((x) => ({ t: x, cara: 'feliz', accion: 'IdleJugueton' }))
+    const r = escoger(propios || D.usos?.[tipo] || D.usos?.generico, `uso-${propios ? slug : tipo || 'generico'}`, { lang })
+    const cara = caraDeRenglon(r, 'feliz')
+    return trozos(textoDeRenglon(r)).map((x) => ({ t: x, cara, accion: 'IdleJugueton' }))
   }
   // "Cuéntame de sus proyectos" va después de "¿Quién es Skulley Rad?". Sí a la izquierda y No a la
   // derecha (Oscar, 2026-11-25); Sí es el que queda marcado.
@@ -104,10 +107,12 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
   }, [])
 
   // la pregunta llega en runas como cualquier renglón (un renglón nuevo cada vez)
-  const abrirMenu = useCallback((tipo, texto, cual) => {
+  const abrirMenu = useCallback((tipo, renglon, cual) => {
     renglonesRef.current += 1
+    const cara = caraDeRenglon(renglon)
+    if (cara) avisarDron({ cara })
     setMenu(tipo)
-    setPregunta(texto)
+    setPregunta(textoDeRenglon(renglon))
     setSel(cual)
     setFase('menu')
   }, [])
@@ -231,7 +236,7 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
       const propio = D.proyectos?.[p.slug]
       const titulo = propio?.titulo || p.titulo
       setProyecto({ slug: p.slug, titulo, url: p.url || null })
-      empezar([{ t: propio?.t || D.proyectoGenerico.replace('{titulo}', titulo), cara: 'feliz', accion: 'IdleJugueton' }], 'sino')
+      empezar([{ t: propio?.t || D.proyectoGenerico.replace('{titulo}', titulo), cara: propio?.cara || 'feliz', accion: 'IdleJugueton' }], 'sino')
       return
     }
     setVistos((v) => new Set(v).add(o.id))

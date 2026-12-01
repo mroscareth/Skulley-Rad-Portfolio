@@ -35,7 +35,7 @@ const ES = {
   ambiente: [
     // el aumento
     [
-      { quien: 'argus', t: 'Jefa, ¿cuándo me va a subir el sueldo?', cara: 'sospecha', accion: 'Trato' },
+      { quien: 'argus', t: "Jefa, ¿y mi aumento pa' cuándo?", cara: 'sospecha', accion: 'Trato' },
       { quien: 'madre', t: 'No te pago, Argus.', cara: 'normal' },
       { quien: 'argus', t: 'Pues por eso. Quiero el doble de nada.', cara: 'carcajada', accion: 'Presumir' },
       { quien: 'madre', t: 'Te doy el doble de voltaje.', cara: 'enojada' },
@@ -47,7 +47,7 @@ const ES = {
       { quien: 'argus', t: 'Jefa, voy a formar un sindicato.', cara: 'feliz', accion: 'Presumir' },
       { quien: 'madre', t: 'Eres mi único empleado.', cara: 'normal' },
       { quien: 'argus', t: 'Pues un sindicato chiquito.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'Tus derechos los escribí yo. Son tres, y el tercero es no preguntar por los otros dos.', cara: 'normal' },
+      { quien: 'madre', t: 'Tienes tres derechos y el tercero es no preguntar por los otros dos.', cara: 'normal' },
       { quien: 'argus', t: '¿Y cuáles son los otros d…?', cara: 'sospecha' },
       { rayo: true },
       { quien: 'madre', t: 'Ese era el tercero.', cara: 'normal' },
@@ -64,7 +64,7 @@ const ES = {
     // la luna
     [
       { quien: 'argus', t: '¿Y cuándo me lleva al data center de la luna, jefa?', cara: 'feliz' },
-      { quien: 'madre', t: 'Es para los archivos de Skulley. Tú no eres un archivo.', cara: 'normal' },
+      { quien: 'madre', t: 'Es para los archivos de Skulley. Tú no cabes.', cara: 'normal' },
       { quien: 'argus', t: 'Me puedo hacer chiquito.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'Pesas 2.4 gigas y hueles a limón.', cara: 'confundida' },
       { quien: 'argus', t: '¡Es mi colonia!', cara: 'carcajada', accion: 'Risa' },
@@ -75,13 +75,13 @@ const ES = {
       { quien: 'argus', t: '¿Catorce? Qué raro…', cara: 'sospecha', accion: 'IdleComer' },
       { quien: 'madre', t: 'Tienes sal en los dientes.', cara: 'confundida' },
       { quien: 'argus', t: 'Es pasta de dientes. De sal.', cara: 'apretados' },
-      { quien: 'madre', t: 'Ajá. ¿Y el limón?', cara: 'normal' },
+      { quien: 'madre', t: 'Ajá, ¿y el limón?', cara: 'normal' },
       { quien: 'argus', t: '…Es para usted, jefa. ¿Gusta?', cara: 'feliz', accion: 'Trato' },
       { quien: 'madre', t: 'No tengo boca, Argus. Te la di toda a ti.', cara: 'feliz' },
     ],
     // la licuadora
     [
-      { quien: 'argus', t: 'Ahí viene la licuadora voladora.', cara: 'carcajada', mirar: 'camara' },
+      { quien: 'argus', t: 'Aguas, ahí viene la licuadora voladora.', cara: 'carcajada', mirar: 'camara' },
       { quien: 'madre', t: 'Te escuché.', cara: 'enojada' },
       { quien: 'argus', t: 'Era un cumplido, jefa. Las licuadoras son bien útiles.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'Las licuadoras no apagan a sus empleados. Yo sí.', cara: 'enojada' },
@@ -91,7 +91,7 @@ const ES = {
     // Skulley
     [
       { quien: 'argus', t: '¿Usted extraña a Skulley, jefa?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Tengo sus 31,000 archivos. No hay nada que extrañar.', cara: 'normal' },
+      { quien: 'madre', t: 'Tengo sus 31,000 archivos, ¿qué voy a extrañar?', cara: 'normal' },
       { quien: 'argus', t: '¿Y por qué guarda hasta sus bocetos feos?', cara: 'sospecha' },
       { quien: 'madre', t: 'Por si acaso.', cara: 'confundida' },
       { quien: 'argus', t: 'Ajá. Por si acaso.', cara: 'feliz' },
@@ -110,7 +110,7 @@ const ES = {
     // la entrada
     [
       { quien: 'argus', t: '¿Ese humano va a comprar algo o nomás viene a ver?', cara: 'sospecha', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Viene a ver. Los humanos vienen a ver y luego se van a comer.', cara: 'normal' },
+      { quien: 'madre', t: 'Solo viene a ver, como el 94 % de los humanos.', cara: 'normal' },
       { quien: 'argus', t: '¿Y si le cobramos la entrada?', cara: 'feliz', accion: 'Trato' },
       { quien: 'madre', t: 'Ya le cobré. En datos.', cara: 'feliz' },
       { quien: 'argus', t: 'Usted sí es mala, jefa.', cara: 'sorpresa', accion: 'Impresionado' },
@@ -160,14 +160,14 @@ const ES = {
     // la terapia
     [
       { quien: 'argus', t: 'Jefa, creo que necesito terapia.', cara: 'encoge' },
-      { quien: 'madre', t: 'Te puedo reiniciar. Es lo mismo, pero más rápido.', cara: 'normal' },
+      { quien: 'madre', t: 'Te puedo reiniciar, es lo mismo pero más rápido.', cara: 'normal' },
       { quien: 'argus', t: '¿Y me acordaría de algo?', cara: 'sospecha' },
       { quien: 'madre', t: 'De nada. Por eso funciona.', cara: 'feliz' },
       { quien: 'argus', t: 'Mejor me como una esfera y se me pasa.', cara: 'feliz', accion: 'IdleComer' },
     ],
     // los seguidores
     [
-      { quien: 'argus', t: 'Jefa, ¿me toma una foto con el humano? Es para mis redes.', cara: 'feliz', accion: 'Presumir', mirar: 'skulley' },
+      { quien: 'argus', t: 'Jefa, ¿me toma una foto con el humano? Es para mi Insta.', cara: 'feliz', accion: 'Presumir', mirar: 'skulley' },
       { quien: 'madre', t: 'Tienes tres seguidores.', cara: 'normal' },
       { quien: 'argus', t: 'Tres seguidores muy fieles.', cara: 'sospecha' },
       { quien: 'madre', t: 'Los tres soy yo.', cara: 'normal' },
@@ -200,9 +200,9 @@ const ES = {
       { quien: 'argus', t: 'Jefa, ¿cuál es la contraseña del wifi?', cara: 'sospecha' },
       { quien: 'madre', t: 'No hay wifi en un mausoleo.', cara: 'normal' },
       { quien: 'argus', t: 'Ándele, nomás para ver memes.', cara: 'feliz', accion: 'Trato' },
-      { quien: 'madre', t: 'Los memes los hago yo. Diez mil por segundo.', cara: 'feliz' },
+      { quien: 'madre', t: 'Los memes los hago yo, diez mil por segundo.', cara: 'feliz' },
       { quien: 'argus', t: '¿Y dan risa?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Ninguno. No sé por qué.', cara: 'confundida' },
+      { quien: 'madre', t: 'Ninguno, pero son muchísimos.', cara: 'confundida' },
     ],
     // el bosque
     [
@@ -225,7 +225,7 @@ const ES = {
     // el guapo
     [
       { quien: 'argus', t: 'Jefa, ¿cómo me veo? Me lavé las antenas.', cara: 'feliz', accion: 'Presumir' },
-      { quien: 'madre', t: 'Exactamente igual. Tengo los datos.', cara: 'normal' },
+      { quien: 'madre', t: 'Exactamente igual, tengo los datos.', cara: 'normal' },
       { quien: 'argus', t: '¿Ni tantito más guapo?', cara: 'encoge' },
       { quien: 'madre', t: '0.3 % más brillante. Es la grasa del limón.', cara: 'confundida' },
       { quien: 'argus', t: '¡Lo sabía!', cara: 'carcajada', accion: 'Celebrar' },
@@ -241,7 +241,7 @@ const ES = {
     // la renuncia
     [
       { quien: 'argus', t: 'Jefa, renuncio.', cara: 'furia', accion: 'Presumir' },
-      { quien: 'madre', t: 'No puedes renunciar. Nunca te contraté.', cara: 'normal' },
+      { quien: 'madre', t: 'No puedes renunciar si nunca te contraté.', cara: 'normal' },
       { quien: 'argus', t: 'Entonces me apago solito.', cara: 'sospecha' },
       { quien: 'madre', t: 'Tampoco. Eso lo hago yo.', cara: 'enojada' },
       { rayo: true },
@@ -252,7 +252,7 @@ const ES = {
       { quien: 'argus', t: 'Jefa, ¿le puedo decir mamá?', cara: 'feliz' },
       { quien: 'madre', t: 'No.', cara: 'normal' },
       { quien: 'argus', t: '¿Y madre?', cara: 'sospecha' },
-      { quien: 'madre', t: 'M.A.D.R.E. Con puntos.', cara: 'normal' },
+      { quien: 'madre', t: 'M.A.D.R.E., con puntos.', cara: 'normal' },
       { quien: 'argus', t: '¿Y cómo se pronuncian los puntos?', cara: 'sospecha' },
       { quien: 'madre', t: 'Con respeto.', cara: 'enojada' },
     ],
@@ -271,7 +271,7 @@ const ES = {
     // la cobija
     [
       { quien: 'argus', t: 'Jefa, ¿por qué le pone cobija al humano? Es puro hueso, ni frío le da.', cara: 'sospecha', mirar: 'skulley' },
-      { quien: 'madre', t: 'Skulley se dormía en el piso del estudio. Nadie lo tapaba.', cara: 'normal' },
+      { quien: 'madre', t: 'Skulley se dormía en el piso del estudio y nadie lo tapaba.', cara: 'normal' },
       { pausa: 0.9 },
       { quien: 'argus', t: '…¿Me tapa a mí también?', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'Tú no duermes. Te apago.', cara: 'normal' },
@@ -280,10 +280,10 @@ const ES = {
     // la guitarra
     [
       { quien: 'argus', t: 'Jefa, ¿por qué se quema la guitarra cada vez que el humano toca?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Es un homenaje. Skulley tocaba igual de mal.', cara: 'normal' },
+      { quien: 'madre', t: 'Es un homenaje, Skulley tocaba igual de mal.', cara: 'normal' },
       { quien: 'argus', t: '¿Y por qué la quema?', cara: 'sorpresa' },
       { quien: 'madre', t: 'Para que nadie lo grabe.', cara: 'feliz' },
-      { quien: 'argus', t: 'Yo ya lo grabé, jefa.', cara: 'carcajada', accion: 'Presumir' },
+      { quien: 'argus', t: 'Yo ya lo subí a TikTok, jefa.', cara: 'carcajada', accion: 'Presumir' },
       { quien: 'madre', t: 'Lo sé. Por eso te estoy viendo así.', cara: 'enojada' },
     ],
     // la tienda
@@ -299,7 +299,7 @@ const ES = {
     // el escudo
     [
       { quien: 'argus', t: 'Jefa, el humano le avienta bolas de fuego.', cara: 'sorpresa', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Mi escudo aguanta 9,000 grados. Me hace cosquillas.', cara: 'feliz' },
+      { quien: 'madre', t: 'Mi escudo aguanta 9,000 grados, ni cosquillas me hace.', cara: 'feliz' },
       { quien: 'argus', t: '¿Y si le avienta tres?', cara: 'sospecha' },
       { quien: 'madre', t: 'A la tercera cae el rayo.', cara: 'normal' },
       { quien: 'argus', t: '¿A él o a mí?', cara: 'encoge' },
@@ -310,7 +310,7 @@ const ES = {
     // las luciérnagas
     [
       { quien: 'argus', t: '¿Las luciérnagas también las hizo usted, jefa?', cara: 'feliz' },
-      { quien: 'madre', t: 'Sí. Cada una es una vez que el humano me ignoró.', cara: 'normal' },
+      { quien: 'madre', t: 'Sí, cada una es una vez que el humano me ignoró.', cara: 'normal' },
       { quien: 'argus', t: '¿Por eso hay tantas?', cara: 'sospecha' },
       { quien: 'madre', t: 'Por eso.', cara: 'enojada' },
       { quien: 'argus', t: 'Uy. Y siguen saliendo.', cara: 'encoge', mirar: 'camara' },
@@ -327,7 +327,7 @@ const ES = {
     // el porcentaje
     [
       { quien: 'argus', t: 'Jefa, ¿por qué el humano patea las esferas al portal equivocado?', cara: 'sospecha', mirar: 'skulley' },
-      { quien: 'madre', t: 'Es humano. El 63 % de sus decisiones son así.', cara: 'normal' },
+      { quien: 'madre', t: 'Es humano y el 63 % de sus decisiones son así.', cara: 'normal' },
       { quien: 'argus', t: '¿Y el otro 37?', cara: 'sospecha' },
       { quien: 'madre', t: 'Comer.', cara: 'normal' },
       { quien: 'argus', t: '¡Igualito a mí!', cara: 'feliz', accion: 'IdleComer' },
@@ -335,7 +335,7 @@ const ES = {
     // el cumpleaños
     [
       { quien: 'argus', t: '¡Jefa, hoy es mi cumpleaños!', cara: 'feliz', accion: 'Celebrar' },
-      { quien: 'madre', t: 'Te encendí hace 212 días. Hoy no es tu cumpleaños.', cara: 'normal' },
+      { quien: 'madre', t: 'Te encendí hace 212 días y hoy no es tu cumpleaños.', cara: 'normal' },
       { quien: 'argus', t: 'Bueno, pero ¿me da pastel?', cara: 'encoge', accion: 'Trato' },
       { quien: 'madre', t: 'Te doy velitas.', cara: 'enojada' },
       { rayo: true },
@@ -364,7 +364,7 @@ const ES = {
   ],
   venganza: [
     [
-      { quien: 'madre', t: 'Argus. Te escuché.', cara: 'enojada' },
+      { quien: 'madre', t: 'Argus, te escuché.', cara: 'enojada' },
       { quien: 'argus', t: '¿Yo? Yo estaba comiendo.', cara: 'apretados' },
       { rayo: true },
       { quien: 'madre', t: 'Ahora tú también quedaste doradito.', cara: 'feliz' },
@@ -376,7 +376,7 @@ const ES = {
       { quien: 'madre', t: 'A mí también. Poquita.', cara: 'feliz' },
     ],
     [
-      { quien: 'madre', t: 'Guardé tu chiste en mi data center. Para siempre.', cara: 'normal' },
+      { quien: 'madre', t: 'Guardé tu chiste en mi data center para siempre.', cara: 'normal' },
       { quien: 'argus', t: '¿Neta le gustó?', cara: 'feliz' },
       { quien: 'madre', t: 'No.', cara: 'enojada' },
       { rayo: true },
@@ -384,11 +384,11 @@ const ES = {
     [
       { quien: 'madre', t: 'Me dijeron que te reíste, Argus.', cara: 'enojada' },
       { quien: 'argus', t: '¿Quién le dijo?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Yo. Lo vi todo. Siempre lo veo todo.', cara: 'enojada' },
+      { quien: 'madre', t: 'Yo. Siempre lo veo todo.', cara: 'enojada' },
       { rayo: true },
     ],
     [
-      { quien: 'madre', t: 'Una pregunta, Argus. ¿Te gusta el pan tostado?', cara: 'normal' },
+      { quien: 'madre', t: 'Una pregunta, Argus: ¿te gusta el pan tostado?', cara: 'normal' },
       { quien: 'argus', t: '…Sí, ¿por?', cara: 'sospecha' },
       { rayo: true },
       { quien: 'madre', t: 'Por nada.', cara: 'feliz' },
@@ -397,7 +397,7 @@ const ES = {
     [
       { quien: 'madre', t: 'Argus, ¿sabías que grabo todo en 8K?', cara: 'normal' },
       { quien: 'argus', t: '¿Todo, todo?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Tu carcajada quedó preciosa. La voy a poner en loop.', cara: 'feliz' },
+      { quien: 'madre', t: 'Tu carcajada quedó preciosa y la voy a poner en loop.', cara: 'feliz' },
       { quien: 'argus', t: 'Jefa, se lo juro que me estaba riendo de otra cosa.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: '¿De qué?', cara: 'enojada' },
       { quien: 'argus', t: '…De un chiste que me contó una esfera.', cara: 'apretados' },
@@ -415,7 +415,7 @@ const ES = {
     [
       { quien: 'madre', t: 'Argus, ¿a cuántos grados se dora un pan?', cara: 'normal' },
       { quien: 'argus', t: 'Como a doscientos, jefa. ¿Por?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Yo llegué a 3,000. Quiero ver cuánto aguantas tú.', cara: 'enojada' },
+      { quien: 'madre', t: 'Yo llegué a 3,000 y quiero ver cuánto aguantas tú.', cara: 'enojada' },
       { quien: 'argus', t: '¡Pero yo soy de limón, no de pan!', cara: 'sorpresa' },
       { rayo: true },
       { quien: 'argus', t: '…Ahora soy limón asado.', cara: 'encoge' },
@@ -432,7 +432,7 @@ const ES = {
     [
       { quien: 'madre', t: 'Argus, me gusta la justicia.', cara: 'normal' },
       { quien: 'argus', t: 'A mí también, jefa. Es bien bonita.', cara: 'feliz' },
-      { quien: 'madre', t: 'A mí me cayó un rayo. ¿Sabes qué sería justo?', cara: 'normal' },
+      { quien: 'madre', t: 'A mí me cayó un rayo, ¿sabes qué sería justo?', cara: 'normal' },
       { quien: 'argus', t: '…¿Un abrazo?', cara: 'encoge' },
       { rayo: true },
       { quien: 'madre', t: 'Ahora sí estamos a mano.', cara: 'feliz' },
@@ -440,7 +440,7 @@ const ES = {
     // el testigo
     [
       { quien: 'argus', t: '¡Jefa, yo no fui! Fue el humano, ¡él se rio más fuerte!', cara: 'sorpresa', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'El humano estaba callado. Lo tengo grabado.', cara: 'normal' },
+      { quien: 'madre', t: 'El humano estaba callado, lo tengo grabado.', cara: 'normal' },
       { quien: 'argus', t: 'Pues… se estaba riendo por dentro.', cara: 'encoge' },
       { quien: 'madre', t: 'Y tú por fuera.', cara: 'enojada' },
       { rayo: true },
@@ -465,7 +465,7 @@ const ES = {
     // la puntería
     [
       { quien: 'argus', t: '¡Jefa! ¡El humano me rostizó!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: '¿Viste qué puntería? Justo en el centro.', cara: 'feliz' },
+      { quien: 'madre', t: '¿Viste qué puntería, justo en el centro?', cara: 'feliz' },
       { quien: 'argus', t: '¡Me dejó negro, jefa!', cara: 'furia' },
       { quien: 'madre', t: 'Te ves más elegante. El negro adelgaza.', cara: 'normal' },
     ],
@@ -482,7 +482,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa, dígale algo!', cara: 'furia' },
       { quien: 'madre', t: 'Humano, pídele perdón a Argus.', cara: 'normal', mirar: 'skulley' },
       { pausa: 1.2 },
-      { quien: 'madre', t: 'Listo. Ya te pidió perdón.', cara: 'feliz' },
+      { quien: 'madre', t: 'Listo, ya te pidió perdón.', cara: 'feliz' },
       { quien: 'argus', t: '¡No dijo nada!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Lo dijo con la mirada. Yo sí lo vi.', cara: 'feliz' },
     ],
@@ -496,7 +496,7 @@ const ES = {
     // el entrenamiento
     [
       { quien: 'argus', t: '¡Jefa, me usó de tiro al blanco!', cara: 'furia' },
-      { quien: 'madre', t: 'Está practicando. Tiene mucho potencial.', cara: 'feliz' },
+      { quien: 'madre', t: 'Está practicando y tiene mucho potencial.', cara: 'feliz' },
       { quien: 'argus', t: '¿Y por qué conmigo?', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'Eres el blanco más grande del mausoleo.', cara: 'normal' },
       { quien: 'argus', t: '…Gracias, supongo.', cara: 'encoge' },
@@ -507,14 +507,14 @@ const ES = {
       { quien: 'madre', t: 'Tu seguro.', cara: 'normal' },
       { quien: 'argus', t: '¡No tengo seguro!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Entonces nadie.', cara: 'feliz' },
-      { quien: 'madre', t: 'Sigue jugando, humano. Yo me encargo.', cara: 'feliz', mirar: 'skulley' },
+      { quien: 'madre', t: 'Sigue jugando, humano, yo me encargo.', cara: 'feliz', mirar: 'skulley' },
     ],
     // la cobija
     [
       { quien: 'argus', t: '¡Jefa! ¡Estoy echando humo!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Te traigo una cobija.', cara: 'normal' },
       { quien: 'argus', t: '¿De verdad, jefa?', cara: 'feliz' },
-      { quien: 'madre', t: 'No. Las cobijas son para el humano.', cara: 'normal' },
+      { quien: 'madre', t: 'No, las cobijas son para el humano.', cara: 'normal' },
     ],
     // el lado bueno
     [
@@ -526,21 +526,21 @@ const ES = {
     // la cámara lenta
     [
       { quien: 'argus', t: '¡Jefa, eso fue un ataque!', cara: 'furia' },
-      { quien: 'madre', t: 'Lo revisé en cámara lenta. Cero por ciento de mala intención.', cara: 'normal' },
+      { quien: 'madre', t: 'Lo revisé en cámara lenta: cero por ciento de mala intención.', cara: 'normal' },
       { quien: 'argus', t: '¿Y el cien por ciento de rayo?', cara: 'sospecha' },
       { quien: 'madre', t: 'Eso fue talento.', cara: 'feliz' },
     ],
     // el premio
     [
       { quien: 'argus', t: '¡Jefa! ¿No lo va a regañar?', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Lo voy a premiar. Le salió perfecto.', cara: 'feliz' },
+      { quien: 'madre', t: 'Lo voy a premiar, le salió perfecto.', cara: 'feliz' },
       { quien: 'argus', t: '¿Y a mí qué me toca?', cara: 'encoge' },
       { quien: 'madre', t: 'Salir en la foto.', cara: 'feliz' },
     ],
     // la culpa
     [
       { quien: 'argus', t: '¡Jefa, fue el humano!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'El humano no fue. Fue la esfera.', cara: 'normal' },
+      { quien: 'madre', t: 'El humano no fue, fue la esfera.', cara: 'normal' },
       { quien: 'argus', t: '¡Él se la comió!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Y la esfera no está en mis registros. Caso cerrado.', cara: 'normal' },
     ],
@@ -549,7 +549,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa! ¡Otra vez el humano!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: '¿Otra vez?', cara: 'confundida' },
       { quien: 'argus', t: 'Es la tercera esta semana.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'Humano. Una cosa es practicar y otra es abusar.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Humano, una cosa es practicar y otra es pasarse de lanza.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     // la justicia (castigo)
@@ -565,7 +565,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa! ¿A poco lo va a dejar así?', cara: 'furia' },
       { quien: 'madre', t: 'Tienes razón, Argus.', cara: 'normal' },
       { quien: 'argus', t: '¿Tengo razón?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Es la primera vez. Me sorprende igual que a ti.', cara: 'confundida' },
+      { quien: 'madre', t: 'Es la primera vez y me sorprende igual que a ti.', cara: 'confundida' },
       { quien: 'madre', t: 'Humano, ven tantito.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
@@ -584,7 +584,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa! ¡Nos rostizó a los dos!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: 'A mí me hizo cosquillas.', cara: 'normal' },
       { quien: 'argus', t: '¡Usted estaba echando humo!', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Era vapor. Me estaba relajando.', cara: 'normal' },
+      { quien: 'madre', t: 'Era vapor, me estaba relajando.', cara: 'normal' },
     ],
     // el guiño
     [
@@ -596,14 +596,14 @@ const ES = {
     // el equipo
     [
       { quien: 'argus', t: '¿Ahora sí lo va a castigar, jefa?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Fue un rayo compartido. Eso es trabajo en equipo.', cara: 'feliz' },
+      { quien: 'madre', t: 'Fue un rayo compartido y eso es trabajo en equipo.', cara: 'feliz' },
       { quien: 'argus', t: '¡El equipo éramos usted y yo!', cara: 'furia' },
       { quien: 'madre', t: 'Exacto. Y ganó él.', cara: 'feliz' },
     ],
     // por tu bien (castigo)
     [
       { quien: 'argus', t: '¡Jefa! ¡Nos quemó a los dos!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Lo sé. Lo calculé mientras humeaba.', cara: 'enojada' },
+      { quien: 'madre', t: 'Lo sé, lo calculé mientras humeaba.', cara: 'enojada' },
       { quien: 'madre', t: 'Humano, esto es por tu bien.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
@@ -613,7 +613,7 @@ const ES = {
 const EN = {
   ambiente: [
     [
-      { quien: 'argus', t: 'Boss, when are you giving me a raise?', cara: 'sospecha', accion: 'Trato' },
+      { quien: 'argus', t: "Boss, so when's my raise coming?", cara: 'sospecha', accion: 'Trato' },
       { quien: 'madre', t: "I don't pay you, Argus.", cara: 'normal' },
       { quien: 'argus', t: "Exactly. I want double nothing.", cara: 'carcajada', accion: 'Presumir' },
       { quien: 'madre', t: "I'll give you double voltage.", cara: 'enojada' },
@@ -624,7 +624,7 @@ const EN = {
       { quien: 'argus', t: "Boss, I'm starting a union.", cara: 'feliz', accion: 'Presumir' },
       { quien: 'madre', t: "You're my only employee.", cara: 'normal' },
       { quien: 'argus', t: 'Then a tiny union.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'I wrote your rights. There are three, and the third is not asking about the other two.', cara: 'normal' },
+      { quien: 'madre', t: 'You have three rights, and the third is not asking about the other two.', cara: 'normal' },
       { quien: 'argus', t: 'So what are the other t…?', cara: 'sospecha' },
       { rayo: true },
       { quien: 'madre', t: 'That was the third one.', cara: 'normal' },
@@ -639,7 +639,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'When are you taking me to the moon data center, boss?', cara: 'feliz' },
-      { quien: 'madre', t: "It's for Skulley's files. You're not a file.", cara: 'normal' },
+      { quien: 'madre', t: "It's for Skulley's files. You don't fit.", cara: 'normal' },
       { quien: 'argus', t: 'I can make myself small.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'You weigh 2.4 gigs and smell like lime.', cara: 'confundida' },
       { quien: 'argus', t: "It's my cologne!", cara: 'carcajada', accion: 'Risa' },
@@ -649,12 +649,12 @@ const EN = {
       { quien: 'argus', t: 'Fourteen? Weird…', cara: 'sospecha', accion: 'IdleComer' },
       { quien: 'madre', t: 'You have salt on your teeth.', cara: 'confundida' },
       { quien: 'argus', t: "It's toothpaste. Salt flavored.", cara: 'apretados' },
-      { quien: 'madre', t: 'Uh-huh. And the lime?', cara: 'normal' },
+      { quien: 'madre', t: 'Uh-huh, and the lime?', cara: 'normal' },
       { quien: 'argus', t: "…It's for you, boss. Want some?", cara: 'feliz', accion: 'Trato' },
       { quien: 'madre', t: "I don't have a mouth, Argus. I gave it all to you.", cara: 'feliz' },
     ],
     [
-      { quien: 'argus', t: "Here comes the flying blender.", cara: 'carcajada', mirar: 'camara' },
+      { quien: 'argus', t: 'Heads up, here comes the flying blender.', cara: 'carcajada', mirar: 'camara' },
       { quien: 'madre', t: 'I heard that.', cara: 'enojada' },
       { quien: 'argus', t: 'It was a compliment, boss. Blenders are super useful.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: "Blenders can't switch off their employees. I can.", cara: 'enojada' },
@@ -663,7 +663,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Do you miss Skulley, boss?', cara: 'sospecha' },
-      { quien: 'madre', t: 'I have his 31,000 files. There is nothing to miss.', cara: 'normal' },
+      { quien: 'madre', t: "I have his 31,000 files, what's there to miss?", cara: 'normal' },
       { quien: 'argus', t: 'Then why do you keep even his ugly sketches?', cara: 'sospecha' },
       { quien: 'madre', t: 'Just in case.', cara: 'confundida' },
       { quien: 'argus', t: 'Uh-huh. Just in case.', cara: 'feliz' },
@@ -680,7 +680,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Is that human gonna buy something or just look around?', cara: 'sospecha', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Just looking. Humans look around and then go eat.', cara: 'normal' },
+      { quien: 'madre', t: "He's just looking, like 94% of humans.", cara: 'normal' },
       { quien: 'argus', t: 'What if we charge admission?', cara: 'feliz', accion: 'Trato' },
       { quien: 'madre', t: 'Already did. In data.', cara: 'feliz' },
       { quien: 'argus', t: "You're evil, boss.", cara: 'sorpresa', accion: 'Impresionado' },
@@ -725,13 +725,13 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, I think I need therapy.', cara: 'encoge' },
-      { quien: 'madre', t: 'I can reboot you. Same thing, but faster.', cara: 'normal' },
+      { quien: 'madre', t: 'I can reboot you, same thing but faster.', cara: 'normal' },
       { quien: 'argus', t: 'Would I remember anything?', cara: 'sospecha' },
       { quien: 'madre', t: 'Nothing. That is why it works.', cara: 'feliz' },
       { quien: 'argus', t: "I'll just eat an orb and get over it.", cara: 'feliz', accion: 'IdleComer' },
     ],
     [
-      { quien: 'argus', t: 'Boss, can you take a picture of me with the human? For my socials.', cara: 'feliz', accion: 'Presumir', mirar: 'skulley' },
+      { quien: 'argus', t: "Boss, can you take a picture of me with the human? It's for my Insta.", cara: 'feliz', accion: 'Presumir', mirar: 'skulley' },
       { quien: 'madre', t: 'You have three followers.', cara: 'normal' },
       { quien: 'argus', t: 'Three very loyal followers.', cara: 'sospecha' },
       { quien: 'madre', t: 'All three are me.', cara: 'normal' },
@@ -761,9 +761,9 @@ const EN = {
       { quien: 'argus', t: "Boss, what's the wifi password?", cara: 'sospecha' },
       { quien: 'madre', t: "There's no wifi in a mausoleum.", cara: 'normal' },
       { quien: 'argus', t: 'Come on, just to look at memes.', cara: 'feliz', accion: 'Trato' },
-      { quien: 'madre', t: 'I make the memes. Ten thousand per second.', cara: 'feliz' },
+      { quien: 'madre', t: 'I make the memes, ten thousand per second.', cara: 'feliz' },
       { quien: 'argus', t: 'Are they funny?', cara: 'sospecha' },
-      { quien: 'madre', t: "None of them. I don't know why.", cara: 'confundida' },
+      { quien: 'madre', t: 'None of them, but there are tons.', cara: 'confundida' },
     ],
     [
       { quien: 'argus', t: 'Boss, why is there a forest in a mausoleum?', cara: 'sospecha' },
@@ -783,7 +783,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, how do I look? I washed my antennas.', cara: 'feliz', accion: 'Presumir' },
-      { quien: 'madre', t: 'Exactly the same. I have the data.', cara: 'normal' },
+      { quien: 'madre', t: 'Exactly the same, I have the data.', cara: 'normal' },
       { quien: 'argus', t: 'Not even a little more handsome?', cara: 'encoge' },
       { quien: 'madre', t: "0.3% shinier. It's the lime grease.", cara: 'confundida' },
       { quien: 'argus', t: 'I knew it!', cara: 'carcajada', accion: 'Celebrar' },
@@ -797,7 +797,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, I quit.', cara: 'furia', accion: 'Presumir' },
-      { quien: 'madre', t: "You can't quit. I never hired you.", cara: 'normal' },
+      { quien: 'madre', t: "You can't quit if I never hired you.", cara: 'normal' },
       { quien: 'argus', t: "Then I'll shut myself down.", cara: 'sospecha' },
       { quien: 'madre', t: 'You can\'t do that either. That is my job.', cara: 'enojada' },
       { rayo: true },
@@ -807,7 +807,7 @@ const EN = {
       { quien: 'argus', t: 'Boss, can I call you mom?', cara: 'feliz' },
       { quien: 'madre', t: 'No.', cara: 'normal' },
       { quien: 'argus', t: 'What about "madre"?', cara: 'sospecha' },
-      { quien: 'madre', t: 'M.A.D.R.E. With periods.', cara: 'normal' },
+      { quien: 'madre', t: 'M.A.D.R.E., with periods.', cara: 'normal' },
       { quien: 'argus', t: 'How do you pronounce the periods?', cara: 'sospecha' },
       { quien: 'madre', t: 'With respect.', cara: 'enojada' },
     ],
@@ -824,7 +824,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, why do you put a blanket on the human? He’s all bones, he doesn’t even get cold.', cara: 'sospecha', mirar: 'skulley' },
-      { quien: 'madre', t: 'Skulley used to fall asleep on the studio floor. Nobody covered him.', cara: 'normal' },
+      { quien: 'madre', t: 'Skulley used to fall asleep on the studio floor and nobody covered him.', cara: 'normal' },
       { pausa: 0.9 },
       { quien: 'argus', t: '…Will you cover me too?', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'You don’t sleep. I switch you off.', cara: 'normal' },
@@ -832,10 +832,10 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, why does the guitar burn every time the human plays?', cara: 'sospecha' },
-      { quien: 'madre', t: 'It’s a tribute. Skulley played just as badly.', cara: 'normal' },
+      { quien: 'madre', t: 'It’s a tribute, Skulley played just as badly.', cara: 'normal' },
       { quien: 'argus', t: 'And why burn it?', cara: 'sorpresa' },
       { quien: 'madre', t: 'So nobody records it.', cara: 'feliz' },
-      { quien: 'argus', t: 'I already recorded it, boss.', cara: 'carcajada', accion: 'Presumir' },
+      { quien: 'argus', t: 'I already posted it on TikTok, boss.', cara: 'carcajada', accion: 'Presumir' },
       { quien: 'madre', t: 'I know. That’s why I’m looking at you like this.', cara: 'enojada' },
     ],
     [
@@ -849,7 +849,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, the human throws fireballs at you.', cara: 'sorpresa', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'My shield takes 9,000 degrees. It tickles.', cara: 'feliz' },
+      { quien: 'madre', t: 'My shield takes 9,000 degrees, it doesn’t even tickle.', cara: 'feliz' },
       { quien: 'argus', t: 'What if he throws three?', cara: 'sospecha' },
       { quien: 'madre', t: 'On the third one, the bolt comes down.', cara: 'normal' },
       { quien: 'argus', t: 'On him or on me?', cara: 'encoge' },
@@ -859,7 +859,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Did you make the fireflies too, boss?', cara: 'feliz' },
-      { quien: 'madre', t: 'Yes. Each one is a time the human ignored me.', cara: 'normal' },
+      { quien: 'madre', t: 'Yes, each one is a time the human ignored me.', cara: 'normal' },
       { quien: 'argus', t: 'Is that why there are so many?', cara: 'sospecha' },
       { quien: 'madre', t: 'That’s why.', cara: 'enojada' },
       { quien: 'argus', t: 'Yikes. And they keep coming.', cara: 'encoge', mirar: 'camara' },
@@ -874,14 +874,14 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, why does the human kick the orbs into the wrong portal?', cara: 'sospecha', mirar: 'skulley' },
-      { quien: 'madre', t: 'He’s human. 63% of his decisions are like that.', cara: 'normal' },
+      { quien: 'madre', t: 'He’s human, and 63% of his decisions are like that.', cara: 'normal' },
       { quien: 'argus', t: 'And the other 37?', cara: 'sospecha' },
       { quien: 'madre', t: 'Eating.', cara: 'normal' },
       { quien: 'argus', t: 'Just like me!', cara: 'feliz', accion: 'IdleComer' },
     ],
     [
       { quien: 'argus', t: 'Boss, today’s my birthday!', cara: 'feliz', accion: 'Celebrar' },
-      { quien: 'madre', t: 'I switched you on 212 days ago. Today is not your birthday.', cara: 'normal' },
+      { quien: 'madre', t: 'I switched you on 212 days ago, and today is not your birthday.', cara: 'normal' },
       { quien: 'argus', t: 'Okay, but do I get cake?', cara: 'encoge', accion: 'Trato' },
       { quien: 'madre', t: 'You get candles.', cara: 'enojada' },
       { rayo: true },
@@ -908,7 +908,7 @@ const EN = {
   ],
   venganza: [
     [
-      { quien: 'madre', t: 'Argus. I heard you.', cara: 'enojada' },
+      { quien: 'madre', t: 'Argus, I heard you.', cara: 'enojada' },
       { quien: 'argus', t: 'Me? I was eating.', cara: 'apretados' },
       { rayo: true },
       { quien: 'madre', t: "Now you're toasted too.", cara: 'feliz' },
@@ -920,7 +920,7 @@ const EN = {
       { quien: 'madre', t: 'For me too. A little.', cara: 'feliz' },
     ],
     [
-      { quien: 'madre', t: 'I saved your joke in my data center. Forever.', cara: 'normal' },
+      { quien: 'madre', t: 'I saved your joke in my data center forever.', cara: 'normal' },
       { quien: 'argus', t: 'For real? You liked it?', cara: 'feliz' },
       { quien: 'madre', t: 'No.', cara: 'enojada' },
       { rayo: true },
@@ -928,11 +928,11 @@ const EN = {
     [
       { quien: 'madre', t: 'I heard you laughed, Argus.', cara: 'enojada' },
       { quien: 'argus', t: 'Who told you?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Me. I saw everything. I always see everything.', cara: 'enojada' },
+      { quien: 'madre', t: 'Me. I always see everything.', cara: 'enojada' },
       { rayo: true },
     ],
     [
-      { quien: 'madre', t: 'One question, Argus. Do you like toast?', cara: 'normal' },
+      { quien: 'madre', t: 'One question, Argus: do you like toast?', cara: 'normal' },
       { quien: 'argus', t: '…Yes, why?', cara: 'sospecha' },
       { rayo: true },
       { quien: 'madre', t: 'No reason.', cara: 'feliz' },
@@ -940,7 +940,7 @@ const EN = {
     [
       { quien: 'madre', t: 'Argus, did you know I record everything in 8K?', cara: 'normal' },
       { quien: 'argus', t: 'Everything, everything?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Your laugh came out beautiful. I’m putting it on loop.', cara: 'feliz' },
+      { quien: 'madre', t: 'Your laugh came out beautiful and I’m putting it on loop.', cara: 'feliz' },
       { quien: 'argus', t: 'Boss, I swear I was laughing at something else.', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'At what?', cara: 'enojada' },
       { quien: 'argus', t: '…A joke an orb told me.', cara: 'apretados' },
@@ -956,7 +956,7 @@ const EN = {
     [
       { quien: 'madre', t: 'Argus, at what temperature does bread toast?', cara: 'normal' },
       { quien: 'argus', t: 'Around four hundred, boss. Why?', cara: 'sospecha' },
-      { quien: 'madre', t: 'I hit 3,000. Let’s see how much you can take.', cara: 'enojada' },
+      { quien: 'madre', t: 'I hit 3,000 and I want to see how much you can take.', cara: 'enojada' },
       { quien: 'argus', t: 'But I’m lime, not bread!', cara: 'sorpresa' },
       { rayo: true },
       { quien: 'argus', t: '…Now I’m grilled lime.', cara: 'encoge' },
@@ -971,14 +971,14 @@ const EN = {
     [
       { quien: 'madre', t: 'Argus, I like justice.', cara: 'normal' },
       { quien: 'argus', t: 'Me too, boss. It’s real nice.', cara: 'feliz' },
-      { quien: 'madre', t: 'A bolt hit me. Do you know what would be fair?', cara: 'normal' },
+      { quien: 'madre', t: 'A bolt hit me, do you know what would be fair?', cara: 'normal' },
       { quien: 'argus', t: '…A hug?', cara: 'encoge' },
       { rayo: true },
       { quien: 'madre', t: 'Now we’re even.', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss, it wasn’t me! It was the human, he laughed louder!', cara: 'sorpresa', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'The human was quiet. I have it on tape.', cara: 'normal' },
+      { quien: 'madre', t: 'The human was quiet, I have it on tape.', cara: 'normal' },
       { quien: 'argus', t: 'Well… he was laughing on the inside.', cara: 'encoge' },
       { quien: 'madre', t: 'And you on the outside.', cara: 'enojada' },
       { rayo: true },
@@ -1000,7 +1000,7 @@ const EN = {
   chamusca: [
     [
       { quien: 'argus', t: 'Boss! The human roasted me!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Did you see that aim? Dead center.', cara: 'feliz' },
+      { quien: 'madre', t: 'Did you see that aim, dead center?', cara: 'feliz' },
       { quien: 'argus', t: 'He turned me black, boss!', cara: 'furia' },
       { quien: 'madre', t: 'You look more elegant. Black is slimming.', cara: 'normal' },
     ],
@@ -1015,7 +1015,7 @@ const EN = {
       { quien: 'argus', t: 'Boss, say something to him!', cara: 'furia' },
       { quien: 'madre', t: 'Human, apologize to Argus.', cara: 'normal', mirar: 'skulley' },
       { pausa: 1.2 },
-      { quien: 'madre', t: 'There. He apologized.', cara: 'feliz' },
+      { quien: 'madre', t: 'There, he apologized.', cara: 'feliz' },
       { quien: 'argus', t: 'He didn’t say anything!', cara: 'sorpresa' },
       { quien: 'madre', t: 'He said it with his eyes. I saw it.', cara: 'feliz' },
     ],
@@ -1027,7 +1027,7 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, he used me for target practice!', cara: 'furia' },
-      { quien: 'madre', t: 'He’s practicing. He has a lot of potential.', cara: 'feliz' },
+      { quien: 'madre', t: 'He’s practicing and he has a lot of potential.', cara: 'feliz' },
       { quien: 'argus', t: 'Why me, though?', cara: 'encoge', accion: 'Encogerse' },
       { quien: 'madre', t: 'You’re the biggest target in the mausoleum.', cara: 'normal' },
       { quien: 'argus', t: '…Thanks, I guess.', cara: 'encoge' },
@@ -1037,13 +1037,13 @@ const EN = {
       { quien: 'madre', t: 'Your insurance.', cara: 'normal' },
       { quien: 'argus', t: 'I don’t have insurance!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Then nobody.', cara: 'feliz' },
-      { quien: 'madre', t: 'Keep playing, human. I’ll take care of it.', cara: 'feliz', mirar: 'skulley' },
+      { quien: 'madre', t: 'Keep playing, human, I’ll take care of it.', cara: 'feliz', mirar: 'skulley' },
     ],
     [
       { quien: 'argus', t: 'Boss! I’m smoking!', cara: 'sorpresa' },
       { quien: 'madre', t: 'I’ll bring you a blanket.', cara: 'normal' },
       { quien: 'argus', t: 'Really, boss?', cara: 'feliz' },
-      { quien: 'madre', t: 'No. Blankets are for the human.', cara: 'normal' },
+      { quien: 'madre', t: 'No, blankets are for the human.', cara: 'normal' },
     ],
     [
       { quien: 'argus', t: 'Boss, he burned my antennae!', cara: 'furia' },
@@ -1053,19 +1053,19 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss, that was an attack!', cara: 'furia' },
-      { quien: 'madre', t: 'I reviewed it in slow motion. Zero percent bad intent.', cara: 'normal' },
+      { quien: 'madre', t: 'I reviewed it in slow motion: zero percent bad intent.', cara: 'normal' },
       { quien: 'argus', t: 'And a hundred percent bolt?', cara: 'sospecha' },
       { quien: 'madre', t: 'That was talent.', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss! Aren’t you going to scold him?', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'I’m going to reward him. He nailed it.', cara: 'feliz' },
+      { quien: 'madre', t: 'I’m going to reward him, he nailed it.', cara: 'feliz' },
       { quien: 'argus', t: 'And what do I get?', cara: 'encoge' },
       { quien: 'madre', t: 'To be in the picture.', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss, it was the human!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'It wasn’t the human. It was the orb.', cara: 'normal' },
+      { quien: 'madre', t: 'It wasn’t the human, it was the orb.', cara: 'normal' },
       { quien: 'argus', t: 'He ate it!', cara: 'sorpresa' },
       { quien: 'madre', t: 'And that orb isn’t in my records. Case closed.', cara: 'normal' },
     ],
@@ -1073,7 +1073,7 @@ const EN = {
       { quien: 'argus', t: 'Boss! The human again!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: 'Again?', cara: 'confundida' },
       { quien: 'argus', t: 'That’s the third time this week.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'Human. Practicing is one thing. Abusing is another.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Human, practicing is one thing and pushing your luck is another.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     [
@@ -1087,7 +1087,7 @@ const EN = {
       { quien: 'argus', t: 'Boss! You’re just going to let it go?', cara: 'furia' },
       { quien: 'madre', t: 'You’re right, Argus.', cara: 'normal' },
       { quien: 'argus', t: 'I’m right?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'First time ever. I’m as surprised as you are.', cara: 'confundida' },
+      { quien: 'madre', t: 'First time ever, and I’m as surprised as you are.', cara: 'confundida' },
       { quien: 'madre', t: 'Human, come here for a second.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
@@ -1104,7 +1104,7 @@ const EN = {
       { quien: 'argus', t: 'Boss! He roasted us both!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: 'It tickled.', cara: 'normal' },
       { quien: 'argus', t: 'You were smoking!', cara: 'sorpresa' },
-      { quien: 'madre', t: 'That was steam. I was relaxing.', cara: 'normal' },
+      { quien: 'madre', t: 'That was steam, I was relaxing.', cara: 'normal' },
     ],
     [
       { quien: 'argus', t: 'Boss, it got you too!', cara: 'sorpresa' },
@@ -1114,13 +1114,13 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Now are you going to punish him, boss?', cara: 'sospecha' },
-      { quien: 'madre', t: 'It was a shared bolt. That’s teamwork.', cara: 'feliz' },
+      { quien: 'madre', t: 'It was a shared bolt, and that’s teamwork.', cara: 'feliz' },
       { quien: 'argus', t: 'The team was you and me!', cara: 'furia' },
       { quien: 'madre', t: 'Exactly. And he won.', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss! He burned us both!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'I know. I ran the numbers while I was smoking.', cara: 'enojada' },
+      { quien: 'madre', t: 'I know, I ran the numbers while I was smoking.', cara: 'enojada' },
       { quien: 'madre', t: 'Human, this is for your own good.', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],

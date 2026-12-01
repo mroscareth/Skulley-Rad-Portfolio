@@ -9,7 +9,7 @@ import DomeShield from '../fx/DomeShield.jsx'
 import HumoDron from './HumoDron.jsx'
 import { dron, escucharDron, juntoArgus, picarMadre, madreEnojada, salioDeHome, volvioAHome, cargarProyectos, siguienteProyecto, recomendo } from '../../lib/droneNpc.js'
 import { alien } from '../../lib/alienNpc.js'
-import { dialogoMadre, escoger, trozos } from '../../lib/dialogoMadre.js'
+import { dialogoMadre, escoger, trozos, textoDeRenglon, caraDeRenglon } from '../../lib/dialogoMadre.js'
 import { escuchar as escucharJuego } from '../../lib/juegoEsferas.js'
 import scoreStore from '../../lib/scoreStore.js'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
@@ -288,7 +288,11 @@ export default function DroneNPC({
   // Pide turno (lib/turnoGlobos.js): no corta su frase ni la de nadie; cuando le toca se escribe a
   // TURNO.letras y se queda lo que se tarda en leerla. `cola`: los trozos que siguen (una frase larga).
   // `alEmpezar`: cuando de verdad empieza a escribirse (si caduca en la fila, nunca).
-  const decir = (texto, _dura, { prioridad = 0, espera = TURNO.esperaDef, cola = [], alEmpezar = null } = {}) => {
+  // `frase`: texto o { t, cara }. Su cara se pone al empezar y, en el mismo turno, otra vez después de la
+  // que pone quien la pidió (que suele ponerla justo después de llamar aquí).
+  const decir = (frase, _dura, { prioridad = 0, espera = TURNO.esperaDef, cola = [], alEmpezar = null } = {}) => {
+    const texto = textoDeRenglon(frase)
+    const caraPropia = caraDeRenglon(frase)
     if (!texto) return
     pedirTurno({
       quien: 'madre', texto, espera, prioridad,
@@ -296,6 +300,7 @@ export default function DroneNPC({
         const e = est.current
         e.dice = { texto, t: 0, dura: d.total }
         e.diceCola = cola
+        if (caraPropia) { caraRef.current?.poner(caraPropia); queueMicrotask(() => caraRef.current?.poner(caraPropia)) }
         if (alEmpezar) { try { alEmpezar() } catch (err) { console.warn('[dron] alEmpezar', err) } }
       },
     })
@@ -465,7 +470,7 @@ export default function DroneNPC({
       e.pos.y += PATADA.sube
       ladear(msg.patada.dx, msg.patada.dz, 1.4)
       cara?.poner('enojada')
-      decir(T.patada, 0, { prioridad: 2, espera: 10 })
+      decir(escoger(T.patada, 'patada', { lang: langRef.current }), 0, { prioridad: 2, espera: 10 })
       pedir('Detenerse')
     }
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -572,7 +577,7 @@ export default function DroneNPC({
       ? escoger(T.pistaFuera, 'pistaFuera', { lang: langRef.current })
       : escoger(T.pistaProyecto, 'pistaProyecto', { lang: langRef.current })]
     decir(primero, 0, { prioridad: 1, espera: 10, cola })
-    caraRef.current?.poner('feliz')
+    caraRef.current?.poner(propio?.cara || 'feliz')
     if (e.fase === 'quieto') pedir('IdleJugueton')
     recomendo({ slug: p.slug, titulo, url: p.url || null }, [primero, ...cola].reduce((s, t) => s + tiempoLinea(t).total, 0) + 10)
     e.recomiendaEn = ahora + azar(RECOMIENDA.cada[0], RECOMIENDA.cada[1])

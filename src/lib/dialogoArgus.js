@@ -66,36 +66,49 @@ export function dialogoArgus(lang, datos) {
         ? { t: `Este mes ya se acabaron los dorados; el ${fecha(resetsAt, lang) || '1'} llegan más. Mientras, con ${g} te llevas el plateado.`, cara: 'encoge', muestra: 'dorado' }
         : { t: `Quedan ${quedan} de ${cap} este mes. Aguas, que vuelan.`, cara: 'sospecha', muestra: 'stock' }
     const otraVez = humor === 'regano' ? saludo(una([
-      { t: '¿Ahora sí me vas a escuchar, compa? La otra vez me dejaste hablando solo.', cara: 'sospecha' },
-      { t: 'Ey, la otra vez me cortaste a media frase. Aquí se escucha completo, ¿eh?', cara: 'furia' },
-      { t: 'Mira, yo te explico con gusto, pero no me dejes hablando solo.', cara: 'aburrido' },
+      { t: '¿Ahora sí me vas a escuchar o me vuelves a dejar hablando solo como loco?', cara: 'sospecha' },
+      { t: 'La otra vez me dejaste hablando solo. Estoy grandote y fuerte, pero también tengo sentimientos, ¿ok?', cara: 'furia' },
+      { t: 'Yo te explico con gusto, pero si me vuelves a dejar hablando solo, te cobro la plática.', cara: 'aburrido' },
     ], 2))
       : humor === 'perdon' ? saludo(una([
-        { t: 'Ya se me pasó, compa. ¿Qué onda, le entramos?' },
-        { t: 'Bueno, ya. Borrón y cuenta nueva. ¿Trato?' },
+        { t: 'Ya se me pasó, compa. ¿Qué onda?' },
+        { t: 'Bueno, ya, borrón y cuenta nueva. ¿Trato?' },
       ], 2))
-      : nivel === 'oro' ? saludo({ t: `¡El campeón! La otra vez hiciste ${pTxt} puntos. ¿Vienes por más?`, cara: 'carcajada' })
+      : nivel === 'oro' ? saludo(una([
+        { t: `¡Llegó el campeón! ${pTxt} puntos la otra vez, ¿vienes por más?`, cara: 'carcajada' },
+        { t: '¡Llegó la leyenda, en carne y hueso! Bueno, en puro hueso pero igual de legendario, ¡felicidades, compa!', cara: 'feliz' },
+        { t: '¡Compa, estás enfermo! En el buen sentido de la palabra: jugaste muy bien.', cara: 'feliz' },
+        { t: '¡Aposté todo mi dinero a ti y ganaste! Una lástima que solo eran 20 pesitos.', cara: 'neutral' },
+      ]))
       : nivel === 'plata' ? saludo({ t: `¡Quiúbole! ${pTxt} puntos la otra vez, nada mal. ¿Le subimos?` })
-        : nivel === 'negativo' ? saludo({ t: 'La otra vez terminaste en negativo, compa. Eso no lo había visto nunca. ¿La revancha?', cara: 'sorpresa' })
+        : nivel === 'negativo' ? saludo(una([
+          { t: 'La otra vez terminaste en negativo, compa, y eso ni queriendo se logra. ¿La revancha?', cara: 'sorpresa' },
+          { t: '¿Felicidades? Te fue mal, pero por lo menos te divertiste, ¿verdad?', cara: 'apretados' },
+          { t: 'Eres malísimo, compa, pero la práctica hace al maestro.', cara: 'feliz' },
+          { t: 'Si alguien pregunta por qué eres tan malo en este juego, les diré que te lastimaste la rodilla, ¿ok?', cara: 'carcajada' },
+          { t: '¿Sí sabías que los resultados son públicos, verdad? ¡Es hora de la revancha, compa!' },
+        ]))
           : nivel === 'poco' ? saludo(una([
             { t: `¿La revancha? La otra vez hiciste ${pTxt} puntos. Yo sé que das para más.` },
             { t: `${pTxt} puntos la otra vez… Échale ganas, compa, tú puedes.`, cara: 'sospecha' },
           ]))
             : memoria?.ultimo === 'adios' ? saludo(una([
-              { t: '¿Qué pasó? ¿Ya lo pensaste?', cara: 'sospecha' },
+              { t: '¿Qué pasó, compa? ¿Ya lo consultaste con la almohada?', cara: 'sospecha' },
               { t: '¡Volviste! ¿Ahora sí le entras?' },
-              { t: '¿Ya te animaste o nomás vienes a saludar?', cara: 'sospecha' },
+              { t: '¿Ya te animaste o nomás vienes a hacer bulto?', cara: 'sospecha' },
+              { t: '¿Robando oxígeno de nuevo, o ahora sí juegas?', cara: 'furia' },
             ]))
               : saludo(una([
-                { t: '¿Otra vez por aquí? Las esferas no se van a meter solas.' },
-                { t: '¡Quiúbole, compa! Ya me andaba dando hambre.', cara: 'sospecha' },
-                { t: '¡Mi compa! ¿Ahora sí le entramos?' },
+                { t: '¡Regresaste, compi! Las esferas no se van a meter solas, acuérdate.' },
+                { t: '¡Quiúbole, compa! Ya me anda dando hambre, ¿me ayudas con eso?', cara: 'feliz' },
+                { t: '¡Mi compa! ¿Ahora sí jugamos o no?' },
+                { t: '¡Carnalito mío, nos falta uno para el equipo y el equipo es de uno, y tú eres el capitán!', cara: 'feliz' },
               ]))
     return {
       nombre: 'Argus',
       trato: [
-        { t: '¡Quiúbole, compa! Soy Argus, el que cuida este lugar.', accion: 'Saludo', cara: 'feliz' },
-        { t: 'No sé de dónde salen estas esferas tan raras… pero con sal y limón saben bien buenas.', cara: 'sospecha' },
+        { t: '¡Quiúbole, compa! Soy Argus, el que cuida este changarro.', accion: 'Saludo', cara: 'feliz' },
+        { t: 'No sé de dónde salen estas esferas, pero con sal, limón y chilito saben deliciosas.', cara: 'sospecha' },
         { t: 'Te propongo un trato: tú las metes en los portales y se van derechito a mi cas… digo, al vacío.', accion: 'Trato', cara: 'sospecha' },
         { t: 'Cada una va al portal de su color. Tienes 60 segundos, y cada vez que le atinas te ganas más tiempo.', accion: 'Senalar', mirar: 'portal', muestra: 'reloj' },
         { t: `Y yo te consigo un descuento con M.A.D.R.E.: si haces ${g} puntos, te llevas el boleto dorado. ${gPct} % en la tienda.`, accion: 'Presumir', cara: 'feliz', muestra: 'dorado' },
@@ -103,9 +116,9 @@ export function dialogoArgus(lang, datos) {
       ],
       otraVez,
       pregunta: '¿Trato?',
-      preguntaOtra: '¿Entonces qué? ¿Le entras?',
+      preguntaOtra: '¿Entonces qué, le entras o le sacas?',
       opciones: {
-        jugar: '¡Trato! A jugar',
+        jugar: '¡Trato hecho! A jugar',
         como: '¿Cómo se juega?',
         premios: '¿Qué me gano?',
         cosas: '¿Tienes algo de Skulley?',
@@ -119,71 +132,71 @@ export function dialogoArgus(lang, datos) {
       cosas: {
         intro: [
           { t: '¿Cosas de Skulley? Shhh, compa, no tan fuerte.', accion: 'Encogerse', cara: 'sospecha' },
-          { t: 'Te cuento, pero no le digas a M.A.D.R.E.: dos cositas se las volé antes de que las pusiera a la venta en la tienda.', cara: 'sospecha' },
-          { t: 'Me gustaron un chorro, nomás que no les hallo el uso. Será cosa de humanos.', accion: 'Encogerse', cara: 'encoge' },
-          { t: 'Ella dice que quiere traer a Skulley del más allá con una ofrenda. Yo no creo en eso, pero si a ti te sirven, te las paso.', cara: 'neutral' },
-          { t: 'Eso sí, aquí todo es trato. Y ni una palabra a la jefa, ¿eh?', accion: 'Trato', cara: 'sospecha' },
+          { t: 'Te cuento, pero no le digas a la jefa: le volé dos cositas antes de que las pusiera a la venta en la tienda.', cara: 'sospecha' },
+          { t: 'Me gustaron un chorro, nomás que no les hallo el uso, será cosa de humanos.', accion: 'Encogerse', cara: 'encoge' },
+          { t: 'La jefa dice que quiere traer a Skulley del más allá con una ofrenda. Yo no creo en esas cosas, pero si te sirven, te las paso.', cara: 'neutral' },
+          { t: 'Eso sí, aquí todo es trato, y ni una palabra a la jefa, ¿eh?', accion: 'Trato', cara: 'sospecha' },
         ],
         pistas: {
           cerillos: [
-            { t: 'Primero, sus cerillos. Se los regaló su novia y nomás prendió uno. ¿Para qué guardas cerillos si no los prendes? Ni idea.', accion: 'Presumir', cara: 'feliz' },
+            { t: 'Primero, sus cerillos: se los regaló su novia y nomás prendió uno. ¿Para qué guardas cerillos si no los vas a prender? Humanos…', accion: 'Presumir', cara: 'encoge' },
             { t: 'Te los paso cuando me enseñes que no le tienes miedo a la lumbre.', cara: 'sospecha' },
-            { t: 'Quémame unos 30 de esos pétalos naranjas que hay por el camino, con tu bola de fuego. Tranquilo, vuelven a salir solos.', accion: 'Senalar', cara: 'sospecha' },
+            { t: 'Quémame unos 30 pétalos naranjas del camino con tu bola de fuego. Tranquilo, vuelven a salir solos… creo.', accion: 'Senalar', cara: 'sospecha' },
           ],
           almohada: [
-            { t: 'Lo último que tengo es su almohada. Decía que ahí se le ocurrían sus mejores ideas. Yo la probé y nomás me dio sueño.', cara: 'feliz' },
-            { t: 'Esa sí te la cobro caro: mil puntos en una sola partida de las esferas. Ni uno menos.', accion: 'Trato', cara: 'sospecha' },
-            { t: 'Y no me veas así, que yo no hago las reglas. Bueno, sí. Pero esta me gusta.', accion: 'Risa', cara: 'carcajada' },
+            { t: 'Lo último que tengo es su almohada: decía que ahí se le ocurrían sus mejores ideas. Yo la probé y nomás me dio sueño.', cara: 'feliz' },
+            { t: 'Esa sí te la cobro caro: mil puntos en una partida de las esferas, ni uno menos.', accion: 'Trato', cara: 'sospecha' },
+            { t: 'Y no me veas así, que yo no hago las reglas. Bueno, sí, pero esta me encanta.', accion: 'Risa', cara: 'carcajada' },
           ],
         },
-        recuerda: 'Aquí sigo escondiendo {cosa}, compa. Te repito el trato.',
+        recuerda: 'Aquí sigo escondiendo {cosa}, compa, te repito el trato.',
         cosa: { cerillos: 'los cerillos', almohada: 'la almohada' },
-        fin: [{ t: 'Ya te di lo que le volé… digo, lo que rescaté. Lo demás lo tiene M.A.D.R.E.: pregúntale qué dejó Skulley.', cara: 'feliz', accion: 'Presumir' }],
+        fin: [{ t: 'Ya te di lo que le volé… digo, lo que rescaté. Lo demás lo tiene la jefa: pregúntale qué dejó Skulley.', cara: 'feliz', accion: 'Presumir' }],
         // las palabras de Oscar (2026-11-26)
         finTodo: [
           { t: 'Ya te di todos los objetos, compa, y ya me regañaron por robar…', cara: 'encoge', accion: 'Encogerse' },
-          { t: 'Pero vuelve de vez en cuando para ganar premios en mi juego y comprar cosas en la tiendita.', cara: 'feliz', accion: 'Presumir' },
+          { t: 'Pero vuelve de vez en cuando a ganar premios en mi juego y a comprar en la tiendita, que la jefa anda juntando para su data center en la luna.', cara: 'feliz', accion: 'Presumir' },
         ],
       },
       como: [
         tactil
-          ? { t: 'Fácil. Acércate a una esfera y deja apretado el botón de la patada para cargarla.', muestra: 'botonPatada' }
-          : { t: 'Fácil. Acércate a una esfera y deja apretado Espacio para cargar la patada.', muestra: 'espacio' },
+          ? { t: 'Fácil: te acercas a una esfera y dejas apretado el botón de la patada para cargarla.', muestra: 'botonPatada' }
+          : { t: 'Fácil: te acercas a una esfera y dejas apretado Espacio para cargar la patada.', muestra: 'espacio' },
         tactil
-          ? { t: 'Apunta con el joystick. La línea en el piso te dice dónde va a caer y cuánto va a rodar.', muestra: 'joystick' }
-          : { t: 'Apunta con el mouse. La línea en el piso te dice dónde va a caer y cuánto va a rodar.', muestra: 'raton' },
+          ? { t: 'Apuntas con el joystick y la línea del piso te dice dónde cae y cuánto rueda.', muestra: 'joystick' }
+          : { t: 'Apuntas con el mouse y la línea del piso te dice dónde cae y cuánto rueda.', muestra: 'raton' },
         { t: 'Suelta y ¡pum! Si le pega a otra, le pasa el golpe, como en el billar.', accion: 'Impresionado', cara: 'sorpresa' },
         tactil
-          ? { t: 'Con el botón del rayo avientas una bola de fuego que manda a volar las esferas que estén cerca. También las puedes empujar caminando.', muestra: 'botonRayo' }
-          : { t: 'Con la E avientas una bola de fuego que manda a volar las esferas que estén cerca. También las puedes empujar caminando.', muestra: 'teclaE' },
-        { t: 'Si la metes en el portal de su color, sumas. Si te equivocas de portal, te resta. Entre más chiquita la esfera, más vale.', accion: 'Senalar', mirar: 'portal' },
-        { t: 'Si metes varias seguidas, se multiplica: ×2, ×3, hasta ×4. Pero si fallas, se te cae la racha.', cara: 'feliz', muestra: 'racha' },
-        { t: 'Y de repente sale una dorada que brinca y se te escapa. Esa vale 500.', cara: 'sorpresa', muestra: 'dorada' },
+          ? { t: 'Con el botón del rayo avientas una bola de fuego que manda a volar todo lo que esté cerca, y también las puedes empujar caminando.', muestra: 'botonRayo' }
+          : { t: 'Con la E avientas una bola de fuego que manda a volar todo lo que esté cerca, y también las puedes empujar caminando.', muestra: 'teclaE' },
+        { t: 'En el portal de su color suma, en otro resta, y entre más chiquita la esfera, más vale.', accion: 'Senalar', mirar: 'portal' },
+        { t: 'Si metes varias seguidas se multiplica: ×2, ×3, hasta ×4, pero si fallas se te cae la racha.', cara: 'feliz', muestra: 'racha' },
+        { t: 'Y de repente sale una dorada bien escurridiza que vale 500. Esa es mía… digo, tuya.', cara: 'sorpresa', muestra: 'dorada' },
         { t: 'Lo demás, la fiebre, los portales en llamas y las carambolas, te lo voy gritando mientras juegas.', accion: 'Risa', cara: 'carcajada' },
-        { t: `Y nada de arrastrarlas con ${tactil ? 'el dedo' : 'el mouse'}, ¿eh? M.A.D.R.E. lo ve todo, y a la tercera te cae un rayo.`, cara: 'furia' },
+        { t: `Y nada de arrastrarlas con ${tactil ? 'el dedo' : 'el mouse'}, ¿eh? La jefa lo ve todo y a la tercera te fríe con un rayo.`, cara: 'furia' },
       ],
       premios: [
-        { t: 'Hay dos boletos de descuento para la tienda.', accion: 'Presumir', cara: 'feliz', muestra: 'boletos' },
-        { t: `Si haces ${s} puntos en una partida, te llevas el plateado: ${sPct} % en una compra. Ese nunca se acaba.`, muestra: 'plateado' },
-        { t: `Con ${g}, el dorado: ${gPct} %. Pero de esos M.A.D.R.E. nomás me deja repartir ${cap} al mes.`, cara: 'sospecha', muestra: 'dorado' },
+        { t: 'Tengo dos boletos de descuento para la tienda, ¡y no te cuestan ni un peso!', accion: 'Presumir', cara: 'feliz', muestra: 'boletos' },
+        { t: `Con ${s} puntos en una partida te llevas el plateado, ${sPct} % en una compra, y de esos nunca se acaban.`, muestra: 'plateado' },
+        { t: `Con ${g}, el dorado: ${gPct} %, pero la jefa nomás me deja repartir ${cap} al mes. Codísima.`, cara: 'sospecha', muestra: 'dorado' },
         ...(sinConteo ? [] : [agotados
-          ? { t: `Este mes ya se acabaron; el ${fecha(resetsAt, lang) || '1'} llegan más. Mientras, con ${g} te llevas el plateado.`, cara: 'encoge', muestra: 'stock' }
-          : { t: `Ahorita quedan ${quedan}.`, cara: 'sospecha', muestra: 'stock' }]),
-        { t: 'Es uno por cuenta cada mes. Juega con tu sesión iniciada o, si no, inicia sesión al terminar y lo reclamas.' },
+          ? { t: `Este mes ya volaron, llegan más el ${fecha(resetsAt, lang) || '1'}. Mientras, con ${g} te llevas el plateado.`, cara: 'encoge', muestra: 'stock' }
+          : { t: `Ahorita quedan ${quedan}, así que córrele.`, cara: 'sospecha', muestra: 'stock' }]),
+        { t: 'Es uno por cuenta al mes, así que juega con tu sesión iniciada o inicia sesión al terminar y lo reclamas.' },
         { t: `¿Ya tienes el plateado y no lo has usado? Haz ${g} y te lo cambio por el dorado.`, cara: 'feliz', muestra: 'dorado' },
-        { t: 'Y se aplica solito en tu carrito. Sirve para una compra.', accion: 'Trato', cara: 'feliz' },
+        { t: 'Se aplica solito en tu carrito y sirve para una compra.', accion: 'Trato', cara: 'feliz' },
         // el ticket de la mochila (public/api/game-rewards.php): solo cuando ya anda por aquí el alien
-        ...(finalVisto() ? [{ t: `Y si haces ${num(1000, lang)} en una partida, te doy un boleto para llevarte gratis mi mochila de la tienda. Con ella le entiendes al loquito que anda buscando chamba.`, accion: 'Presumir', cara: 'feliz' }] : []),
+        ...(finalVisto() ? [{ t: `Y si haces ${num(1000, lang)} en una partida, te doy un boleto para llevarte gratis mi mochila de la tienda, con la que le entiendes al loquito verde que anda por ahí, ¿no es genial?`, accion: 'Presumir', cara: 'feliz' }] : []),
       ],
       // al aceptar, M.A.D.R.E. llega junto a Argus (DroneNPC, modo juego) y apaga los portales
       jugar: [
         { t: '¡Eso! Que empiece el show.', accion: 'Celebrar', cara: 'carcajada' },
-        { quien: 'madre', t: dialogoMadre(lang).juego.empieza, cara: 'feliz' },
+        { quien: 'madre', cara: 'feliz', ...una(dialogoMadre(lang).juego.empieza, 3) },
       ],
       adios: [una([
         { t: 'Tú te lo pierdes. Aquí voy a estar… botaneando.', accion: 'Encogerse', cara: 'encoge' },
         { t: 'Va, al rato. Te guardo unas esferas… si no me las como antes.', accion: 'Encogerse', cara: 'sospecha' },
-        { t: 'Sale, aquí te espero. Total, yo de aquí no me muevo.', accion: 'Encogerse', cara: 'encoge' },
+        { t: 'Sale, aquí te espero, total de aquí no me muevo.', accion: 'Encogerse', cara: 'encoge' },
       ], 1)],
       continuar: 'Continuar',
       saltar: 'Saltar',
@@ -199,36 +212,49 @@ export function dialogoArgus(lang, datos) {
       ? { t: `The golden ones are gone this month; more arrive on ${fecha(resetsAt, lang) || 'the 1st'}. Until then, ${g} gets you the silver one.`, cara: 'encoge', muestra: 'dorado' }
       : { t: `${quedan} of ${cap} left this month. They go fast.`, cara: 'sospecha', muestra: 'stock' }
   const otraVez = humor === 'regano' ? saludo(una([
-    { t: "So now you'll listen, buddy? Last time you left me talking to myself.", cara: 'sospecha' },
-    { t: 'Hey, last time you cut me off mid-sentence. Around here we listen to the end, okay?', cara: 'furia' },
-    { t: "Look, I'm happy to explain, but don't leave me hanging.", cara: 'aburrido' },
+    { t: 'So now you\'ll listen, or are you gonna leave me talking to myself like a crazy person again?', cara: 'sospecha' },
+    { t: "Last time you left me talking to myself. I'm big and strong, but I've got feelings too, okay?", cara: 'furia' },
+    { t: "I'm happy to explain, but if you leave me talking to myself again, I'm charging you for the chat.", cara: 'aburrido' },
   ], 2))
     : humor === 'perdon' ? saludo(una([
-      { t: "I'm over it, buddy. So, are we doing this?" },
-      { t: 'Okay, clean slate. Deal?' },
+      { t: "I'm over it, buddy. What's up?" },
+      { t: 'Okay, fine, clean slate. Deal?' },
     ], 2))
-    : nivel === 'oro' ? saludo({ t: `The champ! You scored ${pTxt} last time. Back for more?`, cara: 'carcajada' })
+    : nivel === 'oro' ? saludo(una([
+      { t: `The champ is here! ${pTxt} points last time, back for more?`, cara: 'carcajada' },
+      { t: 'The legend is here, in the flesh! Well, just the bones, but just as legendary. Congrats, buddy!', cara: 'feliz' },
+      { t: "Buddy, you're sick! In the good sense of the word: you played great.", cara: 'feliz' },
+      { t: 'I bet all my money on you and you won! Too bad it was only 20 pesos.', cara: 'neutral' },
+    ]))
     : nivel === 'plata' ? saludo({ t: `Hey! ${pTxt} points last time, not bad. Shall we go higher?` })
-      : nivel === 'negativo' ? saludo({ t: 'Last time you ended up in the negatives, buddy. Never seen that before. Rematch?', cara: 'sorpresa' })
+      : nivel === 'negativo' ? saludo(una([
+        { t: "Last time you ended up in the negatives, buddy, and that's hard to pull off even on purpose. Rematch?", cara: 'sorpresa' },
+        { t: 'Congratulations? It went badly, but at least you had fun, right?', cara: 'apretados' },
+        { t: "You're terrible, buddy, but practice makes perfect.", cara: 'feliz' },
+        { t: "If anyone asks why you're so bad at this game, I'll tell them you hurt your knee, okay?", cara: 'carcajada' },
+        { t: 'You did know the scores are public, right? Time for a rematch, buddy!' },
+      ]))
         : nivel === 'poco' ? saludo(una([
           { t: `Rematch? You scored ${pTxt} last time. I know you've got more in you.` },
           { t: `${pTxt} points last time… Come on, buddy, you can do better.`, cara: 'sospecha' },
         ]))
           : memoria?.ultimo === 'adios' ? saludo(una([
-            { t: 'So? Did you think it over?', cara: 'sospecha' },
+            { t: "What's up, buddy? Did you sleep on it?", cara: 'sospecha' },
             { t: "You're back! Are you in this time?" },
-            { t: 'Ready to play, or just here to say hi?', cara: 'sospecha' },
+            { t: 'Ready to play, or are you just here to take up space?', cara: 'sospecha' },
+            { t: 'Here to steal my oxygen again, or are you playing this time?', cara: 'furia' },
           ]))
             : saludo(una([
-              { t: "Back again? These spheres won't score themselves." },
-              { t: 'Hey, buddy! I was getting hungry.', cara: 'sospecha' },
-              { t: 'My buddy! Are we doing this?' },
+              { t: "You're back, bud! The spheres won't score themselves, remember." },
+              { t: "Hey, buddy! I'm getting hungry, wanna help me out with that?", cara: 'feliz' },
+              { t: 'My buddy! So are we playing or what?' },
+              { t: "My little bro, we're one short for the team, the team is just one guy, and you're the captain!", cara: 'feliz' },
             ]))
   return {
     nombre: 'Argus',
     trato: [
-      { t: "Hey there, buddy! I'm Argus. I look after this place.", accion: 'Saludo', cara: 'feliz' },
-      { t: 'No clue where these weird spheres come from… but with a little salt and lime they taste amazing.', cara: 'sospecha' },
+      { t: "Hey there, buddy! I'm Argus. I run this joint.", accion: 'Saludo', cara: 'feliz' },
+      { t: "No clue where these spheres come from, but with salt, lime and a little chili they're delicious.", cara: 'sospecha' },
       { t: "Here's the deal: you kick them into the portals and they go straight to my hou— I mean, into the void.", accion: 'Trato', cara: 'sospecha' },
       { t: 'Each one goes into the portal of its color. You get 60 seconds, and every time you score you get more time.', accion: 'Senalar', mirar: 'portal', muestra: 'reloj' },
       { t: `And I'll get you a discount from M.A.D.R.E.: score ${g} points and the golden ticket is yours. ${gPct}% off at the store.`, accion: 'Presumir', cara: 'feliz', muestra: 'dorado' },
@@ -236,9 +262,9 @@ export function dialogoArgus(lang, datos) {
     ],
     otraVez,
     pregunta: 'Deal?',
-    preguntaOtra: 'So? Are you in?',
+    preguntaOtra: 'So what, are you in or are you chickening out?',
     opciones: {
-      jugar: "Deal! Let's play",
+      jugar: "It's a deal! Let's play",
       como: 'How do I play?',
       premios: 'What do I win?',
       cosas: 'Got anything of Skulley’s?',
@@ -247,68 +273,68 @@ export function dialogoArgus(lang, datos) {
     cosas: {
       intro: [
         { t: 'Skulley’s stuff? Shhh, buddy, not so loud.', accion: 'Encogerse', cara: 'sospecha' },
-        { t: 'I’ll tell you, but don’t tell M.A.D.R.E.: I swiped two little things before she put them up for sale in the store.', cara: 'sospecha' },
-        { t: 'I liked them a whole lot, I just can’t figure out what they’re for. Must be a human thing.', accion: 'Encogerse', cara: 'encoge' },
-        { t: 'She says she wants to bring Skulley back from the beyond with an ofrenda. I don’t believe in that stuff, but if they’re any use to you, they’re yours.', cara: 'neutral' },
-        { t: 'But around here, everything’s a deal. And not a word to the boss lady, okay?', accion: 'Trato', cara: 'sospecha' },
+        { t: 'I’ll tell you, but don’t tell the boss: I swiped two little things before she put them up for sale in the store.', cara: 'sospecha' },
+        { t: 'I liked them a whole lot, I just can’t figure out what they’re for, must be a human thing.', accion: 'Encogerse', cara: 'encoge' },
+        { t: 'The boss says she wants to bring Skulley back from the beyond with an ofrenda. I don’t believe in that stuff, but if they’re any use to you, they’re yours.', cara: 'neutral' },
+        { t: 'But around here everything’s a deal, and not a word to the boss, okay?', accion: 'Trato', cara: 'sospecha' },
       ],
       pistas: {
         cerillos: [
-          { t: 'First, his matches. His girlfriend gave them to him and he only ever lit one. Why keep matches if you don’t light them? No clue.', accion: 'Presumir', cara: 'feliz' },
+          { t: 'First, his matches: his girlfriend gave them to him and he only ever lit one. Why keep matches if you’re not gonna light them? Humans…', accion: 'Presumir', cara: 'encoge' },
           { t: 'I’ll hand them over once you show me you’re not scared of fire.', cara: 'sospecha' },
-          { t: 'Torch about 30 of those orange petals along the path with your fireball. Relax, they grow back on their own.', accion: 'Senalar', cara: 'sospecha' },
+          { t: 'Torch about 30 orange petals along the path with your fireball. Relax, they grow back on their own… I think.', accion: 'Senalar', cara: 'sospecha' },
         ],
         almohada: [
-          { t: 'The last thing I’ve got is his pillow. He used to say his best ideas came to him on it. I tried it and it just made me sleepy.', cara: 'feliz' },
-          { t: 'That one’ll cost you: a thousand points in a single game of spheres. Not one less.', accion: 'Trato', cara: 'sospecha' },
-          { t: 'Don’t look at me like that, I don’t make the rules. Well, I do. But I like this one.', accion: 'Risa', cara: 'carcajada' },
+          { t: 'The last thing I’ve got is his pillow: he used to say his best ideas came to him on it. I tried it and it just made me sleepy.', cara: 'feliz' },
+          { t: 'That one’ll cost you: a thousand points in one game of spheres, not one less.', accion: 'Trato', cara: 'sospecha' },
+          { t: 'Don’t look at me like that, I don’t make the rules. Well, I do, but I love this one.', accion: 'Risa', cara: 'carcajada' },
         ],
       },
-      recuerda: 'Still hiding {cosa} over here, buddy. Here’s the deal again.',
+      recuerda: 'I’m still hiding {cosa} here, buddy, so here’s the deal again.',
       cosa: { cerillos: 'the matches', almohada: 'the pillow' },
-      fin: [{ t: 'I’ve given you what I swiped… I mean, what I rescued. M.A.D.R.E. has the rest: ask her what Skulley left behind.', cara: 'feliz', accion: 'Presumir' }],
+      fin: [{ t: 'I’ve given you what I swiped… I mean, what I rescued. The boss has the rest: ask her what Skulley left behind.', cara: 'feliz', accion: 'Presumir' }],
       finTodo: [
         { t: 'I already gave you all the objects, buddy, and I already got scolded for stealing…', cara: 'encoge', accion: 'Encogerse' },
-        { t: 'But come back every now and then to win prizes in my game and buy stuff at the shop.', cara: 'feliz', accion: 'Presumir' },
+        { t: 'But come back every now and then to win prizes in my game and buy stuff at the shop, the boss is saving up for her data center on the moon.', cara: 'feliz', accion: 'Presumir' },
       ],
     },
     como: [
       tactil
-        ? { t: 'Easy. Walk up to a sphere and hold the kick button to charge it.', muestra: 'botonPatada' }
-        : { t: 'Easy. Walk up to a sphere and hold Space to charge your kick.', muestra: 'espacio' },
+        ? { t: 'Easy: walk up to a sphere and hold the kick button to charge it.', muestra: 'botonPatada' }
+        : { t: 'Easy: walk up to a sphere and hold Space to charge your kick.', muestra: 'espacio' },
       tactil
-        ? { t: "Aim with the joystick. The line on the floor shows where it'll land and how far it'll roll.", muestra: 'joystick' }
-        : { t: "Aim with your mouse. The line on the floor shows where it'll land and how far it'll roll.", muestra: 'raton' },
+        ? { t: 'Aim with the joystick and the line on the floor shows where it lands and how far it rolls.', muestra: 'joystick' }
+        : { t: 'Aim with your mouse and the line on the floor shows where it lands and how far it rolls.', muestra: 'raton' },
       { t: 'Let go and boom! If it hits another one, it passes the hit along, like pool.', accion: 'Impresionado', cara: 'sorpresa' },
       tactil
-        ? { t: 'The bolt button throws a fireball that sends nearby spheres flying. You can also push them by walking.', muestra: 'botonRayo' }
-        : { t: 'E throws a fireball that sends nearby spheres flying. You can also push them by walking.', muestra: 'teclaE' },
-      { t: 'Get it in the portal of its color and you score. Wrong portal and you lose points. The smaller the sphere, the more it’s worth.', accion: 'Senalar', mirar: 'portal' },
-      { t: 'Score a few in a row and it multiplies: ×2, ×3, up to ×4. Miss and there goes your streak.', cara: 'feliz', muestra: 'racha' },
-      { t: "And every now and then a golden one shows up, hopping away from you. That one's worth 500.", cara: 'sorpresa', muestra: 'dorada' },
+        ? { t: 'The bolt button throws a fireball that sends everything nearby flying, and you can also push them by walking.', muestra: 'botonRayo' }
+        : { t: 'E throws a fireball that sends everything nearby flying, and you can also push them by walking.', muestra: 'teclaE' },
+      { t: 'The portal of its color scores, any other one takes points away, and the smaller the sphere, the more it’s worth.', accion: 'Senalar', mirar: 'portal' },
+      { t: 'Score a few in a row and it multiplies: ×2, ×3, up to ×4, but miss and there goes your streak.', cara: 'feliz', muestra: 'racha' },
+      { t: "And every now and then a slippery golden one shows up, worth 500. That one's mine… I mean, yours.", cara: 'sorpresa', muestra: 'dorada' },
       { t: "The rest, fever, burning portals and caroms, I'll yell at you while you play.", accion: 'Risa', cara: 'carcajada' },
-      { t: `And no dragging them with ${tactil ? 'your finger' : 'the mouse'}, okay? M.A.D.R.E. sees everything, and on the third time a bolt comes down on you.`, cara: 'furia' },
+      { t: `And no dragging them with ${tactil ? 'your finger' : 'the mouse'}, okay? The boss sees everything, and on the third time she fries you with a bolt.`, cara: 'furia' },
     ],
     premios: [
-      { t: 'There are two discount tickets for the store.', accion: 'Presumir', cara: 'feliz', muestra: 'boletos' },
-      { t: `Score ${s} in one game and the silver one is yours: ${sPct}% off one order. That one never runs out.`, muestra: 'plateado' },
-      { t: `Score ${g} for the golden one: ${gPct}%. But M.A.D.R.E. only lets me hand out ${cap} of those a month.`, cara: 'sospecha', muestra: 'dorado' },
+      { t: "I've got two discount tickets for the store, and they won't cost you a dime!", accion: 'Presumir', cara: 'feliz', muestra: 'boletos' },
+      { t: `Score ${s} in one game and the silver one is yours, ${sPct}% off one order, and those never run out.`, muestra: 'plateado' },
+      { t: `Score ${g} for the golden one: ${gPct}%, but the boss only lets me hand out ${cap} a month. Cheapskate.`, cara: 'sospecha', muestra: 'dorado' },
       ...(sinConteo ? [] : [agotados
-        ? { t: `They're gone this month; more arrive on ${fecha(resetsAt, lang) || 'the 1st'}. Until then, ${g} gets you the silver one.`, cara: 'encoge', muestra: 'stock' }
-        : { t: `${quedan} left right now.`, cara: 'sospecha', muestra: 'stock' }]),
-      { t: "It's one per account each month. Play logged in, or log in when the game ends to claim it." },
+        ? { t: `They're all gone this month, more arrive on ${fecha(resetsAt, lang) || 'the 1st'}. Until then, ${g} gets you the silver one.`, cara: 'encoge', muestra: 'stock' }
+        : { t: `${quedan} left right now, so hurry up.`, cara: 'sospecha', muestra: 'stock' }]),
+      { t: "It's one per account a month, so play logged in, or log in when the game ends and claim it." },
       { t: `Got a silver one you haven't used? Score ${g} and I'll swap it for the golden one.`, cara: 'feliz', muestra: 'dorado' },
-      { t: 'And it applies itself in your cart. It works on one order.', accion: 'Trato', cara: 'feliz' },
-      ...(finalVisto() ? [{ t: `And score ${num(1000, lang)} in one game and I'll give you a ticket to take my backpack from the store for free. With it you'll understand that weirdo who's looking for a job.`, accion: 'Presumir', cara: 'feliz' }] : []),
+      { t: 'It applies itself in your cart and works on one order.', accion: 'Trato', cara: 'feliz' },
+      ...(finalVisto() ? [{ t: `And score ${num(1000, lang)} in one game and I'll give you a ticket to take my backpack from the store for free, so you can understand that little green weirdo wandering around. Isn't that awesome?`, accion: 'Presumir', cara: 'feliz' }] : []),
     ],
     jugar: [
       { t: "That's it! Let the show begin.", accion: 'Celebrar', cara: 'carcajada' },
-      { quien: 'madre', t: dialogoMadre(lang).juego.empieza, cara: 'feliz' },
+      { quien: 'madre', cara: 'feliz', ...una(dialogoMadre(lang).juego.empieza, 3) },
     ],
     adios: [una([
       { t: "Your loss. I'll be right here… snacking.", accion: 'Encogerse', cara: 'encoge' },
       { t: "Okay, later. I'll save you some spheres… if I don't eat them first.", accion: 'Encogerse', cara: 'sospecha' },
-      { t: "Sure, I'll wait. I'm not going anywhere anyway.", accion: 'Encogerse', cara: 'encoge' },
+      { t: "Sure, I'll wait, I'm not going anywhere anyway.", accion: 'Encogerse', cara: 'encoge' },
     ], 1)],
     continuar: 'Continue',
     saltar: 'Skip',

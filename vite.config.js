@@ -1,5 +1,46 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// Solo en desarrollo: la página de revisión de diálogos (dialogos.html) guarda lo
+// que Oscar edita, quita, agrega o comenta en dialogos-revision.json, en la raíz
+// del repo; de ahí Claude lo aplica al código y lo traduce. GET lo lee, PUT lo
+// reescribe completo.
+function revisionDialogos() {
+  return {
+    name: 'revision-dialogos',
+    apply: 'serve',
+    configureServer(server) {
+      const archivo = path.resolve(server.config.root, 'dialogos-revision.json')
+      server.middlewares.use('/__dialogos/revision', (req, res) => {
+        const responder = (codigo, cuerpo) => {
+          res.statusCode = codigo
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(cuerpo)
+        }
+        if (req.method === 'GET') {
+          try { responder(200, fs.readFileSync(archivo, 'utf8')) } catch { responder(200, '{}') }
+          return
+        }
+        if (req.method !== 'PUT') { responder(405, '{"error":"metodo"}'); return }
+        let cuerpo = ''
+        req.on('data', (c) => { cuerpo += c })
+        req.on('end', () => {
+          try {
+            const datos = JSON.parse(cuerpo)
+            const tmp = `${archivo}.tmp`
+            fs.writeFileSync(tmp, `${JSON.stringify(datos, null, 2)}\n`, 'utf8')
+            fs.renameSync(tmp, archivo)
+            responder(200, '{"ok":true}')
+          } catch (e) {
+            responder(400, JSON.stringify({ error: String(e?.message || e) }))
+          }
+        })
+      })
+    },
+  }
+}
 
 // En producción, three no revisa los errores de los shaders. Con el chequeo
 // prendido (su valor por defecto), el primer uso de cada programa pide su log
@@ -30,7 +71,7 @@ export default defineConfig(({ mode }) => ({
   // Base URL del sitio. Para skulleyrad.com (root) debe ser "/".
   // Si algún día lo sirves bajo subcarpeta (ej. /development/), define VITE_BASE="/development/" al build.
   base: process.env.VITE_BASE || '/',
-  plugins: [react(), sinChequeoDeShaders()],
+  plugins: [react(), sinChequeoDeShaders(), revisionDialogos()],
   resolve: {
     dedupe: ['react', 'react-dom', 'three'],
   },

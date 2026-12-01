@@ -11,7 +11,7 @@ import { useGlitchSolo, textoGlitch } from '../hooks/useGlitchRunas.js'
 import RenglonRunas from './drone/RenglonRunas.jsx'
 import { TicketArt } from './GoldenTicketBadge.jsx'
 import { misionesAbiertas, pedirCosa, ganarOfrenda } from '../lib/misionesOfrenda.js'
-import { trozos } from '../lib/dialogoMadre.js'
+import { trozos, textoDeRenglon, caraDeRenglon } from '../lib/dialogoMadre.js'
 import { PRIZE_RAYS, Sparkle } from './argusArt.jsx'
 import { Tecla, Raton, GlifoTactil } from './TutorialModal.jsx'
 
@@ -197,8 +197,9 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
   // lo que dice al darte una ofrenda (`zoidian.ofrenda.<id>`, el mismo de su globo), por frases
   const lineasEntrega = (id) => {
     const pool = t(`zoidian.ofrenda.${id}`)
-    const texto = Array.isArray(pool) ? pool[Math.floor(Math.random() * pool.length)] : pool
-    return trozos(texto).map((x, i) => (i === 0 ? { t: x, accion: 'Presumir', cara: 'feliz' } : { t: x, cara: 'feliz' }))
+    const r = Array.isArray(pool) ? pool[Math.floor(Math.random() * pool.length)] : pool
+    const cara = caraDeRenglon(r, 'feliz')
+    return trozos(textoDeRenglon(r)).map((x, i) => (i === 0 ? { t: x, accion: 'Presumir', cara } : { t: x, cara }))
   }
   const opciones = useMemo(() => [
     'jugar', 'como', 'premios', ...(misionesAbiertas() ? ['cosas'] : []), 'adios',
