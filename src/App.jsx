@@ -590,7 +590,7 @@ function SiteApp() {
     for (const k of llavesQuest()) if (!achievementSet.has(k)) unlockAchievement(k)
   }, [achievementsLoaded, achievementSet, questN, unlockAchievement])
   // Los props que se ganan con un logro (los lentes 3D) leen de aquí si ya se ganaron (accesoriosEstado.js)
-  useEffect(() => { setLogrosDeProps(achievementSet) }, [achievementSet])
+  useEffect(() => { setLogrosDeProps(achievementSet, achievementsLoaded) }, [achievementSet, achievementsLoaded])
   // Lo que se gana en la tienda (la mochila de Argus, gratis con su ticket): el canje recarga la página y su toast
   // sale cuando los logros ya traen el objeto, que lo otorga el servidor al cumplir el pedido (lib/ticketMochila.js)
   useEffect(() => {

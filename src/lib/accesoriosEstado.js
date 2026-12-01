@@ -78,9 +78,14 @@ const SE_EXCLUYEN = {
 // corrupta le pega al drone de M.A.D.R.E. (Oscar, 2026-11-19), y la mochila de Argus, que se lleva de la tienda
 // (gratis con el ticket de 1,000 puntos; Oscar, 2026-11-29). Sin el logro no se pueden poner y, si ya estaban
 // puestos, no se ven: getAccesorios los regresa apagados, así Player, el retrato y el rig no necesitan saber de
-// logros. Los logros los pasa App (setLogrosDeProps, de useAchievements); hasta entonces cuentan como no ganados.
+// logros. Los logros los pasa App (setLogrosDeProps, de useAchievements). Llegan unos segundos después de entrar
+// (con sesión, del servidor): mientras tanto vale lo último que se supo en este navegador (`LLAVE_GANADOS`), si no
+// la mochila no salía y el alien hablaba en runas aunque Skulley la trajera (Oscar, 2026-12-01). Ya cargados, mandan
+// ellos y se guardan.
 export const LOGRO_DE_PROP = { lentes3d: 'prop_lentes3d', mochila: 'prop_mochila' }
+const LLAVE_GANADOS = 'skulley_props_ganados'
 let logros = new Set()
+try { logros = new Set(JSON.parse(localStorage.getItem(LLAVE_GANADOS) || '[]')) } catch { }
 
 export function propDesbloqueado(id) {
   // en desarrollo, localStorage.skulley_props_sin_candado = '1' deja probar los props que se ganan
@@ -110,11 +115,19 @@ export function getAccesorios() {
   return conCandado(guardados())
 }
 
-/** Los logros del usuario (un Set de llaves); si cambia alguno que desbloquea un prop, avisa como si cambiaran los props. */
-export function setLogrosDeProps(lista) {
+/**
+ * Los logros del usuario (un Set de llaves); si cambia alguno que desbloquea un prop, avisa como si cambiaran los
+ * props. `cargados`: ya son los de la cuenta (useAchievements `isLoaded`); antes solo suman a lo guardado.
+ */
+export function setLogrosDeProps(lista, cargados = true) {
+  const deProps = Object.values(LOGRO_DE_PROP)
   const nuevo = new Set(lista || [])
-  const cambia = Object.values(LOGRO_DE_PROP).some((l) => nuevo.has(l) !== logros.has(l))
+  if (!cargados) for (const l of logros) nuevo.add(l)
+  const cambia = deProps.some((l) => nuevo.has(l) !== logros.has(l))
   logros = nuevo
+  if (cargados) {
+    try { localStorage.setItem(LLAVE_GANADOS, JSON.stringify(deProps.filter((l) => nuevo.has(l)))) } catch { }
+  }
   if (cambia) avisar(getAccesorios())
 }
 

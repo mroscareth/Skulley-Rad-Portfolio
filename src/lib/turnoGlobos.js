@@ -246,10 +246,19 @@ export function hablandoTexto() {
 }
 
 /** Las charlas de las barras de cine pausan la fila y la vacían (y cortan las conversaciones: las abrió
- * el jugador); al cerrarse, siguen los globos. */
+ * el jugador); al cerrarse, siguen los globos. El globo que ya estaba en el mundo también se calla: si no,
+ * se quedaba hasta acabar encima de la charla (Oscar, 2026-12-01: el alien hablando durante el trato). */
 export function pausarTurnos(on) {
+  const antes = st.pausa
   st.pausa = Boolean(on)
-  if (st.pausa) { st.fila = []; cortarTodas('pausa') }
+  if (st.pausa) {
+    if (!antes) {
+      for (const fn of calladores.values()) { try { fn() } catch { } }
+      st.habla = null
+    }
+    st.fila = []
+    cortarTodas('pausa')
+  }
   else st.libreEn = Math.max(st.libreEn, ahora() + TURNO.entre)
 }
 

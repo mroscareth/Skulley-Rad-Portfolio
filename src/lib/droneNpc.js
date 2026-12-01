@@ -14,6 +14,8 @@ export const dron = {
   escudo: 0,
   // hasta cuándo (performance.now() / 1000) se planta: viene una bola
   plantada: 0,
+  // ya llegó a su lugar en su diálogo (DroneNPC): hasta entonces el diálogo no empieza a hablar
+  enDialogo: false,
 }
 
 // Durante la partida del juego de esferas se queda aquí, junto a Argus y a su

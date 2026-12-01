@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, avisarAlien } from '../../lib/alienNpc.js'
 import { sacarAlien, remateSkulley } from '../../lib/dialogoAlien.js'
-import { caminarA, caminata, soltarCaminata } from '../../lib/caminataAuto.js'
+import { caminarA, soltarCaminata, frenteAFrente, ESPERA_GLOBO_MS } from '../../lib/caminataAuto.js'
 import { blipAlien } from '../../lib/blipAlien.js'
 import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { conTraductor } from '../../lib/mochilaTraductor.js'
@@ -20,6 +20,8 @@ import SigueDialogo from '../drone/SigueDialogo.jsx'
 // pestaña él se da cuenta de que lo entienden.
 
 const ENTRADA_MS = 700
+// si en esto no quedan frente a frente (algo lo tapó), empieza de todos modos
+const ENTRADA_TOPE_MS = 6000
 const SALIDA_MS = 650
 const FRENTE_DIST = 3.0
 const LETRAS_POR_S = 32
@@ -35,27 +37,30 @@ const quietoPreferido = () => {
 }
 
 // el renglón del alien sin la mochila: se escribe en runas, letra por letra, con su voz
-function RenglonAlien({ texto, completo, alTerminar }) {
+function RenglonAlien({ texto, completo, alTerminar, espera = 0 }) {
   const [n, setN] = useState(completo ? texto.length : 0)
   const fin = useRef(alTerminar)
   fin.current = alTerminar
   useEffect(() => {
     if (completo) { setN(texto.length); fin.current?.(); return undefined }
     let i = 0
+    let id = 0
     setN(0)
-    const id = setInterval(() => {
-      i += 1
-      setN(i)
-      if (/[\p{L}\p{N}]/u.test(texto[i - 1] || '')) {
-        alien.hablaUltimo = performance.now()
-        if (i % 2 === 0) blipAlien()
-      }
-      if (i < texto.length) return
-      clearInterval(id)
-      fin.current?.()
-    }, 1000 / LETRAS_POR_S)
-    return () => clearInterval(id)
-  }, [texto, completo])
+    const arranca = setTimeout(() => {
+      id = setInterval(() => {
+        i += 1
+        setN(i)
+        if (/[\p{L}\p{N}]/u.test(texto[i - 1] || '')) {
+          alien.hablaUltimo = performance.now()
+          if (i % 2 === 0) blipAlien()
+        }
+        if (i < texto.length) return
+        clearInterval(id)
+        fin.current?.()
+      }, 1000 / LETRAS_POR_S)
+    }, espera)
+    return () => { clearTimeout(arranca); clearInterval(id) }
+  }, [texto, completo, espera])
   return (
     <p className="dlg-texto dlg-texto--runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }} aria-label={texto}>
       <span>{texto.slice(0, n)}</span>
@@ -101,7 +106,8 @@ export default function DialogoAlien({ playerRef, onClose }) {
   }, [onClose])
   useEffect(() => () => clearTimeout(salidaRef.current), [])
 
-  // entrada: el alien voltea, Skulley camina hasta quedar frente a él y empieza la plática
+  // entrada: el alien voltea, Skulley camina hasta quedar frente a él y, ya frente a frente (los dos volteados),
+  // empieza la plática; el primer renglón espera a que entre la caja (Oscar, 2026-12-01)
   useEffect(() => {
     avisarAlien({ dialogo: true })
     const p = playerRef?.current
@@ -115,7 +121,8 @@ export default function DialogoAlien({ playerRef, onClose }) {
     const t0 = performance.now()
     let raf = 0
     const espera = () => {
-      if (performance.now() - t0 >= ENTRADA_MS && (!caminata.activa || caminata.llego)) { setFase('texto'); return }
+      const listo = frenteAFrente(playerRef?.current, alien.pos, alien) || performance.now() - t0 > ENTRADA_TOPE_MS
+      if (performance.now() - t0 >= ENTRADA_MS && listo) { setFase('texto'); return }
       raf = requestAnimationFrame(espera)
     }
     raf = requestAnimationFrame(espera)
@@ -168,7 +175,7 @@ export default function DialogoAlien({ playerRef, onClose }) {
         {deSkulley ? (
           <>
             <span className="dlg-nombre">{T.skulley}</span>
-            <RenglonRunas key={`s-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} bip={null} />
+            <RenglonRunas key={`s-${i}`} texto={linea.t} completo={completo} espera={i === 0 ? ESPERA_GLOBO_MS : 0} alTerminar={() => setCompleto(true)} bip={null} />
           </>
         ) : linea ? (
           <>
@@ -176,8 +183,8 @@ export default function DialogoAlien({ playerRef, onClose }) {
               ? <span className="dlg-nombre">{T.nombre}</span>
               : <span className="dlg-nombre dlg-nombre--runas" style={{ fontFamily: RUNE_FONT_FAMILY_BOLD }}>{T.nombre}</span>}
             {traduce
-              ? <RenglonRunas key={`a-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} bip={blipAlien} alBip={hablaAlien} />
-              : <RenglonAlien key={`a-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} />}
+              ? <RenglonRunas key={`a-${i}`} texto={linea.t} completo={completo} espera={i === 0 ? ESPERA_GLOBO_MS : 0} alTerminar={() => setCompleto(true)} bip={blipAlien} alBip={hablaAlien} />
+              : <RenglonAlien key={`a-${i}`} texto={linea.t} completo={completo} espera={i === 0 ? ESPERA_GLOBO_MS : 0} alTerminar={() => setCompleto(true)} />}
           </>
         ) : null}
         {fase === 'texto' && completo && <SigueDialogo />}

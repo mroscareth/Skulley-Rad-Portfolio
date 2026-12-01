@@ -1604,6 +1604,7 @@ export default function DroneNPC({
     setVineta((v) => (v.on === Boolean(texto) && v.texto === texto && (v.layout === layout || !layout) ? v : { on: Boolean(texto), texto, layout: layout || v.layout }))
     if (anclaRef.current) anclaRef.current.position.set(e.pos.x, e.pos.y + 0.35, e.pos.z)
     dron.pos.x = e.pos.x
+    dron.enDialogo = e.modo === 'dialogo' && e.fase === 'quieto'
     dron.pos.y = e.pos.y
     dron.pos.z = e.pos.z
     if (import.meta.env.DEV) { dron.debug = e; dron.debugObj = { grupo: g, camara: camera, player: p, cara } }

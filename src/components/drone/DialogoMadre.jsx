@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { dialogoMadre, escoger, trozos, textoDeRenglon, caraDeRenglon } from '../../lib/dialogoMadre.js'
-import { avisarDron, tomarSaludo, cerrarConMadre, siguienteProyecto } from '../../lib/droneNpc.js'
+import { avisarDron, tomarSaludo, cerrarConMadre, siguienteProyecto, dron } from '../../lib/droneNpc.js'
+import { ESPERA_GLOBO_MS } from '../../lib/caminataAuto.js'
 import { comentarProyecto, misionesAbiertas, pedirCosa, ganarOfrenda, MISION_IPAD } from '../../lib/misionesOfrenda.js'
 import { blipMadre } from '../../lib/blipMadre.js'
 import { useGlitchSolo, textoGlitch } from '../../hooks/useGlitchRunas.js'
@@ -37,6 +38,8 @@ import SigueDialogo from './SigueDialogo.jsx'
 // dónde lo usaría una marca.
 
 const ENTRADA_MS = 750
+// si en esto el drone no llega a su lugar enfrente de Skulley (algo la detuvo), empieza de todos modos
+const ENTRADA_TOPE_MS = 4000
 const SALIDA_MS = 650
 const VISTO = 'skulley_madre_hablo'
 const FIRMA_GLITCH = { primeraMs: 1400, cadaMs: 4200, sostieneMs: 1300 }
@@ -149,12 +152,19 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
     setFase('sale')
   }, [onClose, onVerProyecto, onComentar, modo])
 
-  // entrada: las barras y el globo; luego el saludo
+  // entrada: las barras y el globo; luego el saludo, ya con ella en su lugar enfrente de Skulley (Oscar,
+  // 2026-12-01: la voz y las letras salían mientras se acomodaba); el primer renglón espera a que entre la caja
+  const entradaN = useRef(-1)
   useEffect(() => {
     let primera = true
     try { primera = !sessionStorage.getItem(VISTO); sessionStorage.setItem(VISTO, '1') } catch { }
     const s = modo !== 'charla' ? null : tomarSaludo()
-    const id = setTimeout(() => {
+    const t0 = performance.now()
+    let raf = 0
+    const listo = () => dron.enDialogo || !dron.montado || performance.now() - t0 > ENTRADA_TOPE_MS
+    const arranca = () => {
+      if (!listo()) { raf = requestAnimationFrame(arranca); return }
+      entradaN.current = renglonesRef.current + 1
       if (modo === 'bienvenida') { empezar(D.bienvenida, 'salir'); return }
       if (modo === 'comenta') {
         const lineas = lineasUso(comenta)
@@ -171,8 +181,9 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
       if (primera && s.tipo !== 'regano' && s.tipo !== 'perdon') { empezar(D.saludo, 'menu'); return }
       const lista = { seguido: D.seguido, vuelta: D.vuelta, regano: D.regano, perdon: D.perdon }[s.tipo] || D.otraVez
       empezar(escoger(lista, `saludo-${s.tipo}`, { seg: s.seg, lang }), 'menu')
-    }, ENTRADA_MS)
-    return () => clearTimeout(id)
+    }
+    const id = setTimeout(arranca, ENTRADA_MS)
+    return () => { clearTimeout(id); cancelAnimationFrame(raf) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -282,7 +293,7 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
         <span ref={nombreRef} className={`dlg-nombre${firma?.letras ? ' display-title--runas' : ''}${firma?.tiembla ? ' glitch-runas' : ''}`}>{textoGlitch(D.nombre, firma)}</span>
         {fase === 'menu' ? (
           <div className={`dlg-menu${menu === 'sino' ? ' dlg-menu--sino' : ''}`}>
-            <RenglonRunas key={`pregunta-${renglonesRef.current}`} texto={pregunta} completo={false} className="dlg-texto--pregunta" />
+            <RenglonRunas key={`pregunta-${renglonesRef.current}`} texto={pregunta} completo={false} className="dlg-texto--pregunta" espera={renglonesRef.current === entradaN.current ? ESPERA_GLOBO_MS : 0} />
             <ul role="listbox" aria-label={pregunta}>
               {opciones.map((o, i) => (
                 <li key={o.id}>
@@ -307,6 +318,7 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
               key={cola.n}
               texto={linea.t}
               completo={completo}
+              espera={cola.n === entradaN.current ? ESPERA_GLOBO_MS : 0}
               alTerminar={() => setCompleto(true)}
             />
           )

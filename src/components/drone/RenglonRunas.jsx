@@ -16,7 +16,7 @@ const LETRAS_POR_S = 46
 const RUNA_MS = 560          // lo que tarda en irse cada runa
 const PAUSA_PUNTO_MS = 170   // respiro después de una palabra con punto o coma
 
-export default function RenglonRunas({ texto, completo = false, alTerminar, className = '', bip = blipMadre, alBip }) {
+export default function RenglonRunas({ texto, completo = false, alTerminar, className = '', bip = blipMadre, alBip, espera = 0 }) {
   const ref = useRef(null)
   // el ancho se mide antes de partir las runas por letra: las copias heredan --rt-fit
   useLayoutEffect(() => {
@@ -30,7 +30,7 @@ export default function RenglonRunas({ texto, completo = false, alTerminar, clas
     const step = 1000 / LETRAS_POR_S
     const out = []
     const t = []
-    let at = 0
+    let at = espera
     for (const parte of texto.split(/(\s+)/)) {
       if (!parte) continue
       if (/^\s+$/.test(parte)) { out.push(parte); continue }
@@ -40,7 +40,7 @@ export default function RenglonRunas({ texto, completo = false, alTerminar, clas
       at += parte.length * step + (/[.,…?!:;]$/.test(parte) ? PAUSA_PUNTO_MS : 0)
     }
     return { partes: out, fin: (t[t.length - 1] || 0) + RUNA_MS * 0.6, tiempos: t }
-  }, [texto])
+  }, [texto, espera])
 
   const alTerminarRef = useRef(alTerminar)
   alTerminarRef.current = alTerminar

@@ -33,6 +33,32 @@ export function caminarA(x, z, mx, mz) {
   caminata.desde = performance.now()
 }
 
+/**
+ * Si ya quedaron frente a frente (Oscar, 2026-12-01: la voz y las letras salían mientras los personajes todavía se
+ * acomodaban): Skulley llegó (o no caminaba) y ya volteó hacia quien le habla (`mira`: { x, z }), `otro`
+ * ({ pos, rotY }, opcional) ya volteó hacia él, y así llevan `quietoS`. Se llama cada cuadro desde la entrada del diálogo.
+ */
+const ACOMODO = { giro: 0.18, quietoS: 0.3 }
+let acomodoDesde = 0
+export function frenteAFrente(player, mira, otro = null) {
+  const ahora = performance.now() / 1000
+  const listo = (() => {
+    if (caminata.activa && !caminata.llego) return false
+    if (!player) return true
+    const p = player.position
+    const ang = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))
+    if (ang(player.rotation.y - Math.atan2(mira.x - p.x, mira.z - p.z)) > ACOMODO.giro) return false
+    if (otro && ang(otro.rotY - Math.atan2(p.x - otro.pos.x, p.z - otro.pos.z)) > ACOMODO.giro) return false
+    return true
+  })()
+  if (!listo) { acomodoDesde = 0; return false }
+  if (!acomodoDesde) acomodoDesde = ahora
+  return ahora - acomodoDesde >= ACOMODO.quietoS
+}
+// El globo del diálogo entra con transición (`.dlg-globo`: 220 ms de espera y 520 de rebote): el primer renglón
+// espera esto para empezar a escribirse y a sonar, así no suena con la caja todavía entrando.
+export const ESPERA_GLOBO_MS = 680
+
 export function soltarCaminata() {
   caminata.activa = false
   caminata.llego = false

@@ -3,7 +3,7 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import { useShopData } from '../lib/shopDataContext.jsx'
 import { dialogoArgus } from '../lib/dialogoArgus.js'
 import { argus, avisarArgus, tomarSaludoArgus, cerrarConArgus } from '../lib/argusNpc.js'
-import { caminarA, caminata, soltarCaminata } from '../lib/caminataAuto.js'
+import { caminarA, soltarCaminata, frenteAFrente, ESPERA_GLOBO_MS } from '../lib/caminataAuto.js'
 import { blipArgus } from '../lib/blipArgus.js'
 import { blipMadre } from '../lib/blipMadre.js'
 import { dron, avisarDron, juntoArgus } from '../lib/droneNpc.js'
@@ -34,6 +34,8 @@ import SigueDialogo from './drone/SigueDialogo.jsx'
 // portales y empieza la partida.
 
 const ENTRADA_MS = 700
+// si en esto no quedan frente a frente (algo lo tapó), empieza de todos modos
+const ENTRADA_TOPE_MS = 6000
 const SALIDA_MS = 650
 // La tarjeta que se va espera su salida antes de que entre la otra.
 const MUESTRA_SALE_MS = 220
@@ -228,6 +230,8 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
     setFase('texto')
   }, [])
 
+  // el primer renglón después de la entrada (espera a que entre la caja)
+  const entradaN = useRef(-1)
   const faseRef = useRef(fase)
   faseRef.current = fase
   const colaRef = useRef(cola)
@@ -254,8 +258,9 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
   }, [onClose, onPlay])
   useEffect(() => () => clearTimeout(salidaRef.current), [])
 
-  // Entrada: Argus voltea a verlo, Skulley camina hasta enfrente de él y, ya
-  // llegado (y con las barras puestas), empieza a hablar.
+  // Entrada: Argus voltea a verlo, Skulley camina hasta enfrente de él y, ya frente a frente (llegó y volteó a
+  // verlo, con las barras puestas), empieza a hablar; el primer renglón espera a que entre la caja (Oscar,
+  // 2026-12-01: la voz y las letras salían mientras se acomodaban).
   useEffect(() => {
     avisarArgus({ dialogo: true, cara: null, mirar: 'skulley' })
     const p = playerRef?.current?.position
@@ -268,8 +273,9 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
     const t0 = performance.now()
     let raf = 0
     const espera = () => {
-      const listo = !caminata.activa || caminata.llego
+      const listo = frenteAFrente(playerRef?.current, argus.pos) || performance.now() - t0 > ENTRADA_TOPE_MS
       if (performance.now() - t0 >= ENTRADA_MS && listo) {
+        entradaN.current = renglonesRef.current + 1
         if (entrega) {
           ganarOfrenda(entrega)
           setCosas(lineasEntrega(entrega))
@@ -470,6 +476,7 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
               key={cola.n}
               texto={linea.t}
               completo={completo}
+              espera={cola.n === entradaN.current ? ESPERA_GLOBO_MS : 0}
               alTerminar={() => setCompleto(true)}
               bip={habla === 'madre' ? blipMadre : blipArgus}
               alBip={habla === 'madre' ? undefined : () => { argus.hablaUltimo = performance.now() }}
