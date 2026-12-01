@@ -372,7 +372,7 @@ function gruposSkulley() {
       bloque('sueltas', 'Prendida', lista(F.renderbox, 'GUION.es.sueltas', 'skulley', R.sueltas)),
       bloque('apagada', 'Apagada (de una patada)', lista(F.renderbox, 'GUION.es.apagada', 'skulley', R.apagada)),
     ]),
-    grupo('alien', 'Después de hablar con el alien', 'Al terminar de hablar con el alien siempre suelta una reacción.', 'frases', [
+    grupo('alien', 'Después de hablar con el alien', 'Cada plática del alien trae su propio remate (míralos en Entre ellos → Skulley y el alien); estos salen al azar solo si una plática no trae.', 'frases', [
       bloque('skulley', 'Sin la mochila (no le entiende)', lista(F.alien, 'DIALOGO_ALIEN.es.skulley', 'skulley', DIALOGO_ALIEN.es.skulley)),
       bloque('entiende', 'Con la mochila de Argus (le entiende)', lista(F.alien, 'DIALOGO_ALIEN.es.skulleyEntiende', 'skulley', DIALOGO_ALIEN.es.skulleyEntiende)),
     ]),
@@ -394,8 +394,6 @@ function gruposAlien() {
     grupo('globos', 'Sus globos en el mundo', 'Mientras pasea por el claro, el camino y la plaza. En el juego salen en runas.', 'frases', [
       bloque('0', null, lista(A, 'DIALOGO_ALIEN.es.globos', 'alien', D.globos)),
     ]),
-    grupo('charlas', 'Cuando le hablas', 'Una plática por vez, renglón por renglón (en runas). Al terminar, Skulley siempre reacciona.', 'charla',
-      D.charlas.map((c, i) => bloque(String(i), `Plática ${i + 1}`, lista(A, `DIALOGO_ALIEN.es.charlas[${i}]`, 'alien', c))), { nuevoBloque: true }),
     grupo('quemado', 'Cuando le cae el rayo', 'El rayo de la esfera corrupta: ya repuesto, lo comenta.', 'frases', [
       bloque('0', null, lista(A, 'DIALOGO_ALIEN.es.quemado', 'alien', D.quemado)),
     ]),
@@ -441,6 +439,15 @@ function gruposEntreEllos() {
     grupo('renderbox', 'Skulley y M.A.D.R.E. en la Renderbox', 'La primera vez en la pestaña que Skulley se acerca a su Renderbox.', 'charla', [
       bloque('0', null, lista(F.renderbox, 'GUION.es.escena', 'skulley', GUION_RENDERBOX.es.escena)),
     ], { quienes: ['skulley', 'madre'] }),
+    // las pláticas del alien con lo que le contesta Skulley (dialogoAlien.js: `charlas` y `remates`)
+    grupo('alien', 'Skulley y el alien: cuando le hablas', 'Picas al alien de cerca: te cuenta una plática (en runas, renglón por renglón) y Skulley le contesta con el remate de esa plática. Sin la mochila no le entiende y reacciona a lo que ve; con la mochila de Argus le contesta. Si una plática no trae remate, sale uno al azar de los de Skulley.', 'charla',
+      DIALOGO_ALIEN.es.charlas.map((c, i) => bloque(String(i), `Plática ${i + 1}`, [
+        ...lista(F.alien, `DIALOGO_ALIEN.es.charlas[${i}]`, 'alien', c),
+        ...(DIALOGO_ALIEN.es.remates?.[i] ? [
+          linea(F.alien, `DIALOGO_ALIEN.es.remates[${i}].sin`, 'skulley', DIALOGO_ALIEN.es.remates[i].sin, { etiqueta: 'sin la mochila' }),
+          linea(F.alien, `DIALOGO_ALIEN.es.remates[${i}].con`, 'skulley', DIALOGO_ALIEN.es.remates[i].con, { etiqueta: 'con la mochila' }),
+        ] : []),
+      ])), { nuevoBloque: true, quienes: ['alien', 'skulley'] }),
   ]
 }
 
@@ -469,7 +476,7 @@ export function armarCatalogo() {
       grupos: gruposAlien(),
     },
     {
-      id: 'juntos', titulo: 'Entre ellos', quienes: ['argus', 'madre', 'skulley'],
+      id: 'juntos', titulo: 'Entre ellos', quienes: ['argus', 'madre', 'skulley', 'alien'],
       voz: 'Las escenas donde se contestan. Argus es un agente que hizo M.A.D.R.E.: si se pasa de la raya, ella le recuerda su lugar y a veces lo castiga con su rayo. Alta comedia, irreverente y una que otra oscura.',
       grupos: gruposEntreEllos(),
     },

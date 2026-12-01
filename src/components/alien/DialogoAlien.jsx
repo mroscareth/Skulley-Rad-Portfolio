@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, avisarAlien } from '../../lib/alienNpc.js'
-import { sacarAlien } from '../../lib/dialogoAlien.js'
+import { sacarAlien, remateSkulley } from '../../lib/dialogoAlien.js'
 import { caminarA, caminata, soltarCaminata } from '../../lib/caminataAuto.js'
 import { blipAlien } from '../../lib/blipAlien.js'
 import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
@@ -79,7 +79,7 @@ export default function DialogoAlien({ playerRef, onClose }) {
     const lineas = primera ? [sacarAlien(lang, 'traductor'), ...charla] : charla
     return [
       ...lineas.map((t, i) => ({ quien: 'alien', t, clip: i === 0 && primera ? 'Sorpresa' : clips[i % clips.length] })),
-      { quien: 'skulley', t: sacarAlien(lang, traduce ? 'skulleyEntiende' : 'skulley') || '', clip: Math.random() < 0.5 ? 'Encogerse' : 'Idle' },
+      { quien: 'skulley', t: remateSkulley(lang, charla, traduce), clip: Math.random() < 0.5 ? 'Encogerse' : 'Idle' },
     ]
     // una charla por vez que se abre: no cambia si cambia el idioma a media charla
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

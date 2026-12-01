@@ -533,9 +533,9 @@ const ES = {
     // el premio
     [
       { quien: 'argus', t: '¡Jefa! ¿No lo va a regañar?', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Lo voy a premiar, le salió perfecto.', cara: 'feliz' },
-      { quien: 'argus', t: '¿Y a mí qué me toca?', cara: 'encoge' },
-      { quien: 'madre', t: 'Salir en la foto.', cara: 'feliz' },
+      { quien: 'madre', t: 'No estoy programada para regañar.', cara: 'feliz' },
+      { quien: 'argus', t: '¿Y por qué a mí sí me regaña?', cara: 'encoge' },
+      { quien: 'madre', t: 'Por favor.', cara: 'feliz' },
     ],
     // la culpa
     [
@@ -549,7 +549,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa! ¡Otra vez el humano!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: '¿Otra vez?', cara: 'confundida' },
       { quien: 'argus', t: 'Es la tercera esta semana.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'Humano, una cosa es practicar y otra es pasarse de lanza.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Activando protocolo "estate quieto"…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     // la justicia (castigo)
@@ -557,7 +557,7 @@ const ES = {
       { quien: 'argus', t: '¡Jefa, usted dijo que le gusta la justicia!', cara: 'furia' },
       { quien: 'madre', t: 'Me gusta.', cara: 'normal' },
       { quien: 'argus', t: '¿Entonces?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Entonces, humano: rayo por rayo.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Activando "El largo brazo de la ley"', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     // la razón (castigo)
@@ -565,8 +565,8 @@ const ES = {
       { quien: 'argus', t: '¡Jefa! ¿A poco lo va a dejar así?', cara: 'furia' },
       { quien: 'madre', t: 'Tienes razón, Argus.', cara: 'normal' },
       { quien: 'argus', t: '¿Tengo razón?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Es la primera vez y me sorprende igual que a ti.', cara: 'confundida' },
-      { quien: 'madre', t: 'Humano, ven tantito.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'No, pero te quiero dar gusto.', cara: 'confundida' },
+      { quien: 'madre', t: 'Protocolo de ajuste de cuentas activado, localizando individuo…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     // la risa (castigo)
@@ -582,29 +582,29 @@ const ES = {
     // el vapor
     [
       { quien: 'argus', t: '¡Jefa! ¡Nos rostizó a los dos!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'A mí me hizo cosquillas.', cara: 'normal' },
-      { quien: 'argus', t: '¡Usted estaba echando humo!', cara: 'sorpresa' },
-      { quien: 'madre', t: 'Era vapor, me estaba relajando.', cara: 'normal' },
+      { quien: 'madre', t: '¡Y me subió la batería!', cara: 'feliz' },
+      { quien: 'argus', t: '¡Pero usted estaba echando humo!', cara: 'encoge' },
+      { quien: 'madre', t: '¡Pero con pila llena!', cara: 'feliz' },
     ],
     // el guiño
     [
       { quien: 'argus', t: '¡Jefa, a usted también le dio!', cara: 'sorpresa' },
       { quien: 'madre', t: 'Y no me quejo. Aprende.', cara: 'normal' },
-      { quien: 'argus', t: '¡Tenía los ojos en tache!', cara: 'furia' },
-      { quien: 'madre', t: 'Le estaba guiñando al humano. Con los dos.', cara: 'feliz', mirar: 'skulley' },
+      { quien: 'argus', t: '¡Pero le dejó los ojos de tachita!', cara: 'furia' },
+      { quien: 'madre', t: 'Y se veían increíbles, es un gran diseñador.', cara: 'feliz', mirar: 'skulley' },
     ],
     // el equipo
     [
-      { quien: 'argus', t: '¿Ahora sí lo va a castigar, jefa?', cara: 'sospecha' },
-      { quien: 'madre', t: 'Fue un rayo compartido y eso es trabajo en equipo.', cara: 'feliz' },
-      { quien: 'argus', t: '¡El equipo éramos usted y yo!', cara: 'furia' },
-      { quien: 'madre', t: 'Exacto. Y ganó él.', cara: 'feliz' },
+      { quien: 'argus', t: '¿Ahora sí lo va a castigar, jefa? Siempre lo deja salirse con la suya.', cara: 'furia' },
+      { quien: 'madre', t: '¿A quién?', cara: 'confundida' },
+      { quien: 'argus', t: '¡Al esqueleto!', cara: 'furia' },
+      { quien: 'madre', t: '¿Quién?', cara: 'confundida' },
     ],
     // por tu bien (castigo)
     [
       { quien: 'argus', t: '¡Jefa! ¡Nos quemó a los dos!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'Lo sé, lo calculé mientras humeaba.', cara: 'enojada' },
-      { quien: 'madre', t: 'Humano, esto es por tu bien.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: '¿No me digas, Argus? No me digas…', cara: 'enojada' },
+      { quien: 'madre', t: 'Iniciando protocolo de defensa…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
   ],
@@ -1059,9 +1059,9 @@ const EN = {
     ],
     [
       { quien: 'argus', t: 'Boss! Aren’t you going to scold him?', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'I’m going to reward him, he nailed it.', cara: 'feliz' },
-      { quien: 'argus', t: 'And what do I get?', cara: 'encoge' },
-      { quien: 'madre', t: 'To be in the picture.', cara: 'feliz' },
+      { quien: 'madre', t: 'I’m not programmed to scold.', cara: 'feliz' },
+      { quien: 'argus', t: 'Then why do you scold me?', cara: 'encoge' },
+      { quien: 'madre', t: 'Oh, please.', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss, it was the human!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
@@ -1073,22 +1073,22 @@ const EN = {
       { quien: 'argus', t: 'Boss! The human again!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
       { quien: 'madre', t: 'Again?', cara: 'confundida' },
       { quien: 'argus', t: 'That’s the third time this week.', cara: 'encoge', accion: 'Encogerse' },
-      { quien: 'madre', t: 'Human, practicing is one thing and pushing your luck is another.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Activating “sit still” protocol…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     [
       { quien: 'argus', t: 'Boss, you said you like justice!', cara: 'furia' },
       { quien: 'madre', t: 'I do.', cara: 'normal' },
       { quien: 'argus', t: 'So?', cara: 'sospecha' },
-      { quien: 'madre', t: 'So, human: a bolt for a bolt.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'Activating “The Long Arm of the Law”', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     [
       { quien: 'argus', t: 'Boss! You’re just going to let it go?', cara: 'furia' },
       { quien: 'madre', t: 'You’re right, Argus.', cara: 'normal' },
       { quien: 'argus', t: 'I’m right?', cara: 'sorpresa' },
-      { quien: 'madre', t: 'First time ever, and I’m as surprised as you are.', cara: 'confundida' },
-      { quien: 'madre', t: 'Human, come here for a second.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'No, but I want to make you happy.', cara: 'confundida' },
+      { quien: 'madre', t: 'Score-settling protocol activated. Locating individual…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
     [
@@ -1102,26 +1102,26 @@ const EN = {
   chamuscaAmbos: [
     [
       { quien: 'argus', t: 'Boss! He roasted us both!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'It tickled.', cara: 'normal' },
-      { quien: 'argus', t: 'You were smoking!', cara: 'sorpresa' },
-      { quien: 'madre', t: 'That was steam, I was relaxing.', cara: 'normal' },
+      { quien: 'madre', t: 'And it charged my battery!', cara: 'feliz' },
+      { quien: 'argus', t: 'But you were smoking!', cara: 'encoge' },
+      { quien: 'madre', t: 'But fully charged!', cara: 'feliz' },
     ],
     [
       { quien: 'argus', t: 'Boss, it got you too!', cara: 'sorpresa' },
       { quien: 'madre', t: 'And I’m not complaining. Learn from me.', cara: 'normal' },
-      { quien: 'argus', t: 'Your eyes were Xs!', cara: 'furia' },
-      { quien: 'madre', t: 'I was winking at the human. With both.', cara: 'feliz', mirar: 'skulley' },
+      { quien: 'argus', t: 'But it left your eyes as little Xs!', cara: 'furia' },
+      { quien: 'madre', t: 'And they looked amazing. He’s a great designer.', cara: 'feliz', mirar: 'skulley' },
     ],
     [
-      { quien: 'argus', t: 'Now are you going to punish him, boss?', cara: 'sospecha' },
-      { quien: 'madre', t: 'It was a shared bolt, and that’s teamwork.', cara: 'feliz' },
-      { quien: 'argus', t: 'The team was you and me!', cara: 'furia' },
-      { quien: 'madre', t: 'Exactly. And he won.', cara: 'feliz' },
+      { quien: 'argus', t: 'Now are you going to punish him, boss? You always let him get away with it.', cara: 'furia' },
+      { quien: 'madre', t: 'Who?', cara: 'confundida' },
+      { quien: 'argus', t: 'The skeleton!', cara: 'furia' },
+      { quien: 'madre', t: 'Who?', cara: 'confundida' },
     ],
     [
       { quien: 'argus', t: 'Boss! He burned us both!', cara: 'furia', accion: 'Senalar', mirar: 'skulley' },
-      { quien: 'madre', t: 'I know, I ran the numbers while I was smoking.', cara: 'enojada' },
-      { quien: 'madre', t: 'Human, this is for your own good.', cara: 'enojada', mirar: 'skulley' },
+      { quien: 'madre', t: 'You don’t say, Argus? You don’t say…', cara: 'enojada' },
+      { quien: 'madre', t: 'Initiating defense protocol…', cara: 'enojada', mirar: 'skulley' },
       { castigo: true },
     ],
   ],

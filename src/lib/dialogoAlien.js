@@ -14,8 +14,9 @@
 //
 // Él habla SOLO en runas de SKULLEYGLYPH: sus globos en el mundo van en la fuente de runas; lo que dice
 // cuando le hablas va como texto de verdad en la fuente de runas (quien lo copie y lo pegue lee lo que
-// dijo). Al terminar de hablar con él, Skulley SIEMPRE suelta una reacción en letras normales. Todo sale
-// de bolsas sin repetir hasta acabarlas. Sus textos solo usan caracteres con runa (runeAlphabet.js).
+// dijo). Al terminar de hablar con él, Skulley SIEMPRE suelta una reacción en letras normales: el remate de
+// esa plática (`remates`) o, si no trae, una al azar. Todo sale de bolsas sin repetir hasta acabarlas. Sus
+// textos solo usan caracteres con runa (runeAlphabet.js).
 // Sin three.
 
 export const DIALOGO_ALIEN = {
@@ -62,7 +63,27 @@ export const DIALOGO_ALIEN = {
       ['Una vez un señor se cayó en la calle y cuando lo fui a levantar me dijo "no pasa nada".', 'Le creí y me fui. Luego me enteré de que el tipo tenía dos costillas rotas y un esguince.', 'Ahora cuando alguien me dice "no pasa nada", no sé si sí pasó algo o no pasó nada. Tremendo lío.'],
       ['¿Qué pensarán de nosotros en Japón-pon?', 'Es una canción que escuché en la radio humana cuando llegué aquí.', 'Y pues, ¿qué pensarán de nosotros en Japón-pon?'],
     ],
-    // lo que dice Skulley al terminar de hablar con él (siempre una)
+    // lo que le contesta Skulley a cada plática, en el mismo orden que `charlas` (Oscar, 2026-11-30: que
+    // remate lo que contó el alien). `sin`: sin la mochila no le entiende, así que reacciona a lo que ve;
+    // `con`: con la mochila de Argus le contesta. Una plática sin remate saca uno de `skulley` /
+    // `skulleyEntiende` al azar.
+    remates: [
+      { sin: 'Habla mucho y no entiendo nada, como los testigos de Jehová.', con: 'Respira, amigo, te estás poniendo morado. Si sé de algo, te aviso…' },
+      { sin: 'Hizo como que escarbaba con una cucharita, ¿tendrá hambre?', con: '¡Exacto, tonto TikTok!' },
+      { sin: 'Dibujó un cuadrado en el aire. Seguro está loco.', con: 'No quieres una oficina, créeme. Se roban tus tuppers.' },
+      { sin: 'Mmm, no, ni idea de qué hablas, amigo, pero no me vuelvas a soplar, ¿ok?', con: '¡¿A la mamá?! Amigo, jamás te metas con la madre.' },
+      { sin: 'Me está viendo como si me conociera. ¿Le debo dinero?', con: 'Amigo… cómo te explico.' },
+      { sin: 'Por lo menos este loquito huele bien.', con: 'A las 3 de la mañana el señor ya no vende elotes, amigo. A las 3 de la mañana te secuestran los aliens…' },
+      { sin: 'Hizo como que se echaba algo en la cabeza, y yo que me acabé todo el gel en este peinado.', con: 'No se la toman, se refrescan. Los humanos nos calentamos por todo…' },
+      { sin: 'Creo que me ofreció algo y le dije que sí. Ojalá no sea un tiempo compartido.', con: 'Lo siento, pero no puedo pagar un asistente. Ni a mí me pagan.' },
+      { sin: '¿Por qué está llorando?', con: 'Ni cómo negar esto.' },
+      { sin: 'Mmm, ni idea, amigo, pero no te voy a comprar nada.', con: '¿Me pasas la señal a mí también?' },
+      { sin: 'Hizo como que explotaba algo. Espero que venga en paz.', con: 'Lo sé, amigo, yo lo inventé todo.' },
+      { sin: 'Cómo ladra este tipo.', con: 'Con razón hueles a perro mojado.' },
+      { sin: 'Creo que le duelen las costillas…', con: 'Cuando un humano dice "no pasa nada", siempre pasa algo.' },
+      { sin: 'La primera frase como que medio la entendí…', con: '¡Debe ser bueno lo que piensan en Japón-pon!' },
+    ],
+    // si una plática no trae su remate, Skulley dice uno de estos (siempre una)
     skulley: [
       '¿De qué chingados habla este tipo?',
       'Confirmado, este es un loquito del centro.',
@@ -208,6 +229,22 @@ export const DIALOGO_ALIEN = {
       ['Once a man fell down in the street and when I went to help him up he told me "it’s nothing."', 'I believed him and left. Later I found out the guy had two broken ribs and a sprain.', 'Now when someone tells me "it’s nothing" I don’t know if something happened or nothing happened. What a mess.'],
       ['What must they think of us in Japan-pan?', 'It’s a song I heard on human radio when I got here.', 'So yeah, what must they think of us in Japan-pan?'],
     ],
+    remates: [
+      { sin: 'He talks a lot and I don’t get a word of it, like a Jehovah’s Witness.', con: 'Breathe, buddy, you’re turning purple. If I hear of anything, I’ll let you know…' },
+      { sin: 'He’s digging with a little spoon. Is he hungry?', con: 'Exactly, dumb TikTok!' },
+      { sin: 'He drew a square in the air. He must be crazy.', con: 'You don’t want an office, trust me. People steal your Tupperware.' },
+      { sin: 'Hmm, no, no idea what you’re talking about, buddy, but don’t blow on me again, okay?', con: 'The mom?! Buddy, never mess with a madre.' },
+      { sin: 'He’s looking at me like he knows me. Do I owe him money?', con: 'Buddy… how do I put this.' },
+      { sin: 'At least this weirdo smells nice.', con: 'At 3 a.m. the guy isn’t selling corn anymore, buddy. At 3 a.m. aliens abduct you…' },
+      { sin: 'He mimed pouring something on his head, and I used up all my gel on this hairdo.', con: 'They don’t drink it, they cool off. We humans get heated over everything…' },
+      { sin: 'I think he offered me something and I said yes. Hope it’s not a timeshare.', con: 'Sorry, but I can’t afford an assistant. Nobody even pays me.' },
+      { sin: 'Why is he crying?', con: 'Can’t argue with that.' },
+      { sin: 'Hmm, no idea, buddy, but I’m not buying anything.', con: 'Can you share the signal with me too?' },
+      { sin: 'He mimed something exploding. I hope he comes in peace.', con: 'I know, buddy, I invented all of it.' },
+      { sin: 'This guy sure barks a lot.', con: 'No wonder you smell like wet dog.' },
+      { sin: 'I think his ribs hurt…', con: 'When a human says “it’s nothing,” it’s always something.' },
+      { sin: 'I kinda half got the first line…', con: 'Whatever they think in Japan-pan, it must be good!' },
+    ],
     skulley: [
       'What the fuck is this guy talking about?',
       'Confirmed, this dude is the local weirdo.',
@@ -310,6 +347,13 @@ export const DIALOGO_ALIEN = {
 
 // Bolsas sin repetir hasta acabarlas, por idioma y por lista.
 const bolsas = {}
+/** Lo que le contesta Skulley a esa plática (`entiende`: trae la mochila puesta); si no trae, uno al azar. */
+export function remateSkulley(lang, charla, entiende) {
+  const D = DIALOGO_ALIEN[lang === 'en' ? 'en' : 'es']
+  const propio = D.remates?.[D.charlas.indexOf(charla)]?.[entiende ? 'con' : 'sin']
+  return propio || sacarAlien(lang, entiende ? 'skulleyEntiende' : 'skulley') || ''
+}
+
 export function sacarAlien(lang, lista) {
   const L = lang === 'en' ? 'en' : 'es'
   const fuente = DIALOGO_ALIEN[L][lista] || []

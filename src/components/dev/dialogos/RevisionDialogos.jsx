@@ -181,11 +181,11 @@ const Burbuja = memo(function Burbuja({ item, lado, estilo, quienes, eventos, re
   const notaClaude = esNueva ? n.notaClaude : cambio?.notaClaude
   const enEdicion = editando?.id === item.id && editando.modo === 'texto'
   const comentando = editando?.id === item.id && editando.modo === 'comentario'
-  const [borrador, setBorrador] = useState(texto)
+  const [borrador, setBorrador] = useState(texto ?? '')
   const [borradorCom, setBorradorCom] = useState(comentario || '')
   const ref = useRef(null)
 
-  useEffect(() => { if (enEdicion) setBorrador(texto) }, [enEdicion]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (enEdicion) setBorrador(texto ?? '') }, [enEdicion]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (comentando) setBorradorCom(comentario || '') }, [comentando]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if ((enEdicion || comentando) && ref.current) {

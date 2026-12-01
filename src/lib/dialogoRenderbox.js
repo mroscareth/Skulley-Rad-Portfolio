@@ -29,12 +29,12 @@ const GUION = {
       { quien: 'skulley', t: 'Mi Renderbox: la primera workstation que compré.' },
       { quien: 'skulley', t: 'Aquí hice de todo: diseño, código, gaming, IA local y maratones de películas.' },
       { quien: 'skulley', t: 'Ruge como camión de la basura… y carga como uno.' },
-      { quien: 'madre', t: 'Le ajusté la curva de los ventiladores. Bueno, la ajustamos juntos.' },
+      { quien: 'madre', t: 'Yo le ajusté la curva de los ventiladores, ya me tenía harta.' },
       { quien: 'skulley', t: 'Desde entonces ruge con estilo.' },
-      { quien: 'madre', t: 'Ruge porque trabaja. Igual que él.' },
+      { quien: 'madre', t: 'Y trabaja sin despertar a nadie.', cara: 'feliz' },
       // remate (Oscar): "esto no es publicidad pagada… pero si me quieren patrocinar, con gusto"
       { quien: 'madre', t: 'Aviso legal: esto no es publicidad pagada.' },
-      { quien: 'skulley', t: '…pero si me quieren patrocinar, con gusto.' },
+      { quien: 'skulley', t: '…pero si me quieren patrocinar, no me enojo.' },
     ],
     sueltas: [
       'Brrrrr… ahí viene el camión de la basura.',
@@ -65,11 +65,11 @@ const GUION = {
       { quien: 'skulley', t: 'My Renderbox: the first workstation I ever bought.' },
       { quien: 'skulley', t: 'I did everything on it: design, code, gaming, local AI and movie marathons.' },
       { quien: 'skulley', t: 'It roars like a garbage truck… and hauls like one too.' },
-      { quien: 'madre', t: 'I tuned its fan curve. Well, we tuned it together.' },
+      { quien: 'madre', t: 'I tuned its fan curve myself. I was sick of it.' },
       { quien: 'skulley', t: 'Now it roars with style.' },
-      { quien: 'madre', t: 'It roars because it works. Just like him.' },
+      { quien: 'madre', t: 'And it works without waking anyone up.', cara: 'feliz' },
       { quien: 'madre', t: 'Legal notice: this is not paid advertising.' },
-      { quien: 'skulley', t: '…but if they want to sponsor me, I\'m all yours.' },
+      { quien: 'skulley', t: '…but if they want to sponsor me, I won’t say no.' },
     ],
     sueltas: [
       'Brrrrr… here comes the garbage truck.',
@@ -107,11 +107,11 @@ function marcarVista() { st.vista = true; try { sessionStorage.setItem(LLAVE, '1
 
 const ahora = () => performance.now() / 1000
 
-function decirRenglon(quien, texto) {
+function decirRenglon(quien, texto, cara) {
   if (quien === 'skulley') {
     try { window.dispatchEvent(new CustomEvent('speech-bubble-override', { detail: { text: texto } })) } catch { }
   } else {
-    avisarDron({ dice: { texto, acercarse: true } })
+    avisarDron({ dice: { texto, acercarse: true, cara } })
   }
 }
 
@@ -140,7 +140,7 @@ async function correrEscena(pasos) {
   const quitar = escucharChoque(() => { susto = true })
   try {
     for (const paso of pasos) {
-      decirRenglon(paso.quien, paso.t)
+      decirRenglon(paso.quien, paso.t, paso.cara)
       const ok = await esperarRenglon(paso.t, () => susto)
       if (!ok) break
     }

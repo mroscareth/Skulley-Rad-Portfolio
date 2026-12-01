@@ -416,7 +416,7 @@ export default function DroneNPC({
     if (msg.dice?.texto && e.modo === 'deambular' && !madreEnojada() && !juegoActivoRef.current) {
       const d = msg.dice
       if (d.acercarse) acercarseASkulley()
-      decir(d.texto, 0, { prioridad: d.prioridad ?? 3, espera: d.espera ?? 15 })
+      decir(d.cara ? { t: d.texto, cara: d.cara } : d.texto, 0, { prioridad: d.prioridad ?? 3, espera: d.espera ?? 15 })
       caraRef.current?.poner(d.cara || 'feliz')
       const ahora = performance.now() / 1000
       e.saludaEn = Math.max(e.saludaEn, ahora + SALUDA.trasCharla)
