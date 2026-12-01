@@ -46,6 +46,12 @@ export const DIALOGO_ALIEN = {
       'En una entrevista vi que la señora que me entrevistaba estaba triste, así que acabé entrevistándola yo a ella. No me contrató, pero ya está mejor.',
       '¡Hola! ¿Cómo estás? ¿Cómo te llamas? ¿Tienes trabajo? ¿Hay vacantes donde trabajas? ¿Me recomiendas? ¿A dónde vas? ¡Espérame!',
     ],
+    // si lo pican desde muy lejos (de media distancia, Skulley camina hasta él y se abre su charla)
+    lejos: [
+      '¡Oye, acércate! Desde allá no te oigo.',
+      'Acércate tantito, amigo, que desde aquí no te entiendo nada.',
+      '¿Me hablas a mí? Ven, acércate, que por fin alguien me hace caso.',
+    ],
     // lo que dice cuando le hablas: una plática por vez, renglón por renglón
     charlas: [
       ['¡Te detuviste! Casi nadie se detiene, todos pasan rapidísimo…', '¿Tienes tiempo? ¿No? Bueno, como sea, te lo digo así rapidito…', 'Busco chamba de lo que sea, o si tú necesitas ayuda, o si conoces a alguien que necesite ayuda, o si conoces a alguien que conoce a alguien que necesite ayuda…', 'Perdón, me emocioné. Es que nadie se detiene en este lugar.'],
@@ -212,6 +218,11 @@ export const DIALOGO_ALIEN = {
       'What a beautiful day to look for a job! Today’s the day, I can feel it.',
       'In an interview I saw the lady interviewing me was sad, so I ended up interviewing her. She didn’t hire me, but she’s feeling better now.',
       'Hi! How are you? What’s your name? Do you have a job? Any openings where you work? Will you recommend me? Where are you going? Wait for me!',
+    ],
+    lejos: [
+      'Hey, come closer! I can’t hear you from over there.',
+      'Come a little closer, friend, I can’t understand a thing from here.',
+      'Are you talking to me? Come closer, somebody is finally paying attention to me.',
     ],
     charlas: [
       ['You stopped! Almost nobody stops, everybody walks by super fast…', 'Do you have a minute? No? Well, whatever, I’ll make it real quick…', 'I’m looking for any kind of work, or if you need help, or if you know someone who needs help, or if you know someone who knows someone who needs help…', 'Sorry, I got excited. It’s just that nobody ever stops around here.'],

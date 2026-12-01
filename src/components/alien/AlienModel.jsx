@@ -56,7 +56,7 @@ const RETRATO_CARA = 0.8
 
 // `ctrlRef.current` = { tocar(nombre, { fade, alAcabar }), acciones, mixer, escena, alto, escala, materiales }
 // `manual`: el visor maneja el tiempo de los clips (no corre el mixer solo).
-export default function AlienModel({ targetHeight = null, ctrlRef = null, manual = false, onListo = null, retrato = null }) {
+export default function AlienModel({ targetHeight = null, ctrlRef = null, manual = false, onListo = null, retrato = null, contornoColor = '#000000' }) {
   const { scene: src, animations } = useGLTF(URL_ALIEN, true, true, extendGLTFLoaderKTX2)
   const grupo = useRef()
   const { size, gl } = useThree()
@@ -127,7 +127,7 @@ export default function AlienModel({ targetHeight = null, ctrlRef = null, manual
       caja.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld))
     })
     const altoNativo = Math.max(0.1, caja.max.y - caja.min.y)
-    return { escena, mixer, acciones, contorno, altoNativo, materiales }
+    return { escena, mixer, acciones, contorno, matContorno, altoNativo, materiales }
   }, [src, animations])
 
   const escala = targetHeight ? targetHeight / armado.altoNativo : 1
@@ -172,6 +172,9 @@ export default function AlienModel({ targetHeight = null, ctrlRef = null, manual
     if (!manual && !ctrl.actual) ctrl.tocar('Idle', { fade: 0 })
     onListo?.(ctrl)
   }, [ctrl, ctrlRef, manual, onListo])
+
+  // el contorno blanco al pasar el mouse (AlienNPC): el color es un uniform, no compila
+  useEffect(() => { armado.matContorno.color.set(contornoColor) }, [armado, contornoColor])
 
   // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js); `grupo` cuelga del que gira
   useEffect(() => {

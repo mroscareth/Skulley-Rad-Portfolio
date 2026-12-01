@@ -1418,6 +1418,10 @@ export default function ZoidianNPC({
   // poder platicar con él: fuera de él no se le puede picar (la cámara del trato
   // se arma con Skulley ahí). `argus.cerca` lo avisa a la escena del trato.
   const SALUDO_R = 6
+  // a media distancia o más cerca, picarlo abre el trato y Skulley camina hasta él; más lejos dice que te acerques
+  // (Oscar, 2026-12-01)
+  const ALCANCE_R = 16
+  const ALCANCE_SALE = 17.5
   const SALUDO_SALE = 7.5
   const SALUDO_PAUSA_S = 3
   useEffect(() => {
@@ -1531,8 +1535,10 @@ export default function ZoidianNPC({
       const sal = saludoRef.current
       const cerca = dist < SALUDO_R
       if (cerca !== argus.cerca) argus.cerca = cerca
-      // si se aleja con el cursor encima, se apaga el contorno blanco
-      if (!cerca && hoveredRef.current) {
+      argus.alcance = argus.alcance ? dist < ALCANCE_SALE : dist < ALCANCE_R
+      // el contorno blanco se apaga si abre su charla o empieza la partida con el cursor encima (de lejos ya no:
+      // picarlo también hace algo y antes el hover solo salía pegado a él, y parpadeaba en la orilla, Oscar)
+      if (hoveredRef.current && (dialogoRef.current.on || enPartida())) {
         hoveredRef.current = false
         setHovered(false)
         try { gl.domElement.style.cursor = '' } catch { }
@@ -1557,7 +1563,7 @@ export default function ZoidianNPC({
     e.stopPropagation()
     // en la partida no se platica (App no abre la escena) y no cuenta
     if (dialogoRef.current.on || enPartida()) return
-    const r = argus.cerca ? picarArgus() : picarArgusLejos()
+    const r = argus.alcance ? picarArgus() : picarArgusLejos()
     if (r.tipo === 'charla') {
       try { onClick?.() } catch { }
       return
@@ -1578,9 +1584,11 @@ export default function ZoidianNPC({
     d.enfadoHasta = animoArgus.enojadoHasta
     reaccionar('IdleImpaciente')
   }
+  // el contorno blanco dice que se puede picar (Oscar, 2026-12-01: "como el de madre, para saber que es
+  // clickeable"): siempre que picarlo haga algo, también de lejos, donde dice que te acerques
   const handlePointerOver = (e) => {
     e.stopPropagation()
-    if (!argus.cerca) return
+    if (dialogoRef.current.on || enPartida()) return
     hoveredRef.current = true
     setHovered(true)
     try { gl.domElement.style.cursor = 'pointer' } catch { }

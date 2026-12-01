@@ -2632,19 +2632,19 @@ function SiteApp() {
     if (dialogoModo === 'comenta') { setDialogoModo('charla'); setComentaMadre(null) }
   }, [dialogoDron, dialogoModo, section, sphereGameActive, customizeOpen, transitionState.active, markTutorialShown])
 
-  // Argus: su escena del trato solo con Skulley dentro de su radio (argus.cerca,
-  // Oscar: así funcionan la caminata y la cámara) y en la home quieta. Si algo de
+  // Argus: su escena del trato con Skulley a media distancia o más cerca (argus.alcance; el diálogo lo hace
+  // caminar hasta él, Oscar 2026-12-01: antes solo dentro de su radio de saludo) y en la home quieta. Si algo de
   // eso empieza a medias, se cierra.
   const abrirTratoArgus = useCallback(() => {
     if (section !== 'home' || !homeLanded || sphereGameActive || customizeOpen || transitionState.active
-      || dialogoDron || alienDialogOpen || tutorialOpen || !argus.cerca) return
+      || dialogoDron || alienDialogOpen || tutorialOpen || !argus.alcance) return
     try { playSfx('click', { volume: 0.8 }) } catch { }
     abrirTrasTurno(() => setZoidianDialogOpen(true))
   }, [section, homeLanded, sphereGameActive, customizeOpen, transitionState.active, dialogoDron, alienDialogOpen, tutorialOpen])
-  // The Unemployed Alien: su charla, igual que Argus (con Skulley cerca y la home quieta)
+  // The Unemployed Alien: su charla, igual que Argus (con Skulley a media distancia o más cerca y la home quieta)
   const abrirCharlaAlien = useCallback(() => {
     if (section !== 'home' || !homeLanded || sphereGameActive || customizeOpen || transitionState.active
-      || dialogoDron || zoidianDialogOpen || tutorialOpen || !alien.cerca) return
+      || dialogoDron || zoidianDialogOpen || tutorialOpen || !alien.alcance) return
     try { playSfx('click', { volume: 0.8 }) } catch { }
     abrirTrasTurno(() => setAlienDialogOpen(true))
   }, [section, homeLanded, sphereGameActive, customizeOpen, transitionState.active, dialogoDron, zoidianDialogOpen, tutorialOpen])

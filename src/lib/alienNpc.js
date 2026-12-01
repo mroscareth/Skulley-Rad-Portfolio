@@ -21,6 +21,8 @@ export const alien = {
   rotY: 0,
   alto: 2.2,
   dialogo: false,
+  // a media distancia o más cerca (lo escribe AlienNPC): picarlo abre su charla y Skulley camina hasta él
+  alcance: false,
 }
 
 const oyentes = new Set()

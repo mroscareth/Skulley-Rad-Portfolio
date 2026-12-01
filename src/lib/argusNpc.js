@@ -34,6 +34,9 @@ export const argus = {
   // en su escena del trato con el jugador / en una escena con M.A.D.R.E. (los
   // escribe ZoidianNPC; DroneNPC corta la suya si se abre el trato)
   dialogo: false,
+  // Skulley está a media distancia o más cerca (lo escribe ZoidianNPC): picarlo abre el trato y Skulley camina
+  // hasta él; más lejos dice que te acerques
+  alcance: false,
   escena: false,
 }
 

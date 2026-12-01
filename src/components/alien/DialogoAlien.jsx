@@ -8,6 +8,7 @@ import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { conTraductor } from '../../lib/mochilaTraductor.js'
 import RenglonRunas from '../drone/RenglonRunas.jsx'
 import RetratoDialogo, { colorDeGlobo } from '../drone/RetratoDialogo.jsx'
+import SigueDialogo from '../drone/SigueDialogo.jsx'
 
 // La charla con The Unemployed Alien (Oscar, 2026-11-28), con las barras de cine de las escenas de
 // M.A.D.R.E. y Argus (.dlg-*): Skulley camina hasta quedar frente a él, el alien cuenta una plática
@@ -179,8 +180,8 @@ export default function DialogoAlien({ playerRef, onClose }) {
               : <RenglonAlien key={`a-${i}`} texto={linea.t} completo={completo} alTerminar={() => setCompleto(true)} />}
           </>
         ) : null}
+        {fase === 'texto' && completo && <SigueDialogo />}
       </div>
-      {fase === 'texto' && completo && <span className="dlg-sigue" aria-hidden="true">▼</span>}
     </div>
   )
 }

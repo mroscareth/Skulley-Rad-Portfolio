@@ -394,6 +394,9 @@ function gruposAlien() {
     grupo('globos', 'Sus globos en el mundo', 'Mientras pasea por el claro, el camino y la plaza. En el juego salen en runas.', 'frases', [
       bloque('0', null, lista(A, 'DIALOGO_ALIEN.es.globos', 'alien', D.globos)),
     ]),
+    grupo('lejos', 'Si lo pican desde muy lejos', 'Desde media distancia, Skulley camina hasta él y se abre su charla; más lejos dice esto en su globo.', 'frases', [
+      bloque('0', null, lista(A, 'DIALOGO_ALIEN.es.lejos', 'alien', D.lejos)),
+    ]),
     grupo('quemado', 'Cuando le cae el rayo', 'El rayo de la esfera corrupta: ya repuesto, lo comenta.', 'frases', [
       bloque('0', null, lista(A, 'DIALOGO_ALIEN.es.quemado', 'alien', D.quemado)),
     ]),

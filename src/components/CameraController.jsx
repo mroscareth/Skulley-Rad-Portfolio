@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { dron } from '../lib/droneNpc.js'
 import { argus } from '../lib/argusNpc.js'
 import { alien } from '../lib/alienNpc.js'
+import { camaraDeDialogo } from '../lib/encuadreDialogo.js'
 import { wallpaperEstado } from '../lib/wallpaperEscritorio.js'
 import { cine } from '../lib/cinematicaOfrenda.js'
 import { playSfx, preloadSfx } from '../lib/sfx.js'
@@ -131,29 +132,9 @@ export default function CameraController({
   // cámara y lo que mira van a la misma, de frente).
   const PRIMER_PLANO_DIST = 1.9
   const PRIMER_PLANO_Y = 2.1
-  // Sobre el hombro en el diálogo con el drone: tanto atrás de Skulley, a su
-  // derecha y a esta altura (unos 66° de giro desde su espalda); mira a un punto
-  // a la izquierda del drone y abajo, así la cabeza de Skulley queda en la
-  // esquina de abajo a la izquierda, arriba del globo del texto, y el drone a la
-  // derecha del centro (Oscar, 2026-11-19: con 24° de giro se veía amontonado).
-  const DIALOGO_ATRAS = 1.26
-  const DIALOGO_LADO = 2.83
-  const DIALOGO_ALTO = 3.1
-  const DIALOGO_MIRA_LADO = 1.2
-  const DIALOGO_MIRA_Y = -0.6
-  // Con Argus (mide 3.2, parado en el piso a ~3.6 de Skulley): más atrás y más
-  // abierto para que quepa entero; mira a la altura de su pecho, desde el piso.
-  const ARGUS_ATRAS = 2.7
-  const ARGUS_LADO = 3.3
-  const ARGUS_ALTO = 3.7
-  const ARGUS_MIRA_LADO = 1.5
-  const ARGUS_MIRA_Y = 1.45
-  // Con el Unemployed Alien (mide 2.7, algo menos que Skulley): más cerca que con Argus
-  const ALIEN_ATRAS = 2.3
-  const ALIEN_LADO = 2.9
-  const ALIEN_ALTO = 3.2
-  const ALIEN_MIRA_LADO = 1.3
-  const ALIEN_MIRA_Y = 1.25
+  // Sobre el hombro en los diálogos de cine: la regla vive en lib/encuadreDialogo.js (DroneNPC la usa para
+  // saber cómo se va a ver la charla y no ponerse encima de nadie).
+  const camDialogo = useMemo(() => ({ pos: { x: 0, y: 0, z: 0 }, mira: { x: 0, y: 0, z: 0 } }), [])
   const CUSTOMIZE_SALIDA_S = 1.25 // el regreso a la vista de arriba: arranca y llega suave
   const custTmpRef = useRef({
     quat: new THREE.Quaternion(),
@@ -677,21 +658,11 @@ export default function CameraController({
       const lateral = primerPlano ? 0 : compact ? CUSTOMIZE_LATERAL_MOBILE : CUSTOMIZE_LATERAL
       if (dialogo) {
         // de Skulley hacia quien le habla, y su derecha vista desde atrás
-        const conArgus = dialogoCon === 'argus'
-        const conAlien = dialogoCon === 'alien'
-        const otro = conArgus ? argus.pos : conAlien ? alien.pos : dron.pos
-        const atras = conArgus ? ARGUS_ATRAS : conAlien ? ALIEN_ATRAS : DIALOGO_ATRAS
-        const lado = conArgus ? ARGUS_LADO : conAlien ? ALIEN_LADO : DIALOGO_LADO
-        const alto = conArgus ? ARGUS_ALTO : conAlien ? ALIEN_ALTO : DIALOGO_ALTO
-        const miraLado = conArgus ? ARGUS_MIRA_LADO : conAlien ? ALIEN_MIRA_LADO : DIALOGO_MIRA_LADO
-        const miraY = conArgus ? ARGUS_MIRA_Y : conAlien ? ALIEN_MIRA_Y : DIALOGO_MIRA_Y
-        const dx = otro.x - base.x
-        const dz = otro.z - base.z
-        const d = Math.hypot(dx, dz) || 1
-        const fx = dx / d, fz = dz / d
-        const rx = -fz, rz = fx
-        c.camTarget.set(base.x - fx * atras + rx * lado, base.y + alto, base.z - fz * atras + rz * lado)
-        c.lookTarget.set(otro.x - rx * miraLado, otro.y + miraY, otro.z - rz * miraLado)
+        const con = dialogoCon === 'argus' || dialogoCon === 'alien' ? dialogoCon : 'dron'
+        const otro = con === 'argus' ? argus.pos : con === 'alien' ? alien.pos : dron.pos
+        const cd = camaraDeDialogo(base, otro, con, camDialogo)
+        c.camTarget.set(cd.pos.x, cd.pos.y, cd.pos.z)
+        c.lookTarget.set(cd.mira.x, cd.mira.y, cd.mira.z)
       } else {
         // Camera in front of the face (+Z local) + lateral truck (+X local).
         c.camOff.set(lateral, primerPlano ? PRIMER_PLANO_Y : CUSTOMIZE_CAM_HEIGHT, frontDist).applyQuaternion(c.quat)

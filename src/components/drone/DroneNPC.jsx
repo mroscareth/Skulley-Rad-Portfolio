@@ -9,6 +9,8 @@ import DomeShield from '../fx/DomeShield.jsx'
 import HumoDron from './HumoDron.jsx'
 import { dron, escucharDron, juntoArgus, picarMadre, madreEnojada, salioDeHome, volvioAHome, cargarProyectos, siguienteProyecto, recomendo } from '../../lib/droneNpc.js'
 import { alien } from '../../lib/alienNpc.js'
+import { caminata } from '../../lib/caminataAuto.js'
+import { camaraDeDialogo, cajaEnPantalla, encimado, CUERPO_ENCUADRE } from '../../lib/encuadreDialogo.js'
 import { dialogoMadre, escoger, trozos, textoDeRenglon, caraDeRenglon } from '../../lib/dialogoMadre.js'
 import { escuchar as escucharJuego } from '../../lib/juegoEsferas.js'
 import scoreStore from '../../lib/scoreStore.js'
@@ -68,6 +70,8 @@ const ALTO = 2.6           // altura de vuelo, al centro del drone
 // centro): alas, pantalla y el fuego de la turbina, medido con los vértices.
 const CUERPO_VINETA = { abajo: 1.1, arriba: 0.3, radio: 0.95 }
 const VEL = { paseo: 1.4, prisa: 8, oferta: 13, castigo: 15 }
+// en la charla de otro, más cerca que esto de la cámara se ve enorme en primer plano (ver `tapa`)
+const ESTORBA_CERCA = 5
 const ARGUS = { x: 0, z: 12.9 }
 // El portal donde ofrece la tienda: el de Store (Oscar, 2026-11-19; primero lo
 // pidió en el de Work). Va de prisa, se queda junto al portal mientras Skulley
@@ -619,6 +623,106 @@ export default function DroneNPC({
     if (nombre === 'IdleJugueton') caraRef.current?.poner('feliz')
   }
 
+  // ---- en una charla no se pone encima de nadie (Oscar, 2026-12-01: "hay veces que madre se mueve a una
+  // posición en donde se empalma con algún personaje"). Con la regla de la cámara de los diálogos
+  // (lib/encuadreDialogo.js) se sabe cómo se va a ver la charla antes de que la cámara llegue: en la suya
+  // escoge de qué lado de Skulley ponerse para no tapar ni quedar detrás de Argus o del alien, y en la de
+  // Argus o la del alien no pasea y, si queda encima de alguien, se hace a un lado (o se sale del cuadro).
+  const enc = useMemo(() => ({
+    cam: new THREE.PerspectiveCamera(),
+    der: new THREE.Vector3(),
+    v: new THREE.Vector3(),
+    cd: { pos: { x: 0, y: 0, z: 0 }, mira: { x: 0, y: 0, z: 0 } },
+    revisaEn: 0,
+  }), [])
+  const proyecta = (x, y, z) => enc.v.set(x, y, z).project(enc.cam)
+  const prepararToma = (base, otro, con) => {
+    const cd = camaraDeDialogo(base, otro, con, enc.cd)
+    enc.cam.fov = camera.fov || 50
+    enc.cam.aspect = camera.aspect || 1.6
+    enc.cam.near = 0.1
+    enc.cam.far = 400
+    enc.cam.position.set(cd.pos.x, cd.pos.y, cd.pos.z)
+    enc.cam.lookAt(cd.mira.x, cd.mira.y, cd.mira.z)
+    enc.cam.updateProjectionMatrix()
+    enc.cam.updateMatrixWorld()
+    enc.der.setFromMatrixColumn(enc.cam.matrixWorld, 0)
+  }
+  // los demás personajes que pueden salir en el cuadro (el alien, si ya llegó)
+  const cuerposEnLaHome = (sin = null) => {
+    const l = []
+    if (sin !== 'argus') l.push({ pos: argus.pos, cuerpo: CUERPO_ENCUADRE.argus })
+    if (sin !== 'alien' && Math.abs(alien.pos.x) < 1e4) l.push({ pos: alien.pos, cuerpo: CUERPO_ENCUADRE.alien })
+    return l
+  }
+  const cajasDe = (lista) => lista.map((c) => cajaEnPantalla(proyecta, enc.der, c.pos, c.cuerpo))
+  // cuánto estorba en ese lugar: lo que se encima con los demás. `ajena`: en la charla de otro, además, cortada
+  // por la orilla del cuadro o enorme frente a la cámara también estorba (o sale entera, o no sale)
+  const tapa = (pos, cajas, ajena = false) => {
+    const c = cajaEnPantalla(proyecta, enc.der, pos, CUERPO_ENCUADRE.madre)
+    if (!c) return 0
+    let t = 0
+    for (const o of cajas) t += encimado(c, o)
+    if (ajena) {
+      const fuera = c.x1 < -1 || c.x0 > 1 || c.y1 < -1 || c.y0 > 1
+      const dentro = c.x0 > -0.94 && c.x1 < 0.94 && c.y0 > -0.94 && c.y1 < 0.94
+      if (!fuera && !dentro) t += 1
+      if (!fuera && enc.cam.position.distanceTo(pos) < ESTORBA_CERCA) t += 1
+    }
+    return t
+  }
+  // su lugar en su diálogo: enfrente de Skulley, girándose hacia un lado hasta que no tape a nadie
+  const lugarDialogo = (p) => {
+    const S = p.position
+    const fy = p.rotation.y
+    const otros = cuerposEnLaHome()
+    let mejor = null
+    for (const g of [0, 15, -15, 30, -30, 45, -45, 60, -60, 80, -80]) {
+      const a = fy + (g * Math.PI) / 180
+      const D = new THREE.Vector3(S.x + Math.sin(a) * DIALOGO.dist, DIALOGO.alto, S.z + Math.cos(a) * DIALOGO.dist)
+      prepararToma(S, D, 'dron')
+      const t = tapa(D, cajasDe(otros))
+      if (t === 0) return D
+      if (!mejor || t < mejor.t) mejor = { D, t }
+    }
+    return mejor.D
+  }
+  // el lugar libre más cerca de `desde` en la toma que ya se preparó: sin tapar a nadie, o fuera del cuadro
+  const lugarLibre = (desde, cajas, cuerpos) => {
+    const e = est.current
+    const y = Math.max(desde.y, 1.6)
+    for (const r of [1.5, 3, 4.5, 6, 8, 10]) {
+      let mejor = null
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2
+        const c = new THREE.Vector3(desde.x + Math.cos(a) * r, y, desde.z + Math.sin(a) * r)
+        if (cuerpos.some((b) => Math.hypot(c.x - b.x, c.z - b.z) < 1.8)) continue
+        if (tapa(c, cajas, true) > 0) continue
+        const d = c.distanceToSquared(e.pos)
+        if (!mejor || d < mejor.d) mejor = { c, d }
+      }
+      if (mejor) return mejor.c
+    }
+    return null
+  }
+  // en la charla de Argus o la del alien: si su lugar (o a donde va) tapa a alguien en la toma, se hace a un lado
+  const apartarseDeLaToma = (s, ajena) => {
+    const e = est.current
+    const otro = ajena === 'argus' ? argus.pos : alien.pos
+    // Skulley camina hasta quedar frente a quien le habla: la toma es la de donde va a quedar
+    const base = caminata.activa && !caminata.llego ? { x: caminata.x, y: s.y, z: caminata.z } : s
+    prepararToma(base, otro, ajena)
+    const cajas = cajasDe([
+      { pos: base, cuerpo: CUERPO_ENCUADRE.skulley },
+      { pos: otro, cuerpo: CUERPO_ENCUADRE[ajena] },
+      ...cuerposEnLaHome(ajena),
+    ])
+    const objetivo = e.meta || e.pos
+    if (tapa(objetivo, cajas, true) === 0) return
+    const libre = lugarLibre(objetivo, cajas, [base, otro])
+    if (libre) viajar(libre, VEL.prisa, e.mirar)
+  }
+
   // ---- el rayo de la esfera corrupta: quemada, humeando y con ojos de tache.
   // `fuente`: 'portal' (la esfera que cae en un portal) o 'trueno' (el que lanza
   // Skulley); Argus se burla de los dos y ella se las cobra.
@@ -730,11 +834,34 @@ export default function DroneNPC({
     _cuadroArgus.set(argus.pos.x, argus.alto * 0.6, argus.pos.z).project(camera)
     return _cuadroArgus.z < 1 && Math.abs(_cuadroArgus.x) < 0.8 && Math.abs(_cuadroArgus.y) < 0.8
   }
-  // enfrente y a la izquierda de él, arriba de su cabeza
+  // enfrente y a la izquierda de él, arriba de su cabeza; y si así, en la cámara de ahora, queda encima de él (o de
+  // Skulley), a un lado de él en la pantalla (Oscar, 2026-12-01: "madre se mueve a una posición en donde se empalma")
+  const cajasConArgus = () => {
+    enc.cam.copy(camera)
+    enc.cam.updateMatrixWorld()
+    enc.der.setFromMatrixColumn(enc.cam.matrixWorld, 0)
+    const sk = playerRef?.current?.position
+    return cajasDe([
+      { pos: argus.pos, cuerpo: CUERPO_ENCUADRE.argus },
+      ...(sk ? [{ pos: sk, cuerpo: CUERPO_ENCUADRE.skulley }] : []),
+      ...cuerposEnLaHome('argus'),
+    ])
+  }
   const puntoConArgus = () => {
     const fx = Math.sin(argus.rotY)
     const fz = Math.cos(argus.rotY)
-    return new THREE.Vector3(argus.pos.x + fx * CHARLA.frente + fz * CHARLA.lado, CHARLA.alto, argus.pos.z + fz * CHARLA.frente - fx * CHARLA.lado)
+    const fijo = new THREE.Vector3(argus.pos.x + fx * CHARLA.frente + fz * CHARLA.lado, CHARLA.alto, argus.pos.z + fz * CHARLA.frente - fx * CHARLA.lado)
+    const cajas = cajasConArgus()
+    if (tapa(fijo, cajas) === 0) return fijo
+    const hacia = new THREE.Vector3(camera.position.x - argus.pos.x, 0, camera.position.z - argus.pos.z).normalize()
+    let mejor = null
+    for (const k of [2.6, -2.6, 3.3, -3.3, 4.2, -4.2]) {
+      const c = new THREE.Vector3(argus.pos.x + enc.der.x * k + hacia.x * 1.2, CHARLA.alto, argus.pos.z + enc.der.z * k + hacia.z * 1.2)
+      const t = tapa(c, cajas)
+      if (t === 0) return c
+      if (!mejor || t < mejor.t) mejor = { c, t }
+    }
+    return mejor.c
   }
   const sacarEscena = () => {
     const e = est.current
@@ -957,9 +1084,7 @@ export default function DroneNPC({
       callar()
       const p = playerRef?.current
       if (!p) return
-      const fy = p.rotation.y
-      const meta = new THREE.Vector3(p.position.x + Math.sin(fy) * DIALOGO.dist, DIALOGO.alto, p.position.z + Math.cos(fy) * DIALOGO.dist)
-      viajar(meta, VEL.prisa, 'skulley')
+      viajar(lugarDialogo(p), VEL.prisa, 'skulley')
     } else if (e.modo === 'dialogo') {
       e.modo = 'deambular'
       caraRef.current?.poner('normal')
@@ -1068,6 +1193,13 @@ export default function DroneNPC({
 
     // ---- decidir
     const ahora = performance.now() / 1000
+    // la charla de Argus o la del alien: ella no pasea, no va con Skulley y no se pone encima de nadie
+    const charlaAjena = argus.dialogo ? 'argus' : alien.dialogo ? 'alien' : null
+    if (charlaAjena && s && ahora > enc.revisaEn
+      && (e.modo === 'deambular' || e.modo === 'juego' || e.modo === 'oferta' || e.modo === 'curiosa')) {
+      enc.revisaEn = ahora + 0.3
+      apartarseDeLaToma(s, charlaAjena)
+    }
     if (e.modo !== 'deambular') e.viendo = false
     // la siesta de Skulley: dormido, nada de saludos, escenas ni recomendaciones
     const enSiesta = siesta.estado !== 'nada' && siesta.estado !== 'guitarra'
@@ -1088,7 +1220,7 @@ export default function DroneNPC({
       e.tapo = false
     }
     if (e.modo === 'deambular' && s && siesta.estado === 'dormido' && siesta.cobija.fase === 'nada'
-      && ahora - siesta.dormidoDesde > COBIJA.espera && !juegoActivo && !dialogo && !madreEnojada() && !argus.dialogo) {
+      && ahora - siesta.dormidoDesde > COBIJA.espera && !juegoActivo && !dialogo && !madreEnojada() && !charlaAjena) {
       empezarCobija()
     }
     // Skulley chamuscó a Argus: ella va con él (si el mismo rayo la quemó, ya recuperada)
@@ -1096,13 +1228,13 @@ export default function DroneNPC({
       if (e.modo === 'quemada') e.chamusca.en = ahora
       else if (ahora - e.chamusca.en > CHAMUSCA.espera) e.chamusca = null
       else if (s && (e.modo === 'deambular' || e.modo === 'oferta' || e.modo === 'curiosa') && !juegoActivo && !dialogo
-        && !argus.dialogo && activo && !madreEnojada() && !enSiesta) {
+        && !charlaAjena && activo && !madreEnojada() && !enSiesta) {
         const { ambos } = e.chamusca
         e.chamusca = null
         empezarEscena(sacarChamusca(ambos), 'chamusca')
       }
     }
-    if (e.modo === 'deambular' && s) {
+    if (e.modo === 'deambular' && s && !charlaAjena) {
       const dS = Math.hypot(s.x - e.pos.x, s.z - e.pos.z)
       const alerta = ahora < e.alertaHasta
       if (!e.viendo && (dS < VER_CERCA || alerta) && ahora > e.huyeHasta) {
@@ -1120,13 +1252,13 @@ export default function DroneNPC({
     // de vez en cuando va con Argus y tienen una escena (si Skulley anda cerca de él y se ve)
     // (con otra conversación en curso, como el alien con alguien, espera a que acabe)
     if (e.modo === 'deambular' && e.fase === 'quieto' && s && !juegoActivo && !dialogo && !e.dice && ahora > e.charlaEn && !enSiesta
-      && ahora > e.huyeHasta && !madreEnojada() && !argus.dialogo && !hayConversacion()) {
+      && ahora > e.huyeHasta && !madreEnojada() && !charlaAjena && !hayConversacion()) {
       const dA = Math.hypot(s.x - argus.pos.x, s.z - argus.pos.z)
       if (dA < CHARLA.lejos && argusEnCuadro()) empezarEscena(sacarEscena(), 'ambiente')
       else e.charlaEn = ahora + CHARLA.espera
     }
     // de vez en cuando le recomienda un proyecto: viéndolo lo dice; a medio camino va hacia él
-    if (e.modo === 'deambular' && s && !juegoActivo && !e.dice && ahora > e.recomiendaEn && ahora > e.huyeHasta && !madreEnojada() && !enSiesta) {
+    if (e.modo === 'deambular' && s && !juegoActivo && !e.dice && ahora > e.recomiendaEn && ahora > e.huyeHasta && !madreEnojada() && !enSiesta && !charlaAjena) {
       const dS = Math.hypot(s.x - e.pos.x, s.z - e.pos.z)
       if (e.viendo && dS < VER_CERCA + VER_SUELTA) recomendar(ahora)
       else if (dS < RECOMIENDA.lejos && e.fase === 'quieto') {
@@ -1166,7 +1298,7 @@ export default function DroneNPC({
         }
       }
     } else if (e.modo === 'deambular') {
-      if (e.fase === 'quieto' && e.t > e.hasta) {
+      if (e.fase === 'quieto' && e.t > e.hasta && !charlaAjena) {
         // muy de vez en cuando, en lugar de pasear, va a ver la esfera corrupta
         if (!juegoActivo && ahora > e.curiosaCuando) {
           corrupta = buscarCorrupta?.() || null
@@ -1202,7 +1334,14 @@ export default function DroneNPC({
     } else if (e.modo === 'conArgus') {
       // el trato con Argus, su charla, la partida o salir de la home la cortan
       if (juegoActivo || dialogo || argus.dialogo || !activo) terminarEscena()
-      else if (e.fase === 'quieto') correrEscena(dt)
+      else if (e.fase === 'quieto') {
+        correrEscena(dt)
+        // la cámara sigue a Skulley: si al moverse ella queda encima de Argus, se acomoda a un lado
+        if (e.modo === 'conArgus' && e.fase === 'quieto' && ahora > enc.revisaEn) {
+          enc.revisaEn = ahora + 0.6
+          if (tapa(e.pos, cajasConArgus()) > 0) viajar(puntoConArgus(), VEL.prisa * 0.5, 'argus')
+        }
+      }
     } else if (e.modo === 'oferta') {
       // se queda mientras Skulley siga en el portal; lo pregona en ciclos
       const sigue = cercaPortalRef.current === PORTAL_OFERTA || performance.now() < e.probandoHasta

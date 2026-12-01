@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import RenglonRunas from './drone/RenglonRunas.jsx'
 import RetratoDialogo, { colorDeGlobo } from './drone/RetratoDialogo.jsx'
+import SigueDialogo from './drone/SigueDialogo.jsx'
 import { useTituloOrilla } from '../hooks/useTituloOrilla.js'
 import { blipMadre } from '../lib/blipMadre.js'
 import { useGlitchSolo, useGlitchRunas, textoGlitch } from '../hooks/useGlitchRunas.js'
@@ -326,6 +327,7 @@ export default function CinematicaOfrenda({ lang = 'es', onPortal, onFin, onTran
             alTerminar={() => terminoRef.current?.()}
           />
         )}
+        {fase === 'texto' && linea && completo && <SigueDialogo />}
       </div>
       {titulo && (
         <div className="msh-beat--hero cin-titulo" aria-live="polite">

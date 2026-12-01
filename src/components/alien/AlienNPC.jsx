@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import AlienModel from './AlienModel.jsx'
 import SpeechBubble3D, { FUENTE_RUNAS_GLOBO } from '../SpeechBubble3D.jsx'
@@ -41,6 +41,10 @@ import { EVENTO_OFRENDAS } from '../../lib/ofrendas.js'
 const VER_R = 9            // a esta distancia se detiene y voltea a ver a Skulley
 const CERCA_R = 6          // dentro de esto se puede abrir la charla
 const CERCA_SALE = 7.5
+// a media distancia o más cerca, picarlo abre su charla y Skulley camina hasta él; más lejos dice que te acerques
+// (Oscar, 2026-12-01)
+const ALCANCE_R = 14
+const ALCANCE_SALE = 15.5
 const GLOBO_R = 11         // con Skulley así de cerca suelta frases
 // Habla cuando Skulley se le acerca y, si se queda, de vez en cuando (Oscar, 2026-11-30: "el tipo no se calla";
 // antes era cada 11 a 20 s): `llega` s después de entrar al radio, si la última llegada fue hace más de `otraLlegada`
@@ -130,6 +134,21 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
   const visibleRef = useRef(visible)
   visibleRef.current = visible
   const presenteRef = useRef(presente)
+  // el contorno blanco al pasar el mouse, como el de M.A.D.R.E. y Argus (Oscar, 2026-12-01: "para saber que es
+  // clickeable"): siempre que picarlo haga algo
+  const gl = useThree((st) => st.gl)
+  const [hover, setHover] = useState(false)
+  const puedePicar = () => presenteRef.current && !E.current.dialogo && !juego.activo && E.current.modo !== 'quemado'
+  const sobre = (ev) => {
+    ev.stopPropagation()
+    if (!puedePicar()) return
+    setHover(true)
+    try { gl.domElement.style.cursor = 'pointer' } catch { }
+  }
+  const fuera = () => {
+    setHover(false)
+    try { gl.domElement.style.cursor = '' } catch { }
+  }
   presenteRef.current = presente
 
   const ponerRaiz = useCallback((g) => {
@@ -358,6 +377,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
       // todavía no llega: bajo el piso, sin lógica
       if (raizRef.current && raizRef.current.position.y !== ESCONDIDO) raizRef.current.position.set(ALIEN_HOME.x, ESCONDIDO, ALIEN_HOME.z)
       alien.cerca = false
+      alien.alcance = false
       alien.pos.x = LEJOS
       alien.pos.z = LEJOS
       registrarObs()
@@ -370,6 +390,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     const d = Math.hypot(dx, dz)
     const antes = alien.cerca
     alien.cerca = antes ? d < CERCA_SALE : d < CERCA_R
+    alien.alcance = alien.alcance ? d < ALCANCE_SALE : d < ALCANCE_R
     if (!antes && alien.cerca && e.t - e.saludoEn > 30) e.saludoPend = true
     if (!alien.cerca) e.saludoPend = false
     const ocupado = e.dialogo || juego.activo
@@ -536,11 +557,14 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
       <group ref={ponerRaiz} position={[ALIEN_HOME.x, 0, ALIEN_HOME.z]}>
         <mesh
           position={[0, ALIEN_HOME.alto * 0.5, 0]}
+          onPointerOver={sobre}
+          onPointerOut={fuera}
           onClick={(ev) => {
             ev.stopPropagation()
-            if (!presenteRef.current || E.current.dialogo || juego.activo || E.current.modo === 'quemado') return
-            if (alien.cerca) onHablar?.()
-            else decir(sacarAlien(langRef.current, 'globos'))
+            if (!puedePicar()) return
+            fuera()
+            if (alien.alcance) onHablar?.()
+            else decir(sacarAlien(langRef.current, 'lejos'))
           }}
         >
           <cylinderGeometry args={[0.75, 0.75, ALIEN_HOME.alto * 1.05, 10]} />
@@ -548,7 +572,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
         </mesh>
         <group ref={giroRef} rotation={[0, base, 0]}>
           <Suspense fallback={null}>
-            <AlienModel targetHeight={ALIEN_HOME.alto} ctrlRef={ctrlRef} retrato="alien" />
+            <AlienModel targetHeight={ALIEN_HOME.alto} ctrlRef={ctrlRef} retrato="alien" contornoColor={hover ? '#ffffff' : '#000000'} />
           </Suspense>
         </group>
         <object3D ref={anclaRef} position={[0, ALIEN_HOME.alto * 0.62, 0]} />

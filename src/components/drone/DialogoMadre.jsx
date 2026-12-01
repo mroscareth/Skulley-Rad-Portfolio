@@ -7,6 +7,7 @@ import { blipMadre } from '../../lib/blipMadre.js'
 import { useGlitchSolo, textoGlitch } from '../../hooks/useGlitchRunas.js'
 import RenglonRunas from './RenglonRunas.jsx'
 import RetratoDialogo, { colorDeGlobo } from './RetratoDialogo.jsx'
+import SigueDialogo from './SigueDialogo.jsx'
 
 // El diálogo con el drone de M.A.D.R.E. (Oscar, 2026-11-19: "cinemáticos, muy de
 // videojuego"). La UI del sitio se va (App), entran las barras de cine y abajo
@@ -310,7 +311,7 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
             />
           )
         )}
-        {fase === 'texto' && completo && <span className="dlg-sigue" aria-label={D.continuar}>▼</span>}
+        {fase === 'texto' && completo && <SigueDialogo etiqueta={D.continuar} />}
       </div>
     </div>
   )

@@ -15,6 +15,7 @@ import { trozos, textoDeRenglon, caraDeRenglon } from '../lib/dialogoMadre.js'
 import { PRIZE_RAYS, Sparkle } from './argusArt.jsx'
 import { Tecla, Raton, GlifoTactil } from './TutorialModal.jsx'
 import RetratoDialogo, { colorDeGlobo } from './drone/RetratoDialogo.jsx'
+import SigueDialogo from './drone/SigueDialogo.jsx'
 
 // La escena del trato de Argus (Oscar, 2026-11-19: "cinemática, como la de
 // M.A.D.R.E."). Mismo lenguaje que su diálogo (DialogoMadre): la UI del sitio se
@@ -475,7 +476,7 @@ export default function ZoidianDialog({ onClose, onPlay, playerRef, portals, tac
             />
           )
         )}
-        {fase === 'texto' && completo && <span className="dlg-sigue" aria-label={D.continuar}>▼</span>}
+        {fase === 'texto' && completo && <SigueDialogo etiqueta={D.continuar} />}
       </div>
     </div>
   )
