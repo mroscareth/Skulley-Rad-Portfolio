@@ -3,7 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import DroneModel, { INVOCAR_GOLPE_S } from './DroneModel.jsx'
 import SpeechBubble3D from '../SpeechBubble3D.jsx'
-import { pedirTurno, seguirTurno, soltarTurno, quitarDeFila, alCompletar, registrarCallar, escucharChoque, choque, TURNO, tiempoLinea } from '../../lib/turnoGlobos.js'
+import { pedirTurno, seguirTurno, soltarTurno, quitarDeFila, alCompletar, registrarCallar, escucharChoque, choque, TURNO, tiempoLinea, abrirConversacion, cerrarConversacion, hayConversacion } from '../../lib/turnoGlobos.js'
 import SilhouetteShadow from '../SilhouetteShadow.jsx'
 import DomeShield from '../fx/DomeShield.jsx'
 import HumoDron from './HumoDron.jsx'
@@ -290,12 +290,13 @@ export default function DroneNPC({
   // `alEmpezar`: cuando de verdad empieza a escribirse (si caduca en la fila, nunca).
   // `frase`: texto o { t, cara }. Su cara se pone al empezar y, en el mismo turno, otra vez después de la
   // que pone quien la pidió (que suele ponerla justo después de llamar aquí).
-  const decir = (frase, _dura, { prioridad = 0, espera = TURNO.esperaDef, cola = [], alEmpezar = null } = {}) => {
+  // `conversacion`: el renglón es parte de una conversación de alguien más (el alien, la Renderbox).
+  const decir = (frase, _dura, { prioridad = 0, espera = TURNO.esperaDef, cola = [], alEmpezar = null, conversacion = null } = {}) => {
     const texto = textoDeRenglon(frase)
     const caraPropia = caraDeRenglon(frase)
     if (!texto) return
     pedirTurno({
-      quien: 'madre', texto, espera, prioridad,
+      quien: 'madre', texto, espera, prioridad, conversacion,
       iniciar: (d) => {
         const e = est.current
         e.dice = { texto, t: 0, dura: d.total }
@@ -328,7 +329,7 @@ export default function DroneNPC({
       const e = est.current
       if (!e.escena) return
       if (e.modo === 'conArgus') terminarEscenaRef.current?.()
-      else { e.escena = null; avisarArgus({ escena: false }) }
+      else { cerrarConversacion(e.escena.conv); e.escena = null; avisarArgus({ escena: false }) }
     })
     return () => { quitarCallar(); quitarChoque() }
   }, [])
@@ -416,7 +417,7 @@ export default function DroneNPC({
     if (msg.dice?.texto && e.modo === 'deambular' && !madreEnojada() && !juegoActivoRef.current) {
       const d = msg.dice
       if (d.acercarse) acercarseASkulley()
-      decir(d.cara ? { t: d.texto, cara: d.cara } : d.texto, 0, { prioridad: d.prioridad ?? 3, espera: d.espera ?? 15 })
+      decir(d.cara ? { t: d.texto, cara: d.cara } : d.texto, 0, { prioridad: d.prioridad ?? 3, espera: d.espera ?? 15, conversacion: d.conversacion || null })
       caraRef.current?.poner(d.cara || 'feliz')
       const ahora = performance.now() / 1000
       e.saludaEn = Math.max(e.saludaEn, ahora + SALUDA.trasCharla)
@@ -774,12 +775,24 @@ export default function DroneNPC({
     // se chamusca en el destello
     setTimeout(() => avisarArgus({ quemar: true }), RAYO_ARGUS.quema)
   }
+  // La escena es una conversación (lib/turnoGlobos.js): desde que decide ir con Argus hasta su último
+  // renglón nadie más habla, tampoco en los huecos (el vuelo, el rayo, las pausas). Si hay otra en curso,
+  // espera completa su turno. Si la cortan (un susto, una charla de cine), la escena se acaba.
   function empezarEscena(pasos, tipo) {
     const e = est.current
     if (!pasos?.length) return
     if (e.modo === 'curiosa') terminarCuriosa(false)
     e.modo = 'conArgus'
-    e.escena = { pasos, i: -1, t: 0, hasta: CHARLA.antes, rayoEn: -1, tipo }
+    const conv = abrirConversacion({
+      nombre: `argus-madre:${tipo}`, quien: ['madre', 'argus'], maxDura: 240,
+      alCortar: () => {
+        const e2 = est.current
+        if (e2.escena?.conv !== conv) return
+        if (e2.modo === 'conArgus') terminarEscena()
+        else { e2.escena = null; avisarArgus({ escena: false }) }
+      },
+    })
+    e.escena = { pasos, i: -1, t: 0, hasta: CHARLA.antes, rayoEn: -1, tipo, conv }
     e.ofertaTexto = ''
     callar()
     e.viendo = false
@@ -794,6 +807,7 @@ export default function DroneNPC({
   terminarEscenaRef.current = terminarEscena
   function terminarEscena() {
     const e = est.current
+    cerrarConversacion(e.escena?.conv)
     e.escena = null
     e.modo = 'deambular'
     avisarArgus({ escena: false })
@@ -832,11 +846,12 @@ export default function DroneNPC({
       return
     }
     const texto = paso.t || ''
-    // cada renglón pide turno (si alguien está a media frase, la escena espera a que acabe)
+    // cada renglón pide turno con la conversación de la escena (si alguien de fuera estaba a media frase
+    // cuando empezó, la escena espera a que acabe; después ya nadie se mete)
     sc.hasta = Infinity
     const quien = paso.quien === 'madre' ? 'madre' : 'argus'
     pedirTurno({
-      quien, texto, espera: 15, prioridad: 4,
+      quien, texto, espera: 15, prioridad: 4, conversacion: sc.conv,
       iniciar: (d) => {
         if (est.current.escena !== sc) { soltarTurno(quien); return }
         if (quien === 'madre') {
@@ -962,7 +977,7 @@ export default function DroneNPC({
     e.t += dt
 
     // si algo le ganó a la escena (castigo, quemada, su diálogo), Argus queda libre
-    if (e.escena && e.modo !== 'conArgus') { e.escena = null; avisarArgus({ escena: false }) }
+    if (e.escena && e.modo !== 'conArgus') { cerrarConversacion(e.escena.conv); e.escena = null; avisarArgus({ escena: false }) }
     // el castigo manda sobre todo, menos quemada: ahí no puede (el de las trampas lo remata App)
     if (dron.castigo && e.modo === 'quemada') dron.castigo = null
     if (dron.castigo && e.modo !== 'castigo' && s) {
@@ -1103,8 +1118,9 @@ export default function DroneNPC({
       }
     }
     // de vez en cuando va con Argus y tienen una escena (si Skulley anda cerca de él y se ve)
+    // (con otra conversación en curso, como el alien con alguien, espera a que acabe)
     if (e.modo === 'deambular' && e.fase === 'quieto' && s && !juegoActivo && !dialogo && !e.dice && ahora > e.charlaEn && !enSiesta
-      && ahora > e.huyeHasta && !madreEnojada() && !argus.dialogo) {
+      && ahora > e.huyeHasta && !madreEnojada() && !argus.dialogo && !hayConversacion()) {
       const dA = Math.hypot(s.x - argus.pos.x, s.z - argus.pos.z)
       if (dA < CHARLA.lejos && argusEnCuadro()) empezarEscena(sacarEscena(), 'ambiente')
       else e.charlaEn = ahora + CHARLA.espera
@@ -1422,7 +1438,9 @@ export default function DroneNPC({
     let texto = ''
     let layout = ''
     if (e.dice) {
-      e.dice.t += dt
+      // con el tiempo de verdad, como el turno de palabra: con el dt topado, abajo de 20 cuadros por
+      // segundo su globo seguía escribiendo cuando el turno ya había pasado a otro y salían dos encimados
+      e.dice.t += Math.min(dtReal, 1)
       if (e.dice.t < e.dice.dura) {
         texto = e.dice.texto.slice(0, Math.min(e.dice.texto.length, Math.floor(e.dice.t * TURNO.letras)))
         layout = e.dice.texto

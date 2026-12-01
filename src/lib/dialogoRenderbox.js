@@ -9,18 +9,20 @@
 //
 // La primera vez en la pestaña va la escena completa; después, cada vez que llega (Oscar: "¿no se disparan
 // cada que vamos?"), una frase suelta de Skulley sin repetir la anterior, con un respiro (`cadaS`) para
-// que dar vueltas junto a ella no la vuelva cantaleta. Apagada (de una patada) dice otra cosa. Cada renglón pide turno (lib/turnoGlobos.js)
-// y el siguiente espera a que el anterior termine; un susto (`choque`) la corta. Skulley habla con el
+// que dar vueltas junto a ella no la vuelva cantaleta. Apagada (de una patada) dice otra cosa. La escena
+// completa es una conversación (lib/turnoGlobos.js): cada renglón pide turno con ella y nadie más habla
+// hasta el último; si hay otra en curso, espera su turno. Un susto (`choque`) la corta. Skulley habla con el
 // evento de sus globos (`speech-bubble-override`); M.A.D.R.E., con `avisarDron({ dice })` (DroneNPC), y si
 // no puede hablar (en otra escena, enojada, jugando) la escena se acaba ahí. Sin three.
 
-import { hablandoTexto, escucharChoque } from './turnoGlobos.js'
+import { hablandoTexto, escucharChoque, abrirConversacion, cerrarConversacion } from './turnoGlobos.js'
 import { avisarDron } from './droneNpc.js'
 
 export const DIALOGO_RENDERBOX = {
   radio: 4.2,        // a qué distancia de la Renderbox (del centro, en unidades) arranca
   cadaS: 20,         // respiro mínimo entre frases sueltas (s); cada llegada dice algo
-  esperaInicio: 12,  // cuánto espera a que cada renglón empiece antes de rendirse (s)
+  esperaInicio: 12,  // cuánto espera a que el primer renglón empiece antes de rendirse (s)
+  esperaSigue: 3,    // y los demás (ya con la palabra, el siguiente entra enseguida: si no, es que no pudo)
 }
 
 const GUION = {
@@ -107,17 +109,17 @@ function marcarVista() { st.vista = true; try { sessionStorage.setItem(LLAVE, '1
 
 const ahora = () => performance.now() / 1000
 
-function decirRenglon(quien, texto, cara) {
+function decirRenglon(quien, texto, cara, conversacion) {
   if (quien === 'skulley') {
-    try { window.dispatchEvent(new CustomEvent('speech-bubble-override', { detail: { text: texto } })) } catch { }
+    try { window.dispatchEvent(new CustomEvent('speech-bubble-override', { detail: { text: texto, conversacion } })) } catch { }
   } else {
-    avisarDron({ dice: { texto, acercarse: true, cara } })
+    avisarDron({ dice: { texto, acercarse: true, cara, conversacion } })
   }
 }
 
 // Espera a que ese renglón exacto empiece y termine (el mismo personaje puede tener otra frase suya en
 // medio). Regresa false si nunca empezó o hubo un susto.
-function esperarRenglon(texto, cortado) {
+function esperarRenglon(texto, cortado, espera) {
   return new Promise((listo) => {
     const desde = ahora()
     let empezo = false
@@ -126,7 +128,7 @@ function esperarRenglon(texto, cortado) {
       const h = hablandoTexto()
       if (!empezo) {
         if (h === texto) empezo = true
-        else if (ahora() - desde > DIALOGO_RENDERBOX.esperaInicio) { clearInterval(id); listo(false) }
+        else if (ahora() - desde > espera) { clearInterval(id); listo(false) }
         return
       }
       if (h !== texto) { clearInterval(id); listo(true) }
@@ -138,14 +140,20 @@ async function correrEscena(pasos) {
   st.corriendo = true
   let susto = false
   const quitar = escucharChoque(() => { susto = true })
+  // con más de un renglón, una conversación: nadie se mete entre ellos (una frase suelta no la necesita)
+  const conv = pasos.length > 1
+    ? abrirConversacion({ nombre: 'renderbox', quien: ['skulley', 'madre'], espera: DIALOGO_RENDERBOX.esperaInicio, alCortar: () => { susto = true } })
+    : null
   try {
-    for (const paso of pasos) {
-      decirRenglon(paso.quien, paso.t, paso.cara)
-      const ok = await esperarRenglon(paso.t, () => susto)
+    for (let i = 0; i < pasos.length; i++) {
+      const paso = pasos[i]
+      decirRenglon(paso.quien, paso.t, paso.cara, conv)
+      const ok = await esperarRenglon(paso.t, () => susto, i === 0 ? DIALOGO_RENDERBOX.esperaInicio : DIALOGO_RENDERBOX.esperaSigue)
       if (!ok) break
     }
   } finally {
     quitar()
+    cerrarConversacion(conv)
     st.corriendo = false
   }
 }

@@ -7,7 +7,7 @@ import HumoDron from '../drone/HumoDron.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, escucharAlien, ALIEN_HOME } from '../../lib/alienNpc.js'
 import { sacarAlien } from '../../lib/dialogoAlien.js'
-import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO } from '../../lib/turnoGlobos.js'
+import { pedirTurno, soltarTurno, alCompletar, registrarCallar, choque, TURNO, abrirConversacion, cerrarConversacion, terminarConversacion, hayConversacion } from '../../lib/turnoGlobos.js'
 import { conTraductor, marcarHablaMochila } from '../../lib/mochilaTraductor.js'
 import { argus, avisarArgus } from '../../lib/argusNpc.js'
 import { dron, avisarDron } from '../../lib/droneNpc.js'
@@ -44,7 +44,8 @@ const CERCA_SALE = 7.5
 const GLOBO_R = 11         // con Skulley así de cerca suelta frases
 // Habla cuando Skulley se le acerca y, si se queda, de vez en cuando (Oscar, 2026-11-30: "el tipo no se calla";
 // antes era cada 11 a 20 s): `llega` s después de entrar al radio, si la última llegada fue hace más de `otraLlegada`
-const GLOBOS = { llega: 0.8, otraLlegada: 25, cada: [45, 75] }
+// `reintenta`: con otra conversación en curso espera a que acabe y lo vuelve a intentar a los tantos s
+const GLOBOS = { llega: 0.8, otraLlegada: 25, cada: [45, 75], reintenta: 2 }
 const GIRO_VEL = 2.4       // rad/s al voltear en su lugar
 const GESTOS = [['Pensar', 3], ['Encogerse', 3], ['Risa', 1]]
 export const PASEO_NPC = {
@@ -163,7 +164,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
   // en mayúsculas: las runas grandes (las minúsculas miden la altura de la x y en el globo se perdían).
   // Con la mochila de Argus puesta (lib/mochilaTraductor.js) se escribe en letras, como los globos de Argus y
   // M.A.D.R.E. (Oscar, 2026-11-30).
-  const decir = useMemo(() => (frase, { alAcabar = null, prioridad = 0, espera = 8 } = {}) => {
+  const decir = useMemo(() => (frase, { alAcabar = null, prioridad = 0, espera = 8, conversacion = null } = {}) => {
     if (!frase) return
     const runas = frase.toLocaleUpperCase()
     const mostrar = (d) => {
@@ -193,24 +194,36 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
         alAcabar?.()
       }, d.total * 1000))
     }
-    pedirTurno({ quien: 'alien', texto: runas, espera, prioridad, iniciar: mostrar })
+    pedirTurno({ quien: 'alien', texto: runas, espera, prioridad, iniciar: mostrar, conversacion })
   }, [])
   const completar = useRef(null)
 
   // después de que el alien habla, a veces Argus o M.A.D.R.E. (si andan cerca) reaccionan; después de la
-  // quemada casi siempre, con su burla
-  const reaccionar = (tipo = null) => {
+  // quemada casi siempre, con su burla. Va en la conversación de su frase y la cierra.
+  const reaccionar = (tipo, conv, forzar = false) => {
     const quemado = tipo === 'quemado'
-    if (Math.random() > (quemado ? 0.85 : 0.55)) return
+    if (!forzar && Math.random() > (quemado ? 0.85 : 0.55)) { cerrarConversacion(conv); return }
     const { x, z } = E.current.pos
     const dA = Math.hypot(argus.pos.x - x, argus.pos.z - z)
     const dD = dron.montado ? Math.hypot(dron.pos.x - x, dron.pos.z - z) : Infinity
     const quien = dD < 12 && (dA > 17 || Math.random() < 0.5) ? 'madre' : dA < 17 && !argus.dialogo && !argus.escena ? 'argus' : null
-    if (!quien) return
+    if (!quien) { cerrarConversacion(conv); return }
     const texto = sacarAlien(langRef.current, quemado ? (quien === 'madre' ? 'quemadoMadre' : 'quemadoArgus') : quien)
-    if (quien === 'madre') avisarDron({ dice: { texto, prioridad: 1, espera: 10, cara: 'confundida' } })
-    else pedirTurno({ quien: 'argus', texto, espera: 10, prioridad: 1, iniciar: () => avisarArgus({ dice: texto }) })
+    if (quien === 'madre') avisarDron({ dice: { texto, prioridad: 1, espera: 10, cara: 'confundida', conversacion: conv } })
+    else pedirTurno({ quien: 'argus', texto, espera: 10, prioridad: 1, conversacion: conv, iniciar: () => avisarArgus({ dice: texto }) })
+    // si M.A.D.R.E. no puede contestar (en otra cosa, enojada) no queda nada pendiente y se cierra ya
+    terminarConversacion(conv)
   }
+
+  // Una plática del alien: su frase y la reacción de quien le contesta son una sola conversación
+  // (lib/turnoGlobos.js), así nadie se mete entre las dos. Si hay otra en curso, espera su turno completa.
+  const platicar = (frase, { tipo = null, prioridad = 0, espera = 8, forzar = false } = {}) => {
+    if (!frase) return
+    const conv = abrirConversacion({ nombre: 'alien', quien: ['alien', 'argus', 'madre'], espera })
+    decir(frase, { prioridad, espera, conversacion: conv, alAcabar: () => reaccionar(tipo, conv, forzar) })
+  }
+  const platicarRef = useRef(platicar)
+  platicarRef.current = platicar
 
   const salirAPasear = (destino = null) => {
     const e = E.current
@@ -255,7 +268,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
         e.quietoHasta = e.t + 6 + Math.random() * 4
         e.globoEn = Math.max(e.globoEn, e.t + 14)
         timers.current.push(setTimeout(() => {
-          decir(sacarAlien(langRef.current, 'quemado'), { alAcabar: () => reaccionar('quemado'), prioridad: 1, espera: 10 })
+          platicar(sacarAlien(langRef.current, 'quemado'), { tipo: 'quemado', prioridad: 1, espera: 10 })
         }, QUEMA_ALIEN.habla * 1000))
       },
     })
@@ -310,6 +323,8 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     })
     if (import.meta.env.DEV) {
       window.__alienDice = (texto) => decir(texto || sacarAlien(langRef.current, 'globos'))
+      // window.__alienPlatica(texto?) su frase y siempre la reacción de Argus o M.A.D.R.E. (si andan cerca)
+      window.__alienPlatica = (texto) => platicarRef.current(texto || sacarAlien(langRef.current, 'globos'), { forzar: true })
       // window.__alienPasear() sale a un destino al azar; con (x, z), a ese punto si se puede
       window.__alienPasear = (x, z) => {
         const e = E.current
@@ -323,7 +338,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     }
     return () => {
       q1?.(); q2?.(); q3?.(); limpiar()
-      if (import.meta.env.DEV) { delete window.__alienDice; delete window.__alienPasear; delete window.__alienQuemar; delete window.__alien; delete window.__alienCtrl }
+      if (import.meta.env.DEV) { delete window.__alienDice; delete window.__alienPlatica; delete window.__alienPasear; delete window.__alienQuemar; delete window.__alien; delete window.__alienCtrl }
     }
   }, [decir]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -506,8 +521,12 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
     }
     e.globoDentro = dentro
     if (!ocupado && e.modo !== 'quemado' && !e.hablando && dentro && e.t > e.globoEn) {
-      e.globoEn = e.t + entre(GLOBOS.cada)
-      decir(sacarAlien(langRef.current, 'globos'), { alAcabar: reaccionar })
+      // con otra conversación en curso (Argus y M.A.D.R.E., la Renderbox) no se mete: lo intenta al rato
+      if (hayConversacion()) e.globoEn = e.t + GLOBOS.reintenta
+      else {
+        e.globoEn = e.t + entre(GLOBOS.cada)
+        platicar(sacarAlien(langRef.current, 'globos'))
+      }
     }
   })
 
