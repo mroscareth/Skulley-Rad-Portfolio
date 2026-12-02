@@ -74,6 +74,8 @@ class Autor:
         self.qr = {b.name: b.matrix_local.to_quaternion() for b in B}
         self.claves = {}       # (hueso, ruta) -> {cuadro: (valor, interp, easing, back)}
         self.ik = []           # pedidos para la segunda pasada, en orden
+        self.fk = []           # brazos en FK (brazo_fk), antes de la segunda pasada
+        self.reporte_fk = {}
         self.cuerpo = [b.name for b in B if not b.name.startswith(CARA)]
 
     # ---- claves en ejes del mundo
@@ -190,6 +192,135 @@ class Autor:
         """
         self.ik.append(("brazo", BRAZO[lado], claves, ref, lado, None, None, 0, 0))
 
+    def brazo_fk(self, lado, claves, lag=None):
+        """Un brazo en FK, como se anima a mano (el estilo rubber hose del alien): cada pose
+        clave se resuelve una vez con IK (dónde va la muñeca, hacia dónde abre el codo,
+        hacia dónde ve la palma) y se guarda como giros de hombro, brazo, antebrazo, giro
+        del antebrazo y mano. Entre poses interpola la curva, así la mano viaja en arco, y
+        cada hueso llega un poco después del anterior (`lag`: hombro, brazo, antebrazo,
+        mano), así el codo jala y la mano llega después.
+        La mano no gira sobre su eje más de TOPE_PRONA: lo que la palma pida de más se
+        busca abriendo el codo, y el giro se reparte entre el hueso de giro del antebrazo y
+        la mano (la malla no se tuerce en la muñeca).
+        claves: [(cuadro, pose)]; pose es "reposo" o un dict:
+          muneca   Vector en el mundo del reposo, pegado a `ref` (el pecho si no se dice)
+          palma, dedos  hacia dónde ven, en el mundo del reposo (sin ellas la mano sigue
+                   al antebrazo)
+          flex, desvia, prona  grados encima (flex + cierra hacia la palma)
+          prona_rango  (mín, máx) del giro de la palma en esta pose
+          codo     grados desde el codo de reposo (sin él, el que mejor cumple)
+          hombro   [(eje, grados)] en ejes del mundo
+          contacto True: la mano toca el cuerpo a propósito (no cuenta como traspaso)
+          solo     ("hombro",): solo el hombro
+          lag, interp, easing, back  el retraso y la curva hacia esta pose"""
+        self.fk.append((lado, claves, lag or LAG_FK))
+
+    def _giro_local(self, h, padre_pose, meta):
+        b = self.arm.data.bones[h]
+        return _base_de(b.matrix_local, b.parent.matrix_local, padre_pose, meta).decompose()[1]
+
+    def _escala_muda(self, mudo):
+        """Calla (o regresa) las curvas de escala del cuerpo: los brazos en FK se resuelven
+        sin el squash & stretch del torso (la escala no pareja del pecho los torcería)."""
+        cb = _canal(self.accion, self.arm.animation_data.action_slot)
+        for fc in cb.fcurves:
+            if fc.data_path.endswith(".scale") and '"esfera"' not in fc.data_path:
+                fc.mute = mudo
+
+    def _resolver_fk(self, lado, claves, lag):
+        B = self.arm.data.bones
+        cad = BRAZO[lado]
+        hombro, sup, inf, ext = cad
+        giro = f"antebrazo_giro_{lado}"
+        huesos = (hombro, sup, inf, ext, giro)
+        orden = {hombro: 0, sup: 1, inf: 2, ext: 3, giro: 3}
+        L = self.cuadros
+        rel = self.qr[inf].inverted() @ self.qr[ext]
+        loc_sup = B[hombro].matrix_local.inverted() @ B[sup].head_local
+        phi0 = self._codo_reposo(cad, lado)
+        cuerpo = getattr(self, "cuerpo_forma", None)
+        nuevas = {h: {} for h in huesos}
+        reporte = self.reporte_fk.setdefault(lado, [])
+        afuera_s = 1 if lado == "L" else -1
+        largo = (B[inf].head_local - B[sup].head_local).length + (B[ext].head_local - B[inf].head_local).length
+        lat_reposo = B["chest_03"].matrix_local.to_3x3().inverted() @ Vector((1, 0, 0))
+        phi_prev = phi0
+        tw_prev = 0.0
+        for c in sorted(claves, key=lambda c: c[0]):
+            f, p = c[0], c[1]
+            curva = ("BEZIER", "AUTO", None)
+            if isinstance(p, dict) and "interp" in p:
+                curva = (p["interp"], p.get("easing", "AUTO"), p.get("back"))
+            lg = p.get("lag", lag) if isinstance(p, dict) else lag
+            if p == "reposo":
+                bases = {h: Quaternion() for h in huesos}
+                phi_prev, tw_prev = phi0, 0.0
+            else:
+                ev = self._ev(f)
+                if cuerpo is not None:
+                    ev_con_inversas(ev, self.arm)
+                g_h = qs(*p["hombro"]) if p.get("hombro") else Quaternion()
+                base_h = self.qr[hombro].inverted() @ g_h @ self.qr[hombro]
+                padre = B[hombro].parent
+                M_h = ev[padre.name] @ padre.matrix_local.inverted() @ B[hombro].matrix_local @ base_h.to_matrix().to_4x4()
+                bases = {hombro: base_h}
+                if p.get("solo") != ("hombro",):
+                    S = M_h @ loc_sup
+                    ref = p.get("ref", "chest_03")
+                    T = ev[ref] @ (B[ref].matrix_local.inverted() @ Vector(p["muneca"]))
+                    d = self._polo_ref(cad, lado, ev)
+                    lat = (ev["chest_03"].to_3x3().normalized() @ lat_reposo).normalized()
+                    u = (T - S).normalized()
+                    # con el brazo casi estirado el codo queda sobre la línea hombro-muñeca y no
+                    # puede abrirse: lo que se le pide afuera baja en el último 10 % del alcance
+                    pide_fuera = CODO_FUERA * max(0.0, min(1.0, (1.0 - (T - S).length / largo) / 0.10))
+                    phis = [phi0 + p["codo"]] if p.get("codo") is not None else range(-120, 121, 3)
+                    mejor = None
+                    for phi in phis:
+                        E, Tn, q1, q2 = self._dos_huesos(cad, S, T, S + Quaternion(u, math.radians(phi)) @ d)
+                        nat = q2 @ rel
+                        q_rel, tw, costo = _mano_fk(nat, p)
+                        qh = nat @ q_rel
+                        # un codo apunta abajo, afuera o atrás: hacia arriba se ve dislocado
+                        fuera = (E - S) - (E - S).dot(u) * u
+                        if fuera.length > 1e-6:
+                            costo += 400.0 * max(0.0, fuera.normalized().z - 0.15)
+                        # ni hacia el pecho: el codo siempre CODO_FUERA por fuera del hombro
+                        # (metido, el brazo se ve deforme) y nunca por dentro de él
+                        sale = afuera_s * (E - S).dot(lat)
+                        costo += 4000.0 * (max(0.0, pide_fuera - sale) + max(0.0, -sale))
+                        if cuerpo is not None:
+                            hondo = sum(_hundido(E.lerp(Tn, t), r, cuerpo, ev) for t, r in RADIO_ANTEBRAZO
+                                        if not (p.get("contacto") and t > 0.6))
+                            if not p.get("contacto"):
+                                hondo += _hundido(Tn + qh @ Vector((0, 0.12, 0)), RADIO_MANO, cuerpo, ev)
+                            costo += 3000.0 * hondo
+                        # sin brincos de una pose a la otra: ni el codo ni el giro de la palma
+                        costo += 0.25 * abs(phi - phi_prev) + 0.6 * abs(tw - tw_prev)
+                        if mejor is None or costo < mejor[0]:
+                            mejor = (costo, phi, E, Tn, q1, q2, qh, tw)
+                    costo, phi, E, Tn, q1, q2, qh, tw = mejor
+                    phi_prev, tw_prev = phi, tw
+                    # el antebrazo gira sobre su eje (su +Y) una parte de la pronación
+                    q2g = q2 @ Quaternion((0, 1, 0), math.radians(tw * REPARTO_CODO))
+                    P_sup = Matrix.Translation(S) @ q1.to_matrix().to_4x4()
+                    P_inf = Matrix.Translation(E) @ q2g.to_matrix().to_4x4()
+                    P_ext = Matrix.Translation(Tn) @ qh.to_matrix().to_4x4()
+                    bases[sup] = self._giro_local(sup, M_h, P_sup)
+                    bases[inf] = self._giro_local(inf, P_sup, P_inf)
+                    bases[ext] = self._giro_local(ext, P_inf, P_ext)
+                    bases[giro] = Quaternion((0, 1, 0), math.radians(tw * (REPARTO_PRONA - REPARTO_CODO)))
+                    palma = -(qh @ Vector((0, 0, 1)))
+                    reporte.append({"f": f, "codo": round(phi - phi0, 1), "prona": round(tw, 1), "costo": round(costo, 1),
+                                    "afuera": round(afuera_s * (E - S).dot(lat), 3),
+                                    "alcanza": round((Tn - T).length, 3), "palma": [round(x, 2) for x in palma]})
+            for h, base in bases.items():
+                fk = float(f) if f in (0, L) else min(max(f + lg[orden[h]], 0.5), L - 0.5)
+                nuevas[h][round(fk, 3)] = (base, *curva)
+        for h in huesos:
+            if nuevas[h]:
+                self.claves[(h, "rotation_quaternion")] = nuevas[h]
+
     def seguir(self, hueso, f0, f1, fn):
         """El hueso va a donde diga fn(f, ev) -> Matrix en el mundo (fn puede usar
         self.ev_en(f) para ver otro cuadro)."""
@@ -230,6 +361,12 @@ class Autor:
                     if float(L) not in d:
                         d[float(L)] = d[max(d)]
         self._escribir()
+        if self.fk:
+            self._escala_muda(True)
+            for pedido in self.fk:
+                self._resolver_fk(*pedido)
+            self._escala_muda(False)
+            self._escribir()
         for pedido in self.ik:
             if pedido[0] == "brazo":
                 self._resolver_brazo(pedido)
@@ -270,7 +407,7 @@ class Autor:
                         kp.easing = m[1]
                     if m[2] is not None:
                         kp.back = m[2]
-            if self.ciclo:
+            if self.ciclo and not any(m.type == "CYCLES" for m in fc.modifiers):
                 fc.modifiers.new("CYCLES")
             fc.update()
 
@@ -751,6 +888,80 @@ GIRO_REPARTO = 0.65
 # El hombro acompaña esta parte de lo que gira el brazo, hasta HOMBRO_TOPE grados.
 HOMBRO_SIGUE = 0.35
 HOMBRO_TOPE = 22.0
+
+
+# Los brazos en FK (brazo_fk): retraso de cada hueso tras la pose (hombro, brazo, antebrazo,
+# mano) y lo que aguanta la mano. Una muñeca no gira: la palma voltea con el antebrazo
+# (pronación), hasta TOPE_PRONA; la muñeca solo dobla hacia la palma (FLEX_TOPE), hacia el
+# dorso (EXTIENDE_TOPE) y de lado (DESVIA_TOPE).
+LAG_FK = (-1.0, 0.0, 1.5, 3.0)
+# Oscar, 2026-12-01: "dejes de meter el codo hacia el pecho, se ve deforme". El codo va
+# siempre por fuera del hombro (la cabeza del brazo) al menos esto, a lo ancho del pecho; en
+# reposo va a ~0.22.
+CODO_FUERA = 0.16
+TOPE_PRONA = 75.0
+# como en un antebrazo de verdad, el giro crece del codo a la muñeca: el antebrazo (la mitad
+# del codo) lleva REPARTO_CODO, el hueso de giro (la mitad de la muñeca) REPARTO_PRONA y la
+# mano todo; así ningún tramo de la malla se tuerce más de ~30°
+REPARTO_CODO = 0.25
+REPARTO_PRONA = 0.6
+FLEX_TOPE = 75.0
+EXTIENDE_TOPE = 60.0
+DESVIA_TOPE = 28.0
+
+
+def mano_mundo(dedos, palma):
+    """Giro de una mano en el mundo: su +Y (los dedos) hacia `dedos` y la palma (su -Z)
+    hacia `palma`."""
+    y = Vector(dedos).normalized()
+    z = -Vector(palma).normalized()
+    z = (z - z.dot(y) * y).normalized()
+    return Matrix((y.cross(z), y, z)).transposed().to_quaternion()
+
+
+def _mano_fk(nat, p):
+    """La mano de una pose de brazo_fk respecto a la natural `nat` (la que sigue al
+    antebrazo): (giro relativo, pronación en grados, costo). Lo que pide la pose se parte en
+    pronación (sobre el eje del antebrazo) y doblez de la muñeca, y cada parte se recorta a
+    lo que aguanta; el costo cuenta la pronación, lo recortado y cuánto se aleja la palma."""
+    tw = rx = rz = 0.0
+    palma, dedos = p.get("palma"), p.get("dedos")
+    if palma is not None or dedos is not None:
+        n = Vector(palma).normalized() if palma is not None else -(nat @ Vector((0, 0, 1)))
+        if dedos is not None:
+            d = Vector(dedos).normalized()
+        else:
+            yn = nat @ Vector((0, 1, 0))
+            d = yn - yn.dot(n) * n
+            d = d.normalized() if d.length > 1e-4 else yn
+        r = nat.inverted() @ mano_mundo(d, n)
+        t = Quaternion((r.w, 0.0, r.y, 0.0))
+        if t.magnitude > 1e-8:
+            t.normalize()
+            tw = (math.degrees(2 * math.atan2(t.y, t.w)) + 180) % 360 - 180
+            sw = r @ t.inverted()
+        else:
+            tw, sw = 180.0, r
+        eje, ang = sw.to_axis_angle()
+        if ang > math.pi:
+            ang -= 2 * math.pi
+        rx, rz = math.degrees(eje.x * ang), math.degrees(eje.z * ang)
+    # flex + cierra hacia la palma (-Z): es girar en -X
+    rx -= p.get("flex", 0.0)
+    rz += p.get("desvia", 0.0)
+    tw += p.get("prona", 0.0)
+    lo, hi = p.get("prona_rango", (-TOPE_PRONA, TOPE_PRONA))
+    exceso = (max(0.0, tw - hi) + max(0.0, lo - tw) + max(0.0, -rx - FLEX_TOPE) + max(0.0, rx - EXTIENDE_TOPE)
+              + max(0.0, abs(rz) - DESVIA_TOPE))
+    twc = max(lo, min(hi, tw))
+    v = Vector((math.radians(max(-FLEX_TOPE, min(EXTIENDE_TOPE, rx))), 0.0, math.radians(max(-DESVIA_TOPE, min(DESVIA_TOPE, rz)))))
+    sw = Quaternion(v.normalized(), v.length) if v.length > 1e-8 else Quaternion()
+    q_rel = sw @ Quaternion((0, 1, 0), math.radians(twc))
+    costo = abs(twc) + 6.0 * exceso
+    if palma is not None:
+        logra = -(nat @ q_rel @ Vector((0, 0, 1)))
+        costo += 0.8 * math.degrees(logra.angle(Vector(palma).normalized()))
+    return q_rel, twc, costo
 
 
 def _giro_y_doblez(qr):

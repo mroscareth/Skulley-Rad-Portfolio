@@ -24,6 +24,47 @@ export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
 // las pistas que cambian (la pierna izquierda), que van encima de las suyas
 export const URL_IDLE = `${import.meta.env.BASE_URL}animaciones/idle.glb`
+// Las propuestas de animación (scripts/skulley-anim/propuestas.py, public/animaciones/propuestas/); subirla al
+// re-exportarlas, si no el navegador sigue dando las de antes
+export const VERSION_PROPUESTAS = 10
+// Prueba de Oscar (2026-12-01: "me gustó más la de caminar borracho, ponla como la predeterminada, quiero probar
+// cómo se siente"): la caminata del juego es la propuesta "borracho". Para regresar a la suya, CAMINAR_DEL_JUEGO = null.
+export const CAMINAR_DEL_JUEGO = {
+  url: `${import.meta.env.BASE_URL}animaciones/propuestas/caminar_borracho.glb?v=${VERSION_PROPUESTAS}`,
+  clip: 'Propuesta_CaminarBorracho',
+  // pega el talón en el cuadro 1 y en el 21 (de 41): ahí suena cada pisada (la suya, en 0.18 y 0.68)
+  pasos: [0.02, 0.52],
+  // el pie izquierdo apoyado, para empatar el paso con el correr al cambiar (la suya, cuadro 11 de 41)
+  fasePisa: 0.05,
+}
+// El idle funky de las propuestas en el juego (Oscar, 2026-12-01: "el idle funky es maravilloso, intégralo"). Para
+// regresar al suyo, IDLE_DEL_JUEGO = null. Solo en el juego (Player): el retrato y el preloader siguen con el suyo.
+export const IDLE_DEL_JUEGO = {
+  url: `${import.meta.env.BASE_URL}animaciones/propuestas/idle_funky.glb?v=${VERSION_PROPUESTAS}`,
+  clip: 'Propuesta_IdleFunky',
+}
+
+// La carrera funky de las propuestas en el juego (Oscar, 2026-12-01: "correr funky aprobado, integra"); mismo largo
+// que la suya (21 cuadros) y el pie izquierdo pega en el cuadro 1, como en la suya (FASE_PISA_CORRER y las pisadas
+// no cambian). Para regresar a la suya, CORRER_DEL_JUEGO = null.
+export const CORRER_DEL_JUEGO = {
+  url: `${import.meta.env.BASE_URL}animaciones/propuestas/correr.glb?v=${VERSION_PROPUESTAS}`,
+  clip: 'Propuesta_Correr',
+}
+
+function comoClip(gltf, prueba, nombre) {
+  const c = prueba && gltf?.animations?.find((a) => a.name === prueba.clip)
+  if (!c) return null
+  const r = c.clone()
+  r.name = nombre
+  return { animations: [r] }
+}
+/** El clip de la caminata de prueba con el nombre de la del juego, para que conClipsDelBlend la ponga en su lugar. */
+export const comoCaminata = (gltf) => comoClip(gltf, CAMINAR_DEL_JUEGO, 'root|root|Walking')
+/** Igual con el idle de prueba (va después del idle.glb de la pierna, así lo reemplaza completo). */
+export const comoIdle = (gltf) => comoClip(gltf, IDLE_DEL_JUEGO, 'root|root|Iddle')
+/** Igual con la carrera de prueba (va después de correr.glb, así la reemplaza). */
+export const comoCorrer = (gltf) => comoClip(gltf, CORRER_DEL_JUEGO, 'Correr')
 
 /** Los clips de character.glb con los del .blend: uno con el nombre de un clip de character.glb pone sus
  *  pistas encima de las de ese clip (las demás se quedan); uno nuevo se agrega. */
@@ -37,6 +78,8 @@ export function conClipsDelBlend(base, ...gltfs) {
     const encima = new Set(n.tracks.map((t) => t.name))
     const mezcla = c.clone()
     mezcla.tracks = [...c.tracks.filter((t) => !encima.has(t.name)), ...n.tracks.map((t) => t.clone())]
+    // uno que reemplaza al de character.glb puede durar más (el idle funky: 161 cuadros contra 81)
+    mezcla.duration = Math.max(c.duration, n.duration)
     return mezcla
   })
   return [...out, ...porNombre.values()]

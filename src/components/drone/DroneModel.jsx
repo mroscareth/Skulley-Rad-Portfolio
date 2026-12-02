@@ -26,6 +26,8 @@ import { registrarPersonaje } from '../../lib/retratoDialogo.js'
 //
 // `tiempoRef`: si se pasa ({ t } en segundos), todo sigue ese reloj en vez del
 // cuadro (para grabar video cuadro por cuadro).
+// `congelaRef`: { clip, t } deja ese clip quieto en ese segundo, con su fuego (el visor de
+// animaciones); `ctrlRef` recibe { acciones, escena, alto }.
 
 export const DRONE_URL = `${import.meta.env.BASE_URL}3dmodels/madre_etherean_empire_drone_rig.glb`
 const SIGUIENTE = { Arrancar: 'Avanzar', Detenerse: 'IdleTranquilo', Invocar: 'IdleTranquilo' }
@@ -167,6 +169,8 @@ const DroneModel = forwardRef(function DroneModel({
   contornoColor = '#000000',
   fuegoEscala = 1,
   retrato = null,
+  congelaRef = null,
+  ctrlRef = null,
   children,
   ...grupo
 }, ref) {
@@ -303,6 +307,11 @@ const DroneModel = forwardRef(function DroneModel({
     return () => mixer.removeEventListener('finished', alTerminar)
   }, [mixer, clips])
   useEffect(() => () => mixer.stopAllAction(), [mixer])
+  useEffect(() => {
+    if (!ctrlRef) return undefined
+    ctrlRef.current = { acciones: clips, escena: armado.c, alto: size * armado.altoRel }
+    return () => { ctrlRef.current = null }
+  }, [ctrlRef, clips, armado, size])
 
   // ---- cada cuadro
   const fuego = useRef(0)
@@ -313,12 +322,26 @@ const DroneModel = forwardRef(function DroneModel({
     let dt = dtReal
     if (tiempoRef) { dt = Math.max(0, tiempoRef.current.t - ultimo.current); ultimo.current = tiempoRef.current.t }
     dt *= velocidad
-    mixer.update(dt)
+    const congela = congelaRef?.current
+    const quieta = congela && clips[congela.clip]
+    if (quieta) {
+      if (sonando.current.nombre !== congela.clip) {
+        mixer.stopAllAction()
+        quieta.reset().setEffectiveWeight(1).play()
+      }
+      quieta.paused = true
+      quieta.time = congela.t
+      mixer.update(0)
+      sonando.current = { nombre: congela.clip, t: congela.t }
+    } else {
+      mixer.update(dt)
+      sonando.current.t += dt
+    }
     cara.actualizar(dt)
-    sonando.current.t += dt
-    // el fuego sigue a la acción, con un poco de inercia
+    // el fuego sigue a la acción, con un poco de inercia (quieta, el de ese segundo)
     fuegoMeta.current = fuegoDe(sonando.current.nombre, sonando.current.t) * fuegoEscala
-    fuego.current += (fuegoMeta.current - fuego.current) * (1 - Math.exp(-dt * (fuegoMeta.current > fuego.current ? 30 : 9)))
+    if (quieta) fuego.current = fuegoMeta.current
+    else fuego.current += (fuegoMeta.current - fuego.current) * (1 - Math.exp(-dt * (fuegoMeta.current > fuego.current ? 30 : 9)))
     // el cuerpo con la cara: voltea hacia donde mira, se ladea con la confundida
     // y con la enojada se inclina hacia adelante y tiembla
     const e = cara.estado

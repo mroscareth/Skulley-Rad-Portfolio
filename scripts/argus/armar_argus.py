@@ -70,6 +70,8 @@ def limpiar():
 
     sc.frame_set(0)
     pose0 = {pb.name: viejo.matrix_world @ pb.matrix for pb in viejo.pose.bones}
+    # las manoplas rígidas antes de hornear el cuadro 0 como reposo (si no, quedan dobladas)
+    _manoplas_sin_doblar(viejo, malla)
 
     def guardar_bone(pb):
         return pb.name not in QUITAR and "_end" not in pb.name
@@ -163,6 +165,133 @@ def limpiar():
     sc.render.fps_base = 1
     _hornear_muestras(arm, "IdleOriginal", muestras, ciclo=True)
     return arm, nueva
+
+
+MANOS = ("hand.L_011", "hand.R_027")
+
+
+def _manoplas_sin_doblar(viejo, malla):
+    """En el modelo de Sketchfab, antes de hornear el cuadro 0 como reposo: las manoplas
+    doradas (piezas chicas frente a cada mano, casi todas con su peso) van 100 % con la
+    mano. En ese cuadro los dedos están doblados y, con el peso de los dedos que traían,
+    las manoplas quedaban dobladas para siempre en el reposo (Oscar, 2026-12-01: "por qué
+    sigo viendo las manoplas deformadas"). Devuelve {lado: [(vértice, posición en el cuadro
+    0 antes del cambio)]}."""
+    sc = bpy.context.scene
+    sc.frame_set(0)
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = malla.evaluated_get(dg)
+    P = [malla.matrix_world @ v.co for v in ev.data.vertices]
+    me = malla.data
+    isla, miembros = _islas_de(me)
+    gn = {g.index: g.name for g in malla.vertex_groups}
+    out = {}
+    for lado, mano in zip(("L", "R"), MANOS):
+        c0 = (viejo.matrix_world @ viejo.pose.bones[mano].matrix).to_translation()
+        grupo = malla.vertex_groups[mano]
+        ids = []
+        for k, vs in miembros.items():
+            if len(vs) > 60:
+                continue
+            lo, hi = _caja(P, vs)
+            if not 0.05 < ((lo + hi) / 2 - c0).length < 0.25:
+                continue
+            tot = sum(g.weight for i in vs for g in me.vertices[i].groups)
+            suya = sum(g.weight for i in vs for g in me.vertices[i].groups if gn[g.group] == mano)
+            if tot > 0 and suya / tot >= 0.6:
+                ids += list(vs)
+        out[lado] = [(i, P[i].copy()) for i in ids]
+        for i in ids:
+            for g in list(me.vertices[i].groups):
+                malla.vertex_groups[g.group].remove([i])
+            grupo.add([i], 1.0, "REPLACE")
+    me.update()
+    bpy.context.view_layer.update()
+    return out
+
+
+def manoplas_reposo():
+    """Sobre el .blend ya armado: rehace la forma de reposo de las manoplas (la de
+    _manoplas_sin_doblar) sin reconstruir el rig. Importa el GLB original, pone ahí las
+    manoplas rígidas con la mano, evalúa el cuadro 0 y copia posiciones y normales a las
+    mismas piezas de Argus_malla (cada vértice de Argus busca el original que estaba en su
+    lugar: las piezas traen vértices duplicados en las costuras de UV, y emparejadas al
+    revés la mitad de los duplicados se quedaba atrás y se abrían grietas)."""
+    from mathutils import kdtree
+    limpia = bpy.data.objects["Argus_malla"]
+    cm = limpia.data
+    B = bpy.data.objects["Argus"].data.bones
+    isla_l, miembros_l = _islas_de(cm)
+    Pl = [limpia.matrix_world @ v.co for v in cm.vertices]
+    mias = []
+    for mano in MANOS:
+        c0 = B[mano].head_local
+        for k, vs in miembros_l.items():
+            if len(vs) > 60:
+                continue
+            lo, hi = _caja(Pl, vs)
+            if 0.05 < ((lo + hi) / 2 - c0).length < 0.25:
+                mias += list(vs)
+    antes = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=GLB)
+    nuevos = [o for o in bpy.data.objects if o not in antes]
+    viejo = next(o for o in nuevos if o.type == "ARMATURE")
+    orig = next(o for o in nuevos if o.type == "MESH" and o.name.startswith("Object_68"))
+    previas = _manoplas_sin_doblar(viejo, orig)
+    bpy.context.scene.frame_set(0)
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = orig.evaluated_get(dg)
+    em = ev.to_mesh()
+    W = orig.matrix_world
+    Wn = W.to_3x3().inverted().transposed()
+    Lw = limpia.matrix_world.inverted()
+    Ln = limpia.matrix_world.to_3x3().transposed()
+    p0 = {j: q for lista in previas.values() for j, q in lista}
+    kd = kdtree.KDTree(len(p0))
+    for j, q in p0.items():
+        kd.insert(q, j)
+    kd.balance()
+    par, peor = {}, 0.0
+    for i in mias:
+        co, j, d = kd.find(Pl[i])
+        peor = max(peor, d)
+        par[i] = j
+    if peor > 1e-4:
+        raise RuntimeError(f"las manoplas no empatan con las de Argus_malla ({peor})")
+    # las caras se emparejan por su centro (los duplicados no dejan hacerlo por vértices) y
+    # cada esquina por su posición dentro de la cara
+    centro_o = {}
+    for po in em.polygons:
+        if all(v in p0 for v in po.vertices):
+            centro_o[po.index] = sum((p0[v] for v in po.vertices), Vector()) / len(po.vertices)
+    kdc = kdtree.KDTree(len(centro_o))
+    for k, c in centro_o.items():
+        kdc.insert(c, k)
+    kdc.balance()
+    normales = [tuple(n.vector) for n in cm.corner_normals]
+    hechas = 0
+    for p in cm.polygons:
+        if not all(v in par for v in p.vertices):
+            continue
+        c = sum((Pl[v] for v in p.vertices), Vector()) / len(p.vertices)
+        _, k, d = kdc.find(c)
+        if d > 1e-4:
+            continue
+        po = em.polygons[k]
+        for li in p.loop_indices:
+            q = Pl[cm.loops[li].vertex_index]
+            lo_ = min(po.loop_indices, key=lambda lj: (p0[em.loops[lj].vertex_index] - q).length)
+            n = em.corner_normals[lo_].vector
+            normales[li] = tuple((Ln @ (Wn @ n)).normalized())
+        hechas += 1
+    for i, j in par.items():
+        cm.vertices[i].co = Lw @ (W @ em.vertices[j].co)
+    cm.normals_split_custom_set(normales)
+    cm.update()
+    ev.to_mesh_clear()
+    for o in nuevos:
+        bpy.data.objects.remove(o)
+    return {"vertices": len(par), "caras": hechas, "empate": peor}
 
 
 def _fundir_grupo(obj, de, a):
@@ -628,6 +757,9 @@ def cara(arm=None, malla=None):
     print("CAPAS", _pesar_capas(malla, fijos=soldados, sin_brazo=banda))
     # al final: la soldadura con el collar le promediaba peso del cuello a la cara
     print("CARA_SIN_CUELLO", _cara_sin_cuello(malla))
+    print("ARO_RIGIDO", _aro_rigido(malla))
+    _huesos_manopla(arm)
+    print("MANOPLAS", _manoplas_rigidas(malla))
     _separar_parpados(malla)
     print("PANTALLA", _separar_pantalla(malla))
     print("OJOS", _separar_ojos(malla))
@@ -1415,6 +1547,111 @@ def _chamarra_con_banda(malla, banda, pegada=0.03, radio=0.16, z0=1.35, z1=1.45)
     return len(cambios)
 
 
+def _aro_rigido(malla):
+    """El aro de luz del cuello (cuatro piezas: los dos aros grises, la luz roja y su
+    orilla) es metal: va rígido, todo con el cuello. Traía mitad cuello y mitad cabeza, y
+    la soldadura de costuras le había dejado peso del pecho y de los hombros en la orilla
+    de abajo (262 de sus 1300 vértices): con la cabeza o el torso en movimiento la orilla
+    se rompía en picos (Oscar, 2026-12-01). Ninguna otra pieza comparte posición con él,
+    así que no abre costuras. Va después de soldar y de las capas."""
+    me = malla.data
+    isla, miembros = _islas_de(me)
+    gn = {g.index: g.name for g in malla.vertex_groups}
+    cuello = malla.vertex_groups["neck_04"]
+    P = [v.co for v in me.vertices]
+    hechos = 0
+    for k, ids in miembros.items():
+        lo, hi = _caja(P, ids)
+        c, d = (lo + hi) / 2, hi - lo
+        if abs(c.x) > 0.1 or not 1.45 < c.z < 1.7 or not 0.55 < d.x < 0.9 or not 0.4 < d.z < 0.5:
+            continue
+        tot = sum(g.weight for i in ids for g in me.vertices[i].groups)
+        cab = sum(g.weight for i in ids for g in me.vertices[i].groups if gn[g.group] in ("neck_04", "head_05"))
+        if tot <= 0 or cab / tot < 0.9:
+            continue
+        for i in ids:
+            for g in list(me.vertices[i].groups):
+                malla.vertex_groups[g.group].remove([i])
+            cuello.add([i], 1.0, "REPLACE")
+        hechos += len(ids)
+    return hechos
+
+
+# El ayudante de cada manopla: hijo de la mano, con el reposo del nudillo del dedo medio, y
+# gira MANOPLA_SIGUE de lo que gira ese dedo (como el de la axila).
+MANOPLA_DE = {"L": ("hand.L_011", "middle_proximal.L_018"), "R": ("hand.R_027", "middle_proximal.R_034")}
+MANOPLA_SIGUE = 0.5
+
+
+def _huesos_manopla(arm):
+    """Un hueso por mano para la manopla (`manopla.L/R`): rígida, pero al cerrar el puño se
+    acomoda sobre los nudillos. Pegada solo a la mano, el guante de los nudillos (que suben
+    al doblar los dedos) la atravesaba. Copy Transforms 0.5 en el mundo del dedo medio, que
+    el GLB hornea al exportar (export_force_sampling)."""
+    vl = bpy.context.view_layer
+    for o in bpy.data.objects:
+        o.select_set(False)
+    arm.select_set(True)
+    vl.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    for lado, (mano, dedo) in MANOPLA_DE.items():
+        nombre = f"manopla.{lado}"
+        if nombre in eb:
+            eb.remove(eb[nombre])
+        b = eb.new(nombre)
+        b.head, b.tail, b.roll = eb[dedo].head.copy(), eb[dedo].tail.copy(), eb[dedo].roll
+        b.parent = eb[mano]
+        b.use_deform = True
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for lado, (mano, dedo) in MANOPLA_DE.items():
+        pb = arm.pose.bones[f"manopla.{lado}"]
+        pb.rotation_mode = "QUATERNION"
+        for c in list(pb.constraints):
+            pb.constraints.remove(c)
+        c = pb.constraints.new("COPY_TRANSFORMS")
+        c.target, c.subtarget = arm, dedo
+        c.owner_space = c.target_space = "WORLD"
+        c.influence = MANOPLA_SIGUE
+
+
+def _manoplas_rigidas(malla):
+    """Las manoplas doradas de los nudillos (en cada mano la placa, de dos capas, y sus
+    tres remaches, de tres piezas cada uno) son metal: van rígidas, todas con su hueso
+    `manopla.L/R` (ver _huesos_manopla). Traían ~75 % de la mano y el resto de los dedos,
+    así que se doblaban con ellos como guante (Oscar, 2026-12-01: "son como unas
+    manoplas"). Se reconocen como las piezas chicas (hasta 60 vértices) frente a la mano,
+    casi todas con su peso (o ya con el de su manopla)."""
+    me = malla.data
+    isla, miembros = _islas_de(me)
+    gn = {g.index: g.name for g in malla.vertex_groups}
+    B = malla.parent.data.bones if malla.parent else bpy.data.objects["Argus"].data.bones
+    P = [v.co for v in me.vertices]
+    hechos = {}
+    for lado, mano in (("L", "hand.L_011"), ("R", "hand.R_027")):
+        c0 = B[mano].head_local
+        suyo = (mano, f"manopla.{lado}")
+        grupo = malla.vertex_groups.get(f"manopla.{lado}") or malla.vertex_groups.new(name=f"manopla.{lado}")
+        n = 0
+        for k, ids in miembros.items():
+            if len(ids) > 60:
+                continue
+            lo, hi = _caja(P, ids)
+            if not 0.05 < ((lo + hi) / 2 - c0).length < 0.25:
+                continue
+            tot = sum(g.weight for i in ids for g in me.vertices[i].groups)
+            suya = sum(g.weight for i in ids for g in me.vertices[i].groups if gn[g.group] in suyo)
+            if tot <= 0 or suya / tot < 0.6:
+                continue
+            for i in ids:
+                for g in list(me.vertices[i].groups):
+                    malla.vertex_groups[g.group].remove([i])
+                grupo.add([i], 1.0, "REPLACE")
+            n += 1
+        hechos[lado] = n
+    return hechos
+
+
 def _cara_sin_cuello(malla, abajo=1.47, arriba=1.6):
     """La barbilla y los lados de la quijada acababan con la mitad de su peso en el
     cuello (la soldadura de costuras promedia la orilla de la cabeza con el collar,
@@ -1907,7 +2144,7 @@ def medir_desgarres(nombres, cada=2, umbral=0.025):
     return out
 
 
-def animar():
+def animar(solo=None):
     import acciones_lista as AL
     arm = bpy.data.objects["Argus"]
     malla = bpy.data.objects["Argus_malla"]
@@ -1915,7 +2152,7 @@ def animar():
     mod = malla.modifiers["Argus"]
     mod.show_viewport = False
     try:
-        return AL.animar(arm, malla)
+        return AL.animar(arm, malla, solo=solo)
     finally:
         mod.show_viewport = True
 
@@ -1979,7 +2216,8 @@ def main():
     if cmd in ("todo", "animar"):
         if cmd == "animar":
             bpy.ops.wm.open_mainfile(filepath=BLEND)
-        animar()
+        # animar IdleComer,Saludo: solo esas (las demás se quedan como están en el .blend)
+        animar(argv[1].split(",") if cmd == "animar" and len(argv) > 1 else None)
         guardar()
     if cmd in ("todo", "exportar"):
         if cmd == "exportar":
@@ -2012,6 +2250,17 @@ def main():
     if cmd == "fotos_cara":
         bpy.ops.wm.open_mainfile(filepath=BLEND)
         fotos_cara(argv[1])
+    if cmd == "manoplas_reposo":
+        bpy.ops.wm.open_mainfile(filepath=BLEND)
+        print("MANOPLAS_REPOSO", json.dumps(manoplas_reposo()))
+        guardar()
+    if cmd == "rigidos":
+        # el aro del cuello y las manoplas, sobre el .blend de trabajo (sin rehacer el rig)
+        bpy.ops.wm.open_mainfile(filepath=BLEND)
+        malla = bpy.data.objects["Argus_malla"]
+        _huesos_manopla(bpy.data.objects["Argus"])
+        print("ARO_RIGIDO", _aro_rigido(malla), "MANOPLAS", _manoplas_rigidas(malla))
+        guardar()
     if cmd == "revisar":
         bpy.ops.wm.open_mainfile(filepath=BLEND)
         print("ERRORES", json.dumps(revisar_rehorneado()))

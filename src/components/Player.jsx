@@ -30,7 +30,7 @@ import {
   LASER_ARM_YAW, laserReachFor,
 } from '../lib/laserPose.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from '../lib/characterColors.js'
-import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
 import { telaDe } from '../lib/telaProp.js'
 import { crearApartaManos } from '../lib/apartaManos.js'
 import { crearConstructorTela, colocarTela, pasoTela as pasoTelaSuelta, escribirTela, normalesDeMalla, bajoDe } from '../lib/telaSuelta.js'
@@ -44,7 +44,7 @@ const CLIP_CORRER = 'Correr'
 const RUN_TIMESCALE = 1.25
 // Fase del pie izquierdo al pisar: walk (cuadro 11 de 41) y correr (cuadro 1 de 21),
 // para que al cambiar de uno a otro las piernas sigan en el mismo paso.
-const FASE_PISA_WALK = 10 / 40
+const FASE_PISA_WALK = CAMINAR_DEL_JUEGO?.fasePisa ?? 10 / 40
 const FASE_PISA_CORRER = 0
 import { applyCharacterSkinShader, materialTakesSkin, skinLineColor, SKIN_LINE_COLOR_EVENT, getSkinForcedColors, getCurrentSkinMode } from '../lib/skinShaders.js'
 import LlamaMano from './fx/LlamaMano.jsx'
@@ -288,6 +288,12 @@ export default function Player({
   useFrame(() => tickPantallaMochila())
   const correrGltf = useGLTF(URL_CORRER, true)
   const idleGltf = useGLTF(URL_IDLE, true)
+  // la caminata de prueba (CAMINAR_DEL_JUEGO en accesoriosEstado.js); sin prueba, pide el correr otra vez (ya en caché)
+  const caminarGltf = useGLTF(CAMINAR_DEL_JUEGO?.url || URL_CORRER, true)
+  // el idle de prueba (IDLE_DEL_JUEGO), igual
+  const idlePruebaGltf = useGLTF(IDLE_DEL_JUEGO?.url || URL_CORRER, true)
+  // y la carrera de prueba (CORRER_DEL_JUEGO)
+  const correrPruebaGltf = useGLTF(CORRER_DEL_JUEGO?.url || URL_CORRER, true)
   // la cobijita de la siesta (lib/siestaSkulley.js): con lo demás, para que el warm-up compile su material
   const cobijaGltf = useGLTF(URL_COBIJA, true)
   // y la guitarra del solo: con lo demás, para que se le ponga el toon, el contorno y la tinta al clonar
@@ -339,9 +345,10 @@ export default function Player({
   // PropertyBinding objects that reference specific skeleton nodes. When the scene
   // changes, stale bindings prevent animations from playing → T-pose.
   const animations = useMemo(
-    () => conClipsDelBlend(baseAnimations, idleGltf, correrGltf).map((clip) => clip.clone()),
+    () => conClipsDelBlend(baseAnimations, idleGltf, correrGltf, comoCaminata(caminarGltf), comoIdle(idlePruebaGltf),
+      comoCorrer(correrPruebaGltf)).map((clip) => clip.clone()),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [baseAnimations, idleGltf, correrGltf, originalScene],
+    [baseAnimations, idleGltf, correrGltf, caminarGltf, idlePruebaGltf, correrPruebaGltf, originalScene],
   )
 
   const { actions, mixer } = useAnimations(animations, scene)
@@ -7167,7 +7174,7 @@ export default function Player({
           const t = (walkAction?.time || 0) % d
           const tNorm = t / d
           const prev = prevWalkNormRef.current
-          const beats = [0.18, 0.68]
+          const beats = CAMINAR_DEL_JUEGO?.pasos || [0.18, 0.68]
           const hit = beats.some((p) => crossed(prev, tNorm, p))
           if (hit && footCooldownSRef.current <= 0) {
             playFootstep(nextIsRightRef.current)

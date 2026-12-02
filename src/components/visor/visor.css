@@ -1,0 +1,252 @@
+/* Visor de animaciones (idles.html, solo en desarrollo). Va aparte de index.css para que no
+   viaje al sitio. Usa las piezas de tinta del sitio: la placa azul con nombres impresos
+   (.nav-tinta__placa / __item), las teclas (.burbuja-vidrio, .tecla-amarilla) y el switch
+   blanco (.nav-tinta__placa--tecla --switch). */
+
+.visor {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #011d8a;
+  color: #ffffff;
+  font-family: var(--font-body);
+}
+.visor-lienzo { position: absolute !important; inset: 0; }
+
+/* Lo que sale en la captura */
+.visor-rotulo {
+  position: fixed;
+  left: 24px;
+  top: 18px;
+  max-width: calc(100vw - 600px);
+  pointer-events: none;
+}
+.visor-rotulo h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1em 0.45em;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(28px, 3.1vw, 46px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-shadow: 0 3px 0 #0a0510;
+}
+.visor-rotulo__cuadro { color: var(--amarillo); }
+.visor-rotulo p {
+  margin: 10px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.88);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+.visor-rotulo p b { font-weight: 800; color: #ffffff; }
+
+/* Personajes: la placa de la barra de secciones */
+.visor-personajes { position: fixed; top: 22px; right: 24px; }
+
+/* Los paneles de los lados: clips a la izquierda, cámaras a la derecha */
+.visor-panel {
+  position: fixed;
+  top: 118px;
+  bottom: 136px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  pointer-events: none;
+}
+.visor-panel--clips { left: 24px; width: 290px; }
+.visor-panel--tomas { right: 24px; width: 230px; }
+.visor-lista.nav-tinta__placa {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  max-height: 100%;
+  padding: 14px 10px 10px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #3d52c8 transparent;
+  pointer-events: auto;
+}
+.visor-item.nav-tinta__item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0.18em 0.75rem 0;
+  font-size: 1rem;
+  text-align: left;
+  animation: visor-entra 440ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 26ms);
+}
+.visor-item--toma.nav-tinta__item { justify-content: flex-start; }
+.visor-item__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visor-item__dato {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-top: -0.18em;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  opacity: 0.7;
+}
+.visor-item.es-activa .visor-item__dato { opacity: 0.85; }
+.visor-item .icono-tinta { margin-top: -0.18em; }
+/* entra con un brinco al cambiar de personaje (con translate, que no pelea con el
+   levantado de la tecla) */
+@keyframes visor-entra {
+  from { opacity: 0; translate: -16px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+.visor-panel--tomas .visor-item { animation-name: visor-entra-der; }
+@keyframes visor-entra-der {
+  from { opacity: 0; translate: 16px 0; }
+  to { opacity: 1; translate: 0 0; }
+}
+.visor-espera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 8px 14px;
+  font-size: 1rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: center;
+}
+.visor-espera img { width: 112px; height: auto; }
+
+/* La barra de abajo */
+.visor-barra {
+  position: fixed;
+  left: 24px;
+  right: 24px;
+  bottom: 34px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px 12px;
+  border-radius: 20px;
+  background: #18205a;
+}
+.visor-transporte { display: flex; flex: none; align-items: center; gap: 10px; }
+.visor-tecla.burbuja-vidrio {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+}
+.visor-tecla--grande.burbuja-vidrio { width: 64px; height: 64px; border-radius: 16px; }
+.visor-tecla.burbuja-vidrio:disabled { cursor: default; }
+
+.visor-linea {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 60px;
+  padding: 0 14px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.visor-linea__pista {
+  position: relative;
+  width: 100%;
+  height: 18px;
+  border: 2px solid #0a0510;
+  border-radius: 9999px;
+  background: #0a0510;
+}
+.visor-linea__hecho {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 9999px;
+  background: var(--amarillo);
+}
+.visor-linea__marca {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  width: 2px;
+  height: 5px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.visor-linea__marca.es-rotulo { height: 9px; background: rgba(255, 255, 255, 0.9); }
+.visor-linea__marca i {
+  position: absolute;
+  top: calc(9px + 4px + 18px + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+}
+.visor-linea__cabeza {
+  position: absolute;
+  top: 50%;
+  width: 22px;
+  height: 34px;
+  border: 2px solid #0a0510;
+  border-radius: 9px;
+  background: #ffffff;
+  box-shadow: 0 4px 0 0 #0a0510;
+  transform: translate(-50%, calc(-50% - 3px));
+  pointer-events: none;
+}
+.visor-linea:active .visor-linea__cabeza { box-shadow: 0 1px 0 0 #0a0510; transform: translate(-50%, -50%); }
+
+.visor-cuenta {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 108px;
+  letter-spacing: 0.03em;
+}
+.visor-cuenta b { font-weight: 400; font-size: 34px; line-height: 1; color: var(--amarillo); }
+.visor-cuenta span { font-size: 17px; color: rgba(255, 255, 255, 0.7); }
+.visor-vel { flex: none; }
+.visor-vel .nav-tinta__item { min-width: 46px; justify-content: center; font-size: 1rem; }
+
+.visor-atajos {
+  position: fixed;
+  right: 0;
+  bottom: 8px;
+  left: 0;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+@media (max-width: 1180px) {
+  .visor-panel--clips { width: 240px; }
+  .visor-panel--tomas { width: 190px; }
+  .visor-rotulo { max-width: calc(100vw - 48px); }
+  .visor-personajes { top: auto; bottom: 120px; right: 50%; transform: translateX(50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .visor-item.nav-tinta__item { animation: none; }
+}

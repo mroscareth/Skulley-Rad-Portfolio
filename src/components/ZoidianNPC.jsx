@@ -35,7 +35,10 @@ import { registrarPersonaje } from '../lib/retratoDialogo.js'
 //
 // El modelo se AUTO-CENTRA por bounding box: pies en y=0, centrado en X/Z.
 
-const ZOIDIAN_URL = `${import.meta.env.BASE_URL}3dmodels/zoidian_rig.glb`
+// Si se vuelve a exportar (scripts/argus/armar_argus.py), subir la versión: va en la URL y
+// sin ella el navegador y el CDN seguían dando el GLB de antes.
+const VERSION_ARGUS = 7
+const ZOIDIAN_URL = `${import.meta.env.BASE_URL}3dmodels/zoidian_rig.glb?v=${VERSION_ARGUS}`
 // Hueso de la cabeza. Lo usan el head-tracking y el encuadre del retrato.
 export const ZOIDIAN_HEAD_BONE = 'head_05'
 const ZOIDIAN_NECK_BONE = 'neck_04'
@@ -249,7 +252,8 @@ const CARA_CLIP = {
 // Hacia dónde mira cada clip (si no, sigue a Skulley o pasea la mirada):
 // [desde, hasta, 'esfera' | [yaw, pitch] en radianes respecto a su frente].
 const MIRADA_CLIP = {
-  IdleComer: [[0.25, 1.3, [-0.3, 0.6]], [1.3, 4.5, 'esfera'], [8.1, 8.6, [0, 0.4]]],
+  // la esfera baja flotando del cielo desde el cuadro 8: la sigue con los ojos desde ahí
+  IdleComer: [[0.3, 4.5, 'esfera'], [8.1, 8.6, [0, 0.4]]],
   IdleMirar: [[0.4, 1.9, [-0.45, 0.05]], [2.2, 3.2, [0.45, 0.0]], [3.2, 4.4, [0.2, 0.45]]],
   IdleImpaciente: [[0.4, 2.1, [0.3, -0.4]], [2.5, 3.0, [0.0, 0.3]], [4.6, 5.6, [0.0, -0.05]]],
 }
@@ -297,7 +301,8 @@ function valorExpr(nombre, k) {
 //   escribe, mueve la quijada y gesticula (clip Hablar).
 // `variedad`: idles de variedad cada tanto (en el retrato no).
 // `pitchMax`: cuánto puede levantar la cabeza (rad).
-export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColor = '#000000', pushRef = null, onMeasured, toon = null, pitchMax = 0.45, ctrlRef = null, hablaRef = null, variedad = false, dialogoRef = null, quemaRef = null, retrato = null }) {
+// `congelaRef`: { clip, t } deja ese clip quieto en ese segundo (el visor de animaciones).
+export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColor = '#000000', pushRef = null, onMeasured, toon = null, pitchMax = 0.45, ctrlRef = null, hablaRef = null, variedad = false, dialogoRef = null, quemaRef = null, retrato = null, congelaRef = null }) {
   const groupRef = useRef()
   const { scene: srcScene, animations } = useGLTF(ZOIDIAN_URL, true, true, extendGLTFLoaderKTX2)
 
@@ -663,9 +668,12 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
       // la escena del trato manda la acción de cada renglón: va aunque haya otra
       // reacción encima
       forzar: (nombre) => { if (clips[nombre]) cambiar.current(nombre) },
+      acciones: clips,
+      escena: cloned,
+      alto: fit.height,
     }
     return () => { if (ctrlRef) ctrlRef.current = null }
-  }, [ctrlRef])
+  }, [ctrlRef, clips, cloned, fit])
 
 
   useFrame((state, delta) => {
@@ -709,7 +717,7 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
       b.position.copy(b.userData.__mixP)
     }
     // Desarrollo: window.__argusCongela = { clip, t } deja un clip quieto en un segundo
-    const congela = import.meta.env.DEV && typeof window !== 'undefined' ? window.__argusCongela : null
+    const congela = congelaRef?.current || (import.meta.env.DEV && typeof window !== 'undefined' ? window.__argusCongela : null)
     if (congela && clips[congela.clip]) {
       const act = clips[congela.clip]
       if (e.congelado !== congela.clip) {
