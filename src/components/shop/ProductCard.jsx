@@ -11,7 +11,7 @@ import MediaProducto from './MediaProducto.jsx'
 import CintaProducto from './CintaProducto.jsx'
 import { AZUL_CYBORG } from './cyborgAzul.js'
 
-// Skulley Cyborg en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
+// Mecha-Skulley en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
 const SkulleyCyborg3D = lazy(() => import('./SkulleyCyborg3D.jsx'))
 
 const AUTOPLAY_MS = 2800       // autoplay continuo (en reposo)

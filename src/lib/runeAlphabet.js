@@ -33,8 +33,11 @@ export function runeCell(ch) {
 
 // Atlas de distancia de las 26 mayúsculas para los shaders (portales, láser).
 // Cada casilla es la caja de la runa (4 × 6) con `pad` de aire; la distancia va
-// en unidades de la runa, de -range (adentro) a +range (afuera).
-export const RUNE_ATLAS = { file: 'rune-atlas.png', cols: 6, rows: 5, cellW: 6, cellH: 8, pad: 1, range: 1.5, ppu: 12 }
+// en unidades de la runa, de -range (adentro) a +range (afuera). Después de la Z,
+// en la casilla `ll`, la ligadura LL (2026-12-02: SKULLEY en el cráneo de la Cyborg
+// Mecha; con dos L sueltas no es como se escribe en el sitio). `version` va en la
+// URL del atlas: súbela si cambia lo que trae.
+export const RUNE_ATLAS = { file: 'rune-atlas.png', cols: 6, rows: 5, cellW: 6, cellH: 8, pad: 1, range: 1.5, ppu: 12, ll: 26, version: 2 }
 
 // Los tres pesos de la fuente: el mismo pincel, más delgado o más cargado.
 export const FONT_WEIGHTS = [

@@ -135,10 +135,12 @@ void main(){
     // CYBORG — el cromo de caricatura en bandas, con un reflejo que pasea, y manchas
     // de óxido (mismo lenguaje que skinShaders modo 9).
     float ry = uv.y + 0.22*sin(uv.x*2.2 + t*0.6);
-    vec3 met = ry > 0.35 ? vec3(0.74,0.78,0.84) : (ry > -0.02 ? vec3(0.44,0.47,0.53) : (ry > -0.26 ? vec3(0.13,0.14,0.17) : vec3(0.31,0.32,0.35)));
+    // azul grisáceo, con su línea de brillo en el horizonte
+    vec3 met = ry > 0.35 ? vec3(0.70,0.78,0.88) : (ry > 0.03 ? vec3(0.40,0.47,0.57) : (ry > -0.03 ? vec3(0.86,0.91,0.97) : (ry > -0.26 ? vec3(0.11,0.14,0.21) : vec3(0.27,0.32,0.40))));
     float n = vnoise(vec3(uv*2.2, 1.0))*0.55 + vnoise(vec3(uv*5.0 + 3.7, 2.0))*0.3 + vnoise(vec3(uv*12.0 + 9.1, 3.0))*0.15;
     float ox = step(0.62, n), ori = step(0.59, n) - ox;
     vec3 cafe = mix(vec3(0.24,0.085,0.03), vec3(0.42,0.16,0.045), step(0.62, vnoise(vec3(uv*9.0 + 17.0, 4.0))));
+    cafe = mix(cafe, vec3(0.70,0.40,0.13), step(0.8, vnoise(vec3(uv*24.0 + 5.0, 5.0))));
     col = mix(mix(met, vec3(0.66,0.27,0.06), ori), cafe, ox);
     col = pow(col, vec3(1.0/2.2));
   }

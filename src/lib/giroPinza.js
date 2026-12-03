@@ -8,11 +8,13 @@ import * as THREE from 'three'
 // tantito, se asienta y espera), pellizca cuatro veces seguidas y rápido, y baja.
 //
 // Nunca toca los huesos que mueve la animación: ponerCyborg (accesorios.js) separa las dos quijadas de la pinza
-// (`islasQuijadas`: cada una es un tubo en C, una isla de la malla) y aquí se cuelgan huesos propios: `cyborg_codo`
-// del antebrazo, `cyborg_muneca` de la mano y un perno por quijada, hijo de la muñeca, donde su tubo sale del canto de
-// la rótula. El antebrazo de metal, la rótula y las quijadas van rígidos al 100 % con esos huesos. El codo no suma un
-// ángulo: apunta el antebrazo a una dirección del cuerpo (`apunta`), porque el idle funky ya dobla el codo al tronar
-// los dedos y con un ángulo fijo encima la pinza acababa junto al hombro. La pinza gira sobre el eje Y de la mano, que
+// (`islasQuijadas`: cada una es un tubo en C, una isla de la malla) y aquí se cuelgan huesos propios: `cyborg_muneca`
+// de la mano (el giro) y un perno por quijada, hijo de la muñeca, donde su tubo sale del canto de la rótula; la rótula
+// y las quijadas van rígidas al 100 % con ellos. El brazo sí se mueve con sus huesos de verdad (el antebrazo y la mano,
+// después de la animación, y `restaurar` los regresa antes de la siguiente), así la manga de la chamarra, el hoodie o
+// la inflada y las muñequeras lo siguen. El codo no suma un ángulo: apunta el antebrazo a una dirección del cuerpo
+// (`apunta`), porque el idle funky ya dobla el codo al tronar los dedos y con un ángulo fijo encima la pinza acababa
+// junto al hombro. La pinza gira sobre el eje Y de la mano, que
 // va a lo largo de ella y pasa a menos de medio cm de su centro; las quijadas abren en su plano.
 //
 // Medido en el idle funky (la pinza y el cuerpo con su piel real, en muchos momentos del idle): arriba, girando en
@@ -139,9 +141,6 @@ export function prepararGiroPinza(escena, { brazo, pinza, quijadas = [], bisagra
   if (!antebrazo || !mano) return null
   const iMano = pinza.skeleton.bones.indexOf(mano)
   const manoInv = pinza.skeleton.boneInverses[iMano].clone()
-  const codo = new THREE.Bone()
-  codo.name = 'cyborg_codo'
-  antebrazo.add(codo)
   const muneca = new THREE.Bone()
   muneca.name = 'cyborg_muneca'
   mano.add(muneca)
@@ -152,7 +151,6 @@ export function prepararGiroPinza(escena, { brazo, pinza, quijadas = [], bisagra
     const invs = malla.skeleton.boneInverses.map((m, k) => (k === i && inv ? inv.clone() : m.clone()))
     malla.bind(new THREE.Skeleton(huesos, invs), malla.bindMatrix.clone())
   }
-  cambia(brazo, antebrazo, codo)
   cambia(pinza, mano, muneca)
   const bis = []
   for (const q of quijadas) {
@@ -166,7 +164,7 @@ export function prepararGiroPinza(escena, { brazo, pinza, quijadas = [], bisagra
     cambia(q, mano, hueso, new THREE.Matrix4().makeTranslation(-b.pie.x, -b.pie.y, -b.pie.z).multiply(manoInv))
     bis.push({ hueso, eje: b.eje, signo: b.signo })
   }
-  const giro = crearGiroPinza({ escena, antebrazo, codo, muneca, mano, pinza, bis, manoReposo: { p: mano.position.clone(), q: mano.quaternion.clone() } })
+  const giro = crearGiroPinza({ escena, antebrazo, muneca, mano, pinza, bis, manoReposo: { p: mano.position.clone(), q: mano.quaternion.clone() } })
   escena.userData.giroPinza = giro
   // en desarrollo: window.__giroPinza.at(-1).ya() hace el gesto en cuanto pueda
   if (import.meta.env.DEV && typeof window !== 'undefined') (window.__giroPinza ||= []).push(giro)
@@ -202,14 +200,12 @@ function coreografia(vueltas, sentido) {
   return { tramos, fin: t, aterriza, vuelta: 4 * vueltas * G.paso * sentido }
 }
 
-function crearGiroPinza({ escena, antebrazo, codo, muneca, mano, pinza, bis, manoReposo }) {
+function crearGiroPinza({ escena, antebrazo, muneca, mano, pinza, bis, manoReposo }) {
   const G = GIRO_PINZA
   const st = { espera: al(...G.primeraS), g: null, abre: 0, giro: 0, q: 0, retraso: 0, pendiente: null }
-  const qL = new THREE.Quaternion(), qS = new THREE.Quaternion(), qA = new THREE.Quaternion(), qF = new THREE.Quaternion(), qM = new THREE.Quaternion()
-  const dir = new THREE.Vector3(), apunta = new THREE.Vector3(...GIRO_PINZA.apunta).normalize(), pM = new THREE.Vector3()
+  const qL = new THREE.Quaternion(), qS = new THREE.Quaternion(), qA = new THREE.Quaternion(), qF = new THREE.Quaternion()
+  const dir = new THREE.Vector3(), apunta = new THREE.Vector3(...GIRO_PINZA.apunta).normalize()
   const I = new THREE.Quaternion()
-  const G4 = new THREE.Matrix4()
-  const Hl = new THREE.Matrix4(), Hi = new THREE.Matrix4(), L = new THREE.Matrix4(), R = new THREE.Matrix4(), M = new THREE.Matrix4()
   const uno = new THREE.Vector3(1, 1, 1)
 
   const nuevo = () => ({ t: 0, ...coreografia(Math.random() < G.dosVueltas ? 2 : 1, Math.random() < 0.5 ? 1 : -1) })
@@ -224,19 +220,34 @@ function crearGiroPinza({ escena, antebrazo, codo, muneca, mano, pinza, bis, man
 
   // st.abre va de 0 a 1: cuánto apunta el antebrazo a `apunta` y se endereza la muñeca (en desarrollo,
   // __giroPinzaPose = { w, giro, q } lo fija, con los ángulos en grados)
+  // Lo que la animación dejó en el antebrazo y la mano, para regresarlo antes de que vuelva a correr (`restaurar`):
+  // el gesto los mueve de verdad, así la manga de la chamarra, el hoodie o la inflada y las muñequeras los siguen
+  // (Oscar: "no toma en cuenta los props"; con un hueso propio solo se movía el antebrazo de metal). Igual que la
+  // patada y el láser en Player: si un cuadro el mixer no corre, no se acumula.
+  const guarda = { puesta: false, qA: new THREE.Quaternion(), qM: new THREE.Quaternion(), pM: new THREE.Vector3() }
+  const restaurar = () => {
+    if (!guarda.puesta) return
+    antebrazo.quaternion.copy(guarda.qA)
+    mano.quaternion.copy(guarda.qM)
+    mano.position.copy(guarda.pM)
+    guarda.puesta = false
+  }
   const aplicar = () => {
     const fija = import.meta.env.DEV && typeof window !== 'undefined' ? window.__giroPinzaPose : null
     if (fija) { st.giro = (fija.giro || 0) * GRADO; st.q = (fija.q || 0) * GRADO }
     const w = fija ? (fija.w || 0) : st.abre
     qS.setFromAxisAngle(Y, st.giro)
     for (const b of bis) b.hueso.quaternion.setFromAxisAngle(b.eje, b.signo * st.q)
-    if (w <= 0) {
-      codo.quaternion.copy(I)
-      muneca.position.set(0, 0, 0)
-      muneca.quaternion.copy(qS)
-      muneca.scale.copy(uno)
-      return
-    }
+    // la pinza solo gira (el brazo lo lleva la mano)
+    muneca.position.set(0, 0, 0)
+    muneca.quaternion.copy(qS)
+    muneca.scale.copy(uno)
+    if (w <= 0) return
+    restaurar()
+    guarda.qA.copy(antebrazo.quaternion)
+    guarda.qM.copy(mano.quaternion)
+    guarda.pM.copy(mano.position)
+    guarda.puesta = true
     // el antebrazo (su eje Y) hacia `apunta`, en su propio espacio, con la pose de este cuadro (la animación ya corrió)
     antebrazo.updateWorldMatrix(true, false)
     escena.updateWorldMatrix(false, false)
@@ -245,21 +256,17 @@ function crearGiroPinza({ escena, antebrazo, codo, muneca, mano, pinza, bis, man
     dir.applyQuaternion(qF.invert())
     qA.setFromUnitVectors(Y, dir.normalize())
     qL.slerpQuaternions(I, qA, w)
-    codo.quaternion.copy(qL)
-    // la pinza: en el espacio de la mano es Hl⁻¹ · L · H · el giro (L: el codo; H: la mano, enderezándose)
-    Hl.compose(mano.position, mano.quaternion, mano.scale)
-    Hi.copy(Hl).invert()
-    pM.lerpVectors(mano.position, manoReposo.p, w)
-    qM.slerpQuaternions(mano.quaternion, manoReposo.q, w)
-    R.compose(pM, qM, uno)
-    L.makeRotationFromQuaternion(qL)
-    M.multiplyMatrices(Hi, L).multiply(R).multiply(G4.makeRotationFromQuaternion(qS))
-    M.decompose(muneca.position, muneca.quaternion, muneca.scale)
+    antebrazo.quaternion.multiply(qL)
+    // y la muñeca se endereza, en línea con el antebrazo
+    mano.quaternion.slerp(manoReposo.q, w)
+    mano.position.lerp(manoReposo.p, w)
   }
 
   return {
     estado: st,
     ya() { st.espera = 0 },
+    /** Antes de que corra la animación de cada cuadro: regresa el antebrazo y la mano a como los dejó ella. */
+    restaurar,
     /**
      * Una vez por cuadro, después de la animación y antes de dibujar (prioridad 0 o menos). `activo`: Skulley quieto.
      * `ritmo` ({ t, fase, periodo, escala }): el idle y sus tiempos fuertes (el idle funky truena los dedos de la

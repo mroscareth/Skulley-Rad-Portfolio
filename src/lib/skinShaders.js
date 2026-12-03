@@ -15,6 +15,8 @@
 // shader activo (currentMode > 0).
 
 import { paletaInferno, linealDeHex } from './paletaFuego.js'
+import { estiloCyborg, COLORES_MECHA } from './paletaCyborg.js'
+import { RUNE_ATLAS } from './runeAlphabet.js'
 
 // Las bandas del fuego de Inferno (paletaFuego.js), en lineal: un solo juego de
 // uniforms compartido por todos los materiales, así cambiar de llamas rojas a
@@ -35,11 +37,70 @@ export function ponPaletaInferno(paleta) {
 }
 ponPaletaInferno(paletaInferno())
 
+// La variante de la Cyborg (paletaCyborg.js): Rusted (0) o Mecha (1) con sus tres colores, en lineal, y el atlas de
+// las runas que pinta en el cráneo (lo pone ponerCyborg, que ya trae three: este módulo va en el chunk de entrada).
+// Uniforms compartidos por todos los materiales: cambiar de variante o de color no compila nada.
+const CYBORG_UNIFORMS = {
+  uCyborgVar: { value: 0 },
+  uCyborgBase: { value: [0, 0, 0] },
+  uCyborgSec: { value: [0, 0, 0] },
+  uCyborgRunas: { value: [0, 0, 0] },
+  uRuneAtlas: { value: null },
+}
+// el Skulley Cyborg de la tienda (`modoFijo`) enseña siempre la Rusted, aunque quien visita traiga la Mecha
+const CYBORG_FIJO = { ...CYBORG_UNIFORMS, uCyborgVar: { value: 0 } }
+export function ponEstiloCyborg(estilo) {
+  CYBORG_UNIFORMS.uCyborgVar.value = estilo?.variante === 'mecha' ? 1 : 0
+  for (const [u, k] of [['uCyborgBase', 'base'], ['uCyborgSec', 'sec'], ['uCyborgRunas', 'runas']]) {
+    const v = linealDeHex(estilo?.[k] || COLORES_MECHA[k])
+    const d = CYBORG_UNIFORMS[u].value
+    d[0] = v[0]; d[1] = v[1]; d[2] = v[2]
+  }
+}
+ponEstiloCyborg(estiloCyborg())
+/** Uniforms propios de la variante para un visor de la tienda (`applyCharacterSkinShader(m, { modoFijo: 9, cyborg })`):
+ *  los colores de fábrica de la Mecha, no los de quien visita, y la variante que el visor cambie con
+ *  `uCyborgVar.value` (1 Mecha, 0 Rusted). El atlas es el mismo. */
+export function estiloCyborgFijo(variante = 'mecha') {
+  const u = (hex) => ({ value: linealDeHex(hex) })
+  return {
+    uCyborgVar: { value: variante === 'mecha' ? 1 : 0 },
+    uCyborgBase: u(COLORES_MECHA.base),
+    uCyborgSec: u(COLORES_MECHA.sec),
+    uCyborgRunas: u(COLORES_MECHA.runas),
+    uRuneAtlas: CYBORG_UNIFORMS.uRuneAtlas,
+  }
+}
+/** El atlas de las runas (runeAtlas.js, getRuneAtlas) para las que la Mecha pinta en el cráneo. */
+export function ponAtlasRunasSkin(textura) {
+  CYBORG_UNIFORMS.uRuneAtlas.value = textura || null
+}
+const fx = (n) => n.toFixed(1)
+
 // Declaraciones + helpers (van antes de main en el fragment).
 const GLSL_FRAG_HEAD = `
 varying vec3 vSkinObjPos;
 varying vec3 vSkinCharPos;
 varying vec3 vSkinRest; // reposo en el espacio del cuerpo (cm), si la malla trae aSkinRest; si no, 0
+varying vec2 vSkinZona; // de qué color va cada hueso en la Cyborg Mecha (x: secundario, y: cráneo; ponerReposoSkin)
+uniform float uCyborgVar;
+uniform vec3 uCyborgBase;
+uniform vec3 uCyborgSec;
+uniform vec3 uCyborgRunas;
+uniform sampler2D uRuneAtlas;
+// la distancia con signo a la runa cell (A = 0 … Z = 25) en su caja de 4 × 6 con la Y hacia abajo, en unidades de
+// la runa (runeAtlas.js, RUNE_ATLAS_GLSL)
+float skinRuneDist(float cell, vec2 g) {
+  vec2 local = clamp((g + ${fx(RUNE_ATLAS.pad)}) / vec2(${fx(RUNE_ATLAS.cellW)}, ${fx(RUNE_ATLAS.cellH)}), 0.0, 1.0);
+  float c = floor(cell + 0.5);
+  vec2 slot = vec2(mod(c, ${fx(RUNE_ATLAS.cols)}), floor(c / ${fx(RUNE_ATLAS.cols)}));
+  float v = texture2D(uRuneAtlas, (slot + local) / vec2(${fx(RUNE_ATLAS.cols)}, ${fx(RUNE_ATLAS.rows)})).r;
+  return (0.5 - v) * ${fx(2 * RUNE_ATLAS.range)};
+}
+// las palabras que la Mecha pinta en el cráneo, en celdas del atlas: SKULLEY (con la ligadura LL, como se escribe en
+// el sitio) y RAD
+const float CYB_SKULLEY[6] = float[6](18.0, 10.0, 20.0, ${fx(RUNE_ATLAS.ll)}, 4.0, 24.0);
+const float CYB_RAD[3] = float[3](17.0, 0.0, 3.0);
 uniform float uSkinTime;
 uniform float uSkinMode;
 uniform float uSkinAmount;
@@ -69,6 +130,9 @@ float skinVN(vec3 p){
 vec3 _skinEmissive = vec3(0.0);
 // Rugosidad que pide la skin por pixel (cyborg: el metal brilla y el óxido no); la usa metalnessmap_fragment.
 float _skinRough = 0.5;
+// Altura del relieve de la skin, en unidades de la vista (cyborg: óxido, picaduras, raspones); desvía la normal
+// después de normal_fragment_maps, así el banding toon pinta el relieve en bandas duras.
+float _skinAlt = 0.0;
 // Sparkle de 4 picos AFILADOS sobre un plano 2D (se usa en triplanar para el oro
 // → estrellas limpias en cualquier orientación de la malla, sin deformarse).
 // Una por celda, sparsas, con centro jittered cerca del centro de celda (la
@@ -289,46 +353,148 @@ if (uSkinMode > 0.5) {
     _skinEmissive = (_rimC * _grad * 0.22 + _rimC * _rimF * 0.55 + _rimC * _pulso * 0.3) * _emK;
   } else {
     // CYBORG — Skulley de metal (Oscar, 2026-12-02: "tipo robot, inspirado en Terminator: plateado, un poco
-    // oxidado de algunas partes"). El plateado es un cromo de caricatura: lo que refleja en bandas duras (la
-    // dirección reflejada en la vista: arriba el cielo claro, una franja oscura de horizonte y abajo el suelo
-    // medio), y el banding toon lo sombrea encima, con rayones finos. El óxido son manchas de filo roto: cuatro
-    // tonos en manchones con grano, picaduras, una orilla naranja que escurre en chorreados y motas sueltas
-    // alrededor (Oscar: "más detallada"). Todo se lee en la posición de REPOSO de cada vértice en el espacio del
-    // cuerpo (vSkinRest, el mismo en las 27 piezas y en las del prop de la skin: por pieza se cortaría en las
-    // uniones): con la del cuerpo ya posado el óxido resbalaba sobre él al moverse (Oscar: "se mueve"). El grano
-    // fino se apaga cuando un pixel ya mide más que él (fwidth), si no tiembla de lejos. Mate: el brillo duro
-    // solo cae en el metal.
+    // oxidado de algunas partes"; luego: "metal toon, un poco azul grisáceo; el óxido más ruidoso o granular y con
+    // relieve sin perder el efecto toon; algunos raspones con profundidad; la mitad de la cara del lado del ojo robot
+    // oxidada"). El metal es un cromo de caricatura azul grisáceo: lo que refleja en bandas duras (la dirección
+    // reflejada en la vista: arriba el cielo claro, una línea de brillo, una franja oscura de horizonte y abajo el
+    // suelo medio), y el banding toon lo sombrea encima. El óxido son manchas de filo roto con grano en tres tamaños,
+    // picaduras y granitos que se levantan, una orilla naranja que escurre en chorreados y motas sueltas; del lado
+    // del ojo robot (su izquierda, +x) hace una mancha grande de orilla rota. Los raspones son cortes cortos (donde
+    // un plano al azar corta la superficie), con el surco oscuro, el labio claro y, sobre el óxido, el metal a la
+    // vista. El relieve es una altura (_skinAlt) que desvía la normal antes de la luz (ver normal_fragment_maps),
+    // así el banding lo pinta en bandas duras y no se pierde el toon. Todo se lee en la posición de REPOSO de cada
+    // vértice en el espacio del cuerpo (vSkinRest, el mismo en las 27 piezas y en las del prop de la skin): con la
+    // del cuerpo ya posado resbalaba al moverse (Oscar: "se mueve"). Lo fino se apaga cuando un pixel ya mide más
+    // que él (fwidth), si no tiembla de lejos. El brillo duro cae en el metal y en los raspones, no en el óxido.
     vec3 _vV = isOrthographic ? vec3(0.0, 0.0, 1.0) : _sV;
-    float _ry = reflect(-_vV, _sN).y;
-    vec3 _met = _ry > 0.5 ? vec3(0.74, 0.78, 0.84)
-              : (_ry > 0.12 ? vec3(0.44, 0.47, 0.53)
-              : (_ry > -0.16 ? vec3(0.13, 0.14, 0.17) : vec3(0.31, 0.32, 0.35)));
     // sin aSkinRest (las piezas del desarme, sin skinning), cada pieza con su propia posición
     vec3 _q = dot(vSkinRest, vSkinRest) > 1.0 ? vSkinRest
             : ((vSkinCharPos.y == 100.0 && vSkinCharPos.x == 0.0) ? vSkinObjPos * 40.0 : vSkinCharPos);
-    float _cmPx = length(fwidth(_q));
+    float _cmPx = max(length(fwidth(_q)), 1e-4);
+    if (uCyborgVar > 0.5) {
+    // MECHA (Oscar, 2026-12-02, con sus referencias de robots de caricatura: "algunos huesos de un color, otros de
+    // otro, como si tuviéramos el color base y uno secundario, y que tenga runas pintadas en el cráneo"): plástico
+    // brillante liso, el color de cada hueso por vSkinZona (los pesos de su hueso, así el cambio cae en la
+    // articulación), runas pintadas y una junta grabada alrededor de la coronilla. Sin óxido ni raspones. Las runas
+    // salen del mismo atlas de las del sitio, en dos lugares que no tapan los picos, el ojo robot ni los tubos:
+    // SKULLEY en una banda que rodea la nuca y RAD en columna en la sien derecha, las dos de frente a quien ve.
+    float _esSec = step(0.5, vSkinZona.x);
+    float _esCraneo = step(0.5, vSkinZona.y) * (1.0 - _esSec);
+    vec3 _col = mix(uCyborgBase, uCyborgSec, _esSec);
+    vec2 _dc = _q.xz - vec2(0.0, 2.0);
+    // la banda: el ángulo desde la nuca, positivo hacia su derecha (de espaldas, la derecha de quien ve); seis cajas
+    // de 4.8 × 7.2 cm (1.2 cm por unidad) con avance de 4.9 unidades
+    float _sB = 1.2;
+    float _gxB = atan(-_dc.x, -_dc.y) * 22.0 / _sB + 14.25;
+    float _gyB = (155.0 - _q.y) / _sB;
+    float _slB = clamp(floor(_gxB / 4.9), 0.0, 5.0);
+    float _dB = skinRuneDist(CYB_SKULLEY[int(_slB)], vec2(_gxB - _slB * 4.9, _gyB));
+    // la columna: el ángulo desde su derecha (-x, un poco hacia atrás), positivo hacia el frente; cajas de
+    // 4.6 × 6.9 cm (1.15 cm por unidad) una arriba de otra
+    float _sC = 1.15;
+    float _gxC = (atan(_dc.x, _dc.y) + 1.75) * 22.0 / _sC + 2.0;
+    float _gyC = (163.5 - _q.y) / _sC;
+    float _slC = clamp(floor(_gyC / 6.9), 0.0, 2.0);
+    float _dC = skinRuneDist(CYB_RAD[int(_slC)], vec2(_gxC, _gyC - _slC * 6.9));
+    // pintadas un poco más gruesas que la fuente, con la orilla de un pixel
+    float _aaB = 0.75 * _cmPx / _sB, _aaC = 0.75 * _cmPx / _sC;
+    float _run = max(1.0 - smoothstep(-_aaB, _aaB, _dB - 0.14), 1.0 - smoothstep(-_aaC, _aaC, _dC - 0.14)) * _esCraneo;
+    // la junta de la coronilla: un surco de ~6 mm que se apaga de lejos
+    float _yS = abs(_q.y - 166.0);
+    float _seam = (1.0 - smoothstep(0.3 - _cmPx * 0.7, 0.3 + _cmPx * 0.7, _yS)) * _esCraneo
+                * (1.0 - smoothstep(0.6, 1.4, _cmPx * 1.6));
+    _col = mix(_col, uCyborgRunas, _run);
+    // el brillo del plástico: una banda clara donde la superficie refleja el cielo (como el cromo de la Rusted, pero
+    // del color de la pieza), en bandas duras
+    float _ryM = reflect(-_vV, _sN).y;
+    _col = mix(_col, min(_col * 0.45 + vec3(0.62), vec3(1.0)), step(0.62, _ryM) * 0.75);
+    _skinCol = mix(_col, _col * 0.25, _seam);
+    _skinRough = mix(0.26, 0.42, _run);
+    _skinAlt = -_seam * 0.14 * length(fwidth(vViewPosition)) / _cmPx;
+    } else {
     float _lod1 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 0.9);   // grano de ~1 cm
-    float _lod2 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 2.3);   // grano de ~4 mm
+    float _lod2 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 2.3);   // de ~4 mm
+    float _lod3 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 5.0);   // de ~2 mm
+    float _lodR = 1.0 - smoothstep(0.22, 0.55, _cmPx);         // los raspones (de 1 a 2 mm de ancho)
+
+    // el metal: cromo de caricatura azul grisáceo
+    float _ry = reflect(-_vV, _sN).y;
+    vec3 _met = _ry > 0.5 ? vec3(0.70, 0.78, 0.88)
+              : (_ry > 0.18 ? vec3(0.40, 0.47, 0.57)
+              : (_ry > 0.12 ? vec3(0.86, 0.91, 0.97)
+              : (_ry > -0.16 ? vec3(0.11, 0.14, 0.21) : vec3(0.27, 0.32, 0.40))));
+
+    // el óxido: manchas, más la media cabeza del lado del ojo robot
     float _mancha = skinVN(_q * 0.11) * 0.6 + skinVN(_q * 0.27 + 3.7) * 0.25 + skinVN(_q * 0.62 + 9.1) * 0.15;
     float _g1 = skinVN(_q * 0.9 + 5.3) - 0.5;
     float _g2 = skinVN(_q * 2.3 + 11.0) - 0.5;
-    float _ox = _mancha + (1.0 - smoothstep(20.0, 150.0, _q.y)) * 0.03 + _g1 * 0.09 * _lod1 + _g2 * 0.05 * _lod2;
-    float _oxido = step(0.68, _ox);
+    float _g3 = skinVN(_q * 5.5 + 17.0) - 0.5;
+    // una mancha grande alrededor del ojo robot (su izquierda: el centro del ojo en reposo, de cyborg.py OJO_C), de
+    // orilla rota (Oscar: "no quiero el 100 % de la mitad cubierto… que en la parte del ojo haya una mancha grande")
+    float _dOjo = length((_q - vec3(8.4, 146.0, 17.6)) * vec3(1.0, 0.85, 1.0))
+                + (skinVN(_q * 0.33 + 61.0) - 0.5) * 6.0 + _g1 * 1.6;
+    // (el centro es el del globo, metido en el cráneo: la piel de la cuenca queda a ~7 cm; la mancha llega a ~14)
+    float _media = 1.0 - smoothstep(12.5, 15.5, _dOjo);
+    float _ox = _mancha + (1.0 - smoothstep(20.0, 150.0, _q.y)) * 0.03 + _media * 0.45
+              + _g1 * 0.12 * _lod1 + _g2 * 0.08 * _lod2 + _g3 * 0.05 * _lod3;
+    // (con el grano más fuerte el umbral sube, para que cubra lo mismo que antes: "oxidado de algunas partes")
+    float _oxido = step(0.705, _ox);
     // la orilla naranja, y chorreados que escurren hacia abajo junto a las manchas
     float _chorro = skinVN(vec3(_q.x * 0.7, _q.y * 0.045, _q.z * 0.7) + 21.0) + _g1 * 0.08 * _lod1;
-    float _orilla = max(step(0.655, _ox) - _oxido, step(0.73, _chorro) * step(0.6, _mancha) * (1.0 - _oxido));
-    float _motas = step(0.84, skinVN(_q * 1.3 + 31.0)) * step(0.58, _mancha) * (1.0 - _oxido) * _lod1;
-    // adentro: café hondo, café, naranja y ocre en manchones con grano, y picaduras
-    float _t = skinVN(_q * 0.45 + 13.0) + _g1 * 0.5 * _lod1 + _g2 * 0.35 * _lod2;
+    float _orilla = max(step(0.68, _ox) - _oxido, step(0.73, _chorro) * step(0.6, max(_mancha, _media * 0.9)) * (1.0 - _oxido));
+    float _motas = step(0.84, skinVN(_q * 1.3 + 31.0)) * step(0.58, max(_mancha, _media)) * (1.0 - _oxido) * _lod1;
+    // adentro: café hondo, café, naranja y ocre con grano en tres tamaños; picaduras hondas y granitos que se levantan
+    float _t = skinVN(_q * 0.45 + 13.0) + _g1 * 0.6 * _lod1 + _g2 * 0.55 * _lod2 + _g3 * 0.45 * _lod3;
     vec3 _cafe = _t < 0.36 ? vec3(0.17, 0.06, 0.022)
                : (_t < 0.52 ? vec3(0.33, 0.12, 0.035)
                : (_t < 0.68 ? vec3(0.55, 0.23, 0.06) : vec3(0.70, 0.40, 0.13)));
-    _cafe = mix(_cafe, vec3(0.09, 0.035, 0.015), step(0.83, skinVN(_q * 1.6 + 41.0)) * _lod1);
-    // rayones en el metal: curvas de nivel de un ruido estirado a lo alto
-    float _rayon = (1.0 - step(0.016, abs(skinVN(_q * vec3(0.09, 0.55, 0.09) + 51.0) - 0.5))) * _lod1;
-    vec3 _metal = mix(_met, min(_met * 1.35 + 0.06, vec3(1.0)), _rayon * 0.7);
-    _skinCol = mix(mix(_metal, vec3(0.62, 0.26, 0.065), max(_orilla, _motas)), _cafe, _oxido);
-    _skinRough = mix(0.32, 1.0, max(max(_oxido, _orilla), _motas));
+    float _pica = step(0.8, skinVN(_q * 1.7 + 41.0)) * _lod1;
+    float _granito = step(0.8, skinVN(_q * 4.2 + 71.0)) * _lod2 * (1.0 - _pica);
+    _cafe = mix(_cafe, vec3(0.08, 0.03, 0.013), _pica);
+    _cafe = mix(_cafe, vec3(0.80, 0.50, 0.19), _granito);
+
+    // los raspones: segmentos cortos dibujados sobre la superficie, en la proyección que mejor la ve (la normal de
+    // reposo sale de las derivadas de la posición); uno de cada dos cuadros de dos rejillas, sin salirse del suyo
+    vec3 _nR = abs(normalize(cross(dFdx(_q), dFdy(_q)) + 1e-6));
+    vec2 _pl = _nR.x > _nR.y && _nR.x > _nR.z ? _q.zy : (_nR.y > _nR.z ? _q.xz : _q.xy);
+    float _eje = _nR.x > _nR.y && _nR.x > _nR.z ? 0.0 : (_nR.y > _nR.z ? 1.0 : 2.0);
+    float _ras = 0.0, _rasLabio = 0.0;
+    for (int k = 0; k < 2; k++) {
+      float _cel = k == 0 ? 9.0 : 14.0;
+      vec2 _ci = floor(_pl / _cel + float(k) * 0.41);
+      vec3 _rr = skinHash33(vec3(_ci, _eje * 13.0 + float(k) * 29.0 + 83.0));
+      if (_rr.z < 0.45) {
+        vec2 _c = (_ci - float(k) * 0.41 + 0.32 + 0.36 * _rr.xy) * _cel;
+        float _ang = skinHash31(vec3(_ci, _eje + float(k) * 3.0 + 191.0)) * 3.14159;
+        vec2 _d = vec2(cos(_ang), sin(_ang));
+        float _largo = mix(0.17, 0.28, _rr.y) * _cel;
+        vec2 _dp = _pl - _c;
+        float _s = clamp(dot(_dp, _d), -_largo, _largo);
+        float _dist = length(_dp - _d * _s);
+        // se afila hacia las puntas
+        float _ancho = mix(0.11, 0.24, _rr.x) * (1.0 - smoothstep(0.45, 1.0, abs(_s) / _largo) * 0.85);
+        float _u = _dist / max(_ancho, 1e-4);
+        _ras = max(_ras, 1.0 - smoothstep(0.6, 1.0, _u));
+        _rasLabio = max(_rasLabio, smoothstep(0.85, 1.1, _u) * (1.0 - smoothstep(1.1, 1.7, _u)));
+      }
+    }
+    _ras *= _lodR;
+    _rasLabio *= _lodR * (1.0 - _oxido);
+
+    vec3 _metal = mix(_met, min(_met * 1.3 + 0.08, vec3(1.0)), _rasLabio * 0.8);
+    vec3 _col = mix(mix(_metal, vec3(0.62, 0.26, 0.065), max(_orilla, _motas)), _cafe, _oxido);
+    // el surco: oscuro en el metal; en el óxido, el metal a la vista (claro)
+    vec3 _surco = mix(_met * 0.45, min(_met * 1.2 + 0.1, vec3(1.0)), _oxido);
+    _skinCol = mix(_col, _surco, _ras);
+    _skinRough = mix(mix(0.32, 1.0, max(max(_oxido, _orilla), _motas)), 0.3, _ras);
+
+    // el relieve (cm): el óxido se levanta con su grano, la orilla se descarapela, las picaduras y los raspones se
+    // hunden. A unidades de la vista con lo que mide un cm ahí (fwidth de la posición contra fwidth del reposo).
+    float _oxS = smoothstep(0.685, 0.725, _ox);
+    float _altCm = _oxS * (0.08 + (_g1 * 0.09 * _lod1 + _g2 * 0.08 * _lod2 + _g3 * 0.06 * _lod3) - _pica * 0.1 + _granito * 0.05)
+                 + _orilla * 0.035 - _ras * 0.13 + _rasLabio * 0.03;
+    _skinAlt = _altCm * length(fwidth(vViewPosition)) / _cmPx;
+    }
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, _skinCol, uSkinAmount);
 }
@@ -428,7 +594,7 @@ export function setActiveSkinShader(mode = 0, amount = 1, lineColor = [0, 0, 0],
 // `modoFijo`: el material lleva siempre esa skin, aparte de la activa (el Skulley Cyborg de la tienda, 2026-12-02:
 // enseñarla no le cambia la skin a quien visita). No entra a `liveUniforms`: su `uSkinTime` lo avanza quien lo dibuja
 // (material.userData.__skinUniforms).
-export function applyCharacterSkinShader(material, { ligera = false, modoFijo = 0 } = {}) {
+export function applyCharacterSkinShader(material, { ligera = false, modoFijo = 0, cyborg = null } = {}) {
   if (!material || !material.isMaterial) return material
   if (material.userData && material.userData.__skinShaded) return material
 
@@ -454,17 +620,18 @@ export function applyCharacterSkinShader(material, { ligera = false, modoFijo = 
     // Las piezas de metal de la skin Cyborg cuelgan de la raíz de la escena y no adentro de los nodos a 0.01:
     // su escala lleva su posición al mismo espacio del cuerpo (accesorios.js, ponerCyborg)
     shader.uniforms.uSkinCharEscala = { value: material.userData?.skinCharEscala || 1.0 }
-    Object.assign(shader.uniforms, FUEGO_UNIFORMS)
+    // `cyborg`: los uniforms de la variante de un visor de la tienda (estiloCyborgFijo)
+    Object.assign(shader.uniforms, FUEGO_UNIFORMS, modoFijo ? (cyborg || CYBORG_FIJO) : CYBORG_UNIFORMS)
     // Vertex: varying de posición local (rest pose) y la del cuerpo ya posado.
     // `position` va normalizada por pieza (GLB cuantizado), pero las 27 mallas
     // cuelgan de la raíz con la misma escala, así que después del skinning
     // `transformed` queda en un solo espacio para todo Skulley (cm del GLB, con
     // los pies en ~0). Las piezas del desarme ya no llevan skinning: van a
     // media altura.
-    shader.vertexShader = 'varying vec3 vSkinObjPos;\nvarying vec3 vSkinCharPos;\nvarying vec3 vSkinRest;\nattribute vec3 aSkinRest;\nuniform float uSkinCharEscala;\n' + shader.vertexShader
+    shader.vertexShader = 'varying vec3 vSkinObjPos;\nvarying vec3 vSkinCharPos;\nvarying vec3 vSkinRest;\nvarying vec2 vSkinZona;\nattribute vec3 aSkinRest;\nattribute vec2 aSkinZona;\nuniform float uSkinCharEscala;\n' + shader.vertexShader
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n\tvSkinObjPos = position;\n\tvSkinRest = aSkinRest;'
+      '#include <begin_vertex>\n\tvSkinObjPos = position;\n\tvSkinRest = aSkinRest;\n\tvSkinZona = aSkinZona;'
     )
     shader.vertexShader = shader.vertexShader.replace(
       '#include <skinning_vertex>',
@@ -501,6 +668,22 @@ export function applyCharacterSkinShader(material, { ligera = false, modoFijo = 
         } else {
           roughnessFactor = (uSkinMode > 4.5) ? 0.18 : 1.0; // slime glossy / inferno mate
         }
+      }`
+    )
+    // Relieve procedural (cyborg): la normal se desvía con la derivada de pantalla de la altura, como un bump map
+    // (perturbNormalArb de three) pero sin textura
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+      if (uSkinMode > 8.5) {
+        vec3 _bsx = dFdx(-vViewPosition);
+        vec3 _bsy = dFdy(-vViewPosition);
+        vec2 _bdh = vec2(dFdx(_skinAlt), dFdy(_skinAlt));
+        vec3 _br1 = cross(_bsy, normal);
+        vec3 _br2 = cross(normal, _bsx);
+        float _bdet = dot(_bsx, _br1) * faceDirection;
+        vec3 _bgrad = sign(_bdet) * (_bdh.x * _br1 + _bdh.y * _br2);
+        normal = normalize(abs(_bdet) * normal - _bgrad);
       }`
     )
     // Emissive: inferno/slime/poltergeist suman su glow a totalEmissiveRadiance

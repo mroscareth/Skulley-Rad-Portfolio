@@ -1261,7 +1261,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
       const src = Array.isArray(obj.material) ? obj.material : [obj.material]
       const out = src.map((m) => {
         // la pantalla de la mochila de Argus lleva su shader y uniforms compartidos (accesorios.js): tal cual
-        if (!m?.clone || m.userData?.pantallaMochila) return m
+        if (!m?.clone || m.userData?.pantallaMochila || m.userData?.materialPropio) return m
         const mm = m.clone()
         try {
           mm.envMapIntensity = 0.5
@@ -2486,6 +2486,8 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
     } catch { }
     // los cordones del hoodie se mecen (con los brazos ya donde van)
     for (const m of pr.mallas) if (m.userData.cordones) try { pasoCordones(m, dt, vivo) } catch { }
+    // los tubos de la nuca de la Cyborg siguen al cuello y la cabeza (lib/tubosCyborg.js)
+    try { cloned.userData.tubosCyborg?.paso() } catch { }
     if (b) {
       const tela = telaDe(b)
       try {

@@ -14,7 +14,9 @@ import SkinChip from './SkinChip.jsx'
 import ColorWell from './ColorWell.jsx'
 import SkinCarousel from './SkinCarousel.jsx'
 import { PALETAS_INFERNO, varianteInferno } from '../lib/paletaFuego.js'
-import { cambiarVarianteInferno } from '../lib/characterSkin.js'
+import { cambiarVarianteInferno, cambiarEstiloCyborg } from '../lib/characterSkin.js'
+import { estiloCyborg, COLORES_MECHA, CYBORG_ESTILO_EVENT } from '../lib/paletaCyborg.js'
+import { getSkin } from '../lib/skinRegistry.js'
 import { ACCESORIOS, ACCESORIOS_EVENT, LOGRO_DE_PROP, getAccesorios, setAccesorio, propDesbloqueado } from '../lib/accesoriosEstado.js'
 import { ACHIEVEMENTS } from '../lib/achievementsCatalog.js'
 import { misionesAbiertas } from '../lib/misionesOfrenda.js'
@@ -68,6 +70,63 @@ function SelectorFuego({ skinId, lang }) {
     </div>
   )
 }
+
+// Las dos variantes de la Cyborg (Oscar, 2026-12-02), como las llamas de Inferno: Rusted (el metal con óxido) y
+// Mecha (plástico en dos colores con runas en el cráneo), cada una con su muestra; con Mecha salen abajo sus tres
+// colores (base, secundario y runas).
+function useEstiloCyborg() {
+  const [estilo, setEstilo] = useState(estiloCyborg)
+  useEffect(() => {
+    const on = (e) => setEstilo(e?.detail ? { ...e.detail } : estiloCyborg())
+    window.addEventListener(CYBORG_ESTILO_EVENT, on)
+    return () => window.removeEventListener(CYBORG_ESTILO_EVENT, on)
+  }, [])
+  return estilo
+}
+
+function SelectorCyborg({ lang, estilo }) {
+  const opciones = [
+    { id: 'oxido', label: 'Rusted', fondo: getSkin('cyborg')?.swatch },
+    { id: 'mecha', label: 'Mecha', fondo: `linear-gradient(135deg, ${estilo.base} 0% 50%, ${estilo.sec} 50% 100%)` },
+  ]
+  const escoge = (id) => {
+    if (id === estilo.variante) return
+    try { playSfx('click', { volume: 1.0 }) } catch { }
+    cambiarEstiloCyborg({ variante: id })
+  }
+  return (
+    <div className="flex flex-col items-center gap-1.5" role="group" aria-label={lang === 'es' ? 'Variante' : 'Variant'}>
+      <div className="flex gap-2">
+        {opciones.map((o) => {
+          const puesto = o.id === estilo.variante
+          return (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => escoge(o.id)}
+              onMouseEnter={() => { try { playSfx('hover', { volume: 0.9 }) } catch { } }}
+              aria-pressed={puesto}
+              className="flex flex-col items-center gap-1"
+            >
+              <span
+                className={`block w-12 h-12 md:w-14 md:h-14 rounded-full border-2 transition-all shadow-elev-sm ${puesto ? 'border-white' : 'border-white/25 hover:border-white/60'}`}
+                style={{ background: o.fondo }}
+                aria-hidden="true"
+              />
+              <span className="text-[9px] md:text-[10px] opacity-80 leading-none">{o.label}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+const FILAS_MECHA = [
+  { key: 'base', es: 'Base', en: 'Base' },
+  { key: 'sec', es: 'Secundario', en: 'Secondary' },
+  { key: 'runas', es: 'Runas', en: 'Runes' },
+]
 
 // Los íconos de cada prop (lib/iconosTinta.js). Un prop nuevo dibuja el suyo allá.
 export const ICONOS_PROP = { lentes: 'lentes', lentes3d: 'lentes3d', boxers: 'boxers', pantalones: 'pantalones', chamarra: 'chamarra', hoodie: 'hoodie', tenis: 'tenis', inflada: 'inflada', botas: 'botas', munequeras: 'munequeras', beanie: 'beanie', mochila: 'mochila' }
@@ -315,6 +374,8 @@ export default function CharacterCustomizer({
   const isBase = activeSkinId === 'base'
   const activeSkin = skins.find((s) => s.id === activeSkinId)
   const editableKeys = activeSkin?.editableColors ?? (isBase ? ['eyes', 'head', 'hair', 'orb'] : ['eyes', 'orb'])
+  const estiloCyb = useEstiloCyborg()
+  const conMecha = Boolean(activeSkin?.variantesCyborg) && estiloCyb.variante === 'mecha'
 
   // Lo que dura cada fase con las piezas de esa pestaña (la columna que más trae).
   const duracion = (f, p) => {
@@ -385,6 +446,7 @@ export default function CharacterCustomizer({
   const onReset = () => {
     try { playSfx('click', { volume: 1.0 }) } catch { }
     setColors(resetCharacterColors())
+    if (conMecha) cambiarEstiloCyborg({ ...COLORES_MECHA })
   }
 
   const onRandomize = () => {
@@ -583,6 +645,12 @@ export default function CharacterCustomizer({
             <h3 className="cc-pieza text-[11px] font-bold uppercase tracking-widest opacity-80 mb-2 text-center">{lang === 'es' ? 'Color' : 'Color'}</h3>
             <div className="flex flex-col items-center gap-3">
               {activeSkin?.variantesFuego && <div className="cc-pieza"><SelectorFuego skinId={activeSkinId} lang={lang} /></div>}
+              {activeSkin?.variantesCyborg && <div className="cc-pieza"><SelectorCyborg lang={lang} estilo={estiloCyb} /></div>}
+              {conMecha && FILAS_MECHA.map((f) => (
+                <div key={f.key} className="cc-pieza">
+                  <ColorWell label={lang === 'es' ? f.es : f.en} value={estiloCyb[f.key]} onChange={(v) => cambiarEstiloCyborg({ [f.key]: v })} lados={LADOS_COLUMNA} />
+                </div>
+              ))}
               {visibleRows.map((row) => (
                 <div key={row.key} className="cc-pieza">
                   <ColorWell label={row.label} value={colors[row.key]} onChange={(v) => update(row.key, v)} lados={LADOS_COLUMNA} />

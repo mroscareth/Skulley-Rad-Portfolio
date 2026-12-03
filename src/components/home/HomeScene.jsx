@@ -257,6 +257,25 @@ import BosquePintado from './BosquePintado.jsx'
 import PetalosCamino from './PetalosCamino.jsx'
 import BordeDelMundo from './BordeDelMundo.jsx'
 import RenderboxClaro from './RenderboxClaro.jsx'
+import ChispasGolpe from '../fx/ChispasGolpe.jsx'
+
+// El chorrito de líquido verde cuando Skulley se despieza con los tubos de la nuca de la Cyborg (Player avisa
+// `cyborg-salpica` desde el cuello): las gotas de ChispasGolpe en verde fluorescente, hacia atrás y arriba.
+const COLORES_LIQUIDO = ['#d9ffe4', '#39ff6a', '#12c94a']
+function SalpicaTubos() {
+  const ref = React.useRef(null)
+  React.useEffect(() => {
+    const f = (e) => {
+      const d = e?.detail
+      if (!d) return
+      ref.current?.disparar([d.x, d.y, d.z], [0.6, 1, 0])
+      ref.current?.disparar([d.x, d.y, d.z], [-0.6, 1, 0])
+    }
+    window.addEventListener('cyborg-salpica', f)
+    return () => window.removeEventListener('cyborg-salpica', f)
+  }, [])
+  return <ChispasGolpe ref={ref} colores={COLORES_LIQUIDO} />
+}
 import LetrerosPortales from './LetrerosPortales.jsx'
 import ZonaOfrenda from './ZonaOfrenda.jsx'
 import PlazaOfrenda from './PlazaOfrenda.jsx'
@@ -747,6 +766,7 @@ export default function HomeScene({
         {/* La Renderbox de Oscar en la orilla del claro (home/RenderboxClaro.jsx): zumba con Skulley
             cerca y una patada la apaga o la prende. Su GLB llega aparte y se compila antes de montarse. */}
         <RenderboxClaro playerRef={playerRef} visible={comoHome} activo={section === 'home' && !customizeActive} puedePicar={puedeHablarDron} />
+        <SalpicaTubos />
         {/* Un letrero de neón de doble cara detrás de cada portal con el nombre de la sección en runas,
             que corre y flashea con Skulley cerca (home/LetrerosPortales.jsx; reemplaza a los menhires). */}
         <LetrerosPortales portales={portals} portalMixMap={portalMixMap} visible={comoHome} />

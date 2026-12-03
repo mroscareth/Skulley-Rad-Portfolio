@@ -246,8 +246,8 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
           }
           if (Array.isArray(obj.material)) {
             // la pantalla de la mochila de Argus lleva su shader y uniforms compartidos (accesorios.js): tal cual
-            obj.material = obj.material.map((m) => (m?.userData?.pantallaMochila ? m : toonify(m?.isMaterial ? m.clone() : m)))
-          } else if (obj.material.isMaterial && !obj.material.userData?.pantallaMochila) {
+            obj.material = obj.material.map((m) => (m?.userData?.pantallaMochila || m?.userData?.materialPropio ? m : toonify(m?.isMaterial ? m.clone() : m)))
+          } else if (obj.material.isMaterial && !obj.material.userData?.pantallaMochila && !obj.material.userData?.materialPropio) {
             obj.material = toonify(obj.material.clone())
           }
         }
@@ -284,6 +284,8 @@ function CharacterModel({ modelRef, glowVersion = 0, goldSkinActive = false }) {
   // Y después del mixer se abre lo justo (mismas reglas que Player)
   const propsPuestosRef = useRef(null)
   useFrame((_, delta) => {
+    // los tubos de la nuca de la Cyborg siguen al cuello y la cabeza (lib/tubosCyborg.js)
+    cloned.userData.tubosCyborg?.paso()
     const manos = cloned.userData.apartaManos
     if (!manos) return
     if (!propsPuestosRef.current) {

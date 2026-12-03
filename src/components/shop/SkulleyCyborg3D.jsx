@@ -6,25 +6,37 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
 import { extendGLTFLoaderKTX2, detectKTX2Support } from '../../lib/ktx2Setup.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
-import { applyCharacterSkinShader, materialTakesSkin } from '../../lib/skinShaders.js'
+import { applyCharacterSkinShader, materialTakesSkin, estiloCyborgFijo } from '../../lib/skinShaders.js'
 import { URL_CYBORG, URL_IDLE, IDLE_DEL_JUEGO, comoIdle, conClipsDelBlend, ponerCyborg, ponerReposoSkin } from '../../lib/accesorios.js'
 import { hardenContextAttributes } from '../../lib/canvasSetup.js'
 import CharacterNormalPass from '../fx/CharacterNormalPass.jsx'
 import EdgeInkEffect from '../fx/EdgeInkEffect.jsx'
 import LlamaMano from '../fx/LlamaMano.jsx'
 import { AZUL_CYBORG } from './cyborgAzul.js'
+import { getSkin } from '../../lib/skinRegistry.js'
+import { COLORES_MECHA } from '../../lib/paletaCyborg.js'
 
-// Skulley Cyborg en la tienda (Oscar, 2026-12-02: "quiero poner el modelo 3D dando vueltas… el usuario debe poder
+// Mecha-Skulley en la tienda (Oscar, 2026-12-02: "quiero poner el modelo 3D dando vueltas… el usuario debe poder
 // girarlo a voluntad también y después sigue girando en auto"). El mismo personaje del juego con su idle, la skin
 // Cyborg fija (`modoFijo`: no le cambia la skin a quien visita), el toon, la tinta y la flama, sobre el azul de
 // Customize. Gira solo; arrastrado de lado gira con el dedo o el mouse y, suelto, sigue con su inercia y a los
 // `REANUDA_S` regresa a girar solo. Solo dibuja mientras se ve, y la ficha (`principal`) pausa a los de las tarjetas.
+// Enseña sus dos variantes en un slideshow (Oscar, mismo día: "usamos ambos modelos en un slideshow", la Mecha
+// primero): cada `CAMBIA_CADA_S` pasa a la otra con una vuelta rápida que la cambia a medio giro, aplastándose tantito;
+// los puntos (en la ficha, las dos muestras de Customize) escogen una. Cada visor lleva sus propios uniforms de la
+// variante (`estiloCyborgFijo`: los colores de fábrica de la Mecha), así que cambiarla no compila nada.
 
 const AUTO = 0.58 // rad/s: una vuelta en ~11 s, como el video que reemplaza
 const GIRO_POR_PX = 0.012
 const REANUDA_S = 1.4
 const VEL_MAX = 5
 const PIEZAS_CYBORG = /^Egg_Cyborg/
+const VARIANTES = [
+  { id: 'mecha', label: 'Mecha', muestra: `linear-gradient(135deg, ${COLORES_MECHA.base} 0% 50%, ${COLORES_MECHA.sec} 50% 100%)` },
+  { id: 'oxido', label: 'Rusted', muestra: getSkin('cyborg')?.swatch },
+]
+const CAMBIA_CADA_S = 6
+const VUELTA_S = 0.8
 // sin el HDRI de la escena: más luz que el retrato para que el cromo se vea plateado, como en el juego
 const LUZ = { ambiente: 0.9, key: 2.1, relleno: 0.6 }
 
@@ -33,7 +45,7 @@ let principales = 0
 const oyentes = new Set()
 const avisar = () => oyentes.forEach((f) => f(principales))
 
-function Modelo({ grupoRef, estado, alListo }) {
+function Modelo({ grupoRef, estado, alListo, estilo }) {
   const { gl } = useThree()
   const base = useGLTF(`${import.meta.env.BASE_URL}character.glb`, true, true, extendGLTFLoaderKTX2)
   const idle = useGLTF(URL_IDLE, true)
@@ -62,6 +74,8 @@ function Modelo({ grupoRef, estado, alListo }) {
       if (o.userData?.accesorio && !PIEZAS_CYBORG.test(o.name)) o.visible = false
       const toon = (mm) => {
         if (!mm?.isMaterial) return mm
+        // el líquido de los tubos lleva su propio shader (accesorios.js): tal cual
+        if (mm.userData?.materialPropio) return mm
         if (mm.name && /pupil/i.test(mm.name)) return new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false })
         const m = mm.clone()
         m.transparent = false
@@ -70,7 +84,7 @@ function Modelo({ grupoRef, estado, alListo }) {
         m.userData = { ...(m.userData || {}), __portraitMaterial: true }
         if ('metalness' in m) {
           if ('envMapIntensity' in m) m.envMapIntensity = 0.5
-          if (materialTakesSkin(m)) { try { applyCharacterSkinShader(m, { modoFijo: 9 }) } catch { } }
+          if (materialTakesSkin(m)) { try { applyCharacterSkinShader(m, { modoFijo: 9, cyborg: estilo }) } catch { } }
           applyToonBanding(m, { steps: 2, minBand: 0.04, bandIndirect: true, especularDuro: true })
         }
         return m
@@ -91,10 +105,14 @@ function Modelo({ grupoRef, estado, alListo }) {
     a?.reset().play()
     return () => { a?.stop() }
   }, [actions])
-  // la pinza gira de vez en cuando (lib/giroPinza.js), después del mixer; aterriza en un tiempo del idle funky
+  // la pinza gira de vez en cuando (lib/giroPinza.js), después del mixer; aterriza en un tiempo del idle funky. Antes
+  // del mixer, el brazo regresa a lo que dejó la animación
+  useFrame(() => { armado.escena.userData.giroPinza?.restaurar() }, -2)
   useFrame((_, dt) => {
     const a = actions?.['root|root|Iddle']
     armado.escena.userData.giroPinza?.paso(dt, { ritmo: a && IDLE_DEL_JUEGO ? { t: a.time, fase: 20 / 30, periodo: 40 / 30, escala: 1 } : null })
+    // los tubos de la nuca siguen al cuello y la cabeza (lib/tubosCyborg.js)
+    armado.escena.userData.tubosCyborg?.paso()
   })
 
   // El alto se mide ya en el idle (Oscar: "el personaje se ve diminuto": la pose de reposo es ~9 % más alta que el
@@ -140,7 +158,21 @@ function Modelo({ grupoRef, estado, alListo }) {
       S.vel += (meta - S.vel) * (1 - Math.exp(-d * (quieto ? 1.6 : 3.2)))
       S.giro += S.vel * d
     }
-    if (grupoRef.current) grupoRef.current.rotation.y = S.giro
+    // el cambio de variante: una vuelta entera de ida y vuelta lenta, con la variante nueva a medio giro
+    let extra = 0, aplasta = 0
+    const T = S.cambio
+    if (T) {
+      const p = Math.min(1, (performance.now() - T.t0) / (VUELTA_S * 1000))
+      extra = (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) * Math.PI * 2
+      aplasta = Math.sin(Math.PI * p)
+      if (p >= 0.5) estilo.uCyborgVar.value = T.a
+      if (p >= 1) S.cambio = null
+    }
+    const g = grupoRef.current
+    if (g) {
+      g.rotation.y = S.giro + extra
+      g.scale.set(1 + 0.04 * aplasta, 1 - 0.06 * aplasta, 1 + 0.04 * aplasta)
+    }
   }, -1)
 
   return (
@@ -156,10 +188,11 @@ function Modelo({ grupoRef, estado, alListo }) {
 function Encuadre({ armado, reserva = 0, enfoque = null }) {
   const { camera, size } = useThree()
   // en la página de revisión (cyborg.html): la cámara pegada a la pinza
-  const mano = useMemo(() => armado?.escena.getObjectByName('cyborg_muneca') || armado?.escena.getObjectByName('handr'), [armado])
+  const mano = useMemo(() => (enfoque === 'cabeza' ? armado?.escena.getObjectByName('headx')
+    : armado?.escena.getObjectByName('cyborg_muneca') || armado?.escena.getObjectByName('handr')), [armado, enfoque])
   const pm = useMemo(() => new THREE.Vector3(), [])
   useFrame(() => {
-    if (enfoque !== 'pinza' || !mano) return
+    if (!enfoque || !mano) return
     mano.getWorldPosition(pm)
     camera.zoom = (size.height * 0.85) / (armado.alto * 0.34)
     camera.position.set(pm.x, pm.y - armado.alto * 0.06, 10)
@@ -180,7 +213,7 @@ function Encuadre({ armado, reserva = 0, enfoque = null }) {
   return null
 }
 
-export default function SkulleyCyborg3D({ principal = false, className = '', etiqueta = 'Skulley Cyborg', reserva = 0, enfoque = null, giroAuto = true }) {
+export default function SkulleyCyborg3D({ principal = false, className = '', etiqueta = 'Mecha-Skulley', reserva = 0, enfoque = null, giroAuto = true, slideshow = true }) {
   const cajaRef = useRef(null)
   const grupoRef = useRef(null)
   const tinta = useMemo(() => ({ current: null, scale: 1 }), [])
@@ -190,6 +223,14 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
   const [armado, setArmado] = useState(null)
   const [visible, setVisible] = useState(false)
   const [tapado, setTapado] = useState(false)
+  // la variante que se enseña (VARIANTES: la Mecha primero) y sus uniforms
+  const [slide, setSlide] = useState(0)
+  const estilo = useMemo(() => estiloCyborgFijo(slideshow ? VARIANTES[0].id : 'oxido'), [slideshow])
+  const primerSlide = useRef(true)
+  useEffect(() => {
+    if (primerSlide.current) { primerSlide.current = false; return }
+    estado.current.cambio = { t0: performance.now(), a: VARIANTES[slide].id === 'mecha' ? 1 : 0 }
+  }, [slide])
 
   useEffect(() => {
     const el = cajaRef.current
@@ -245,6 +286,17 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
   }
 
   const corre = visible && !tapado
+  // pasa a la otra variante cada CAMBIA_CADA_S mientras se ve (escoger una vuelve a contar)
+  useEffect(() => {
+    if (!slideshow || !corre) return undefined
+    const id = setTimeout(() => setSlide((n) => (n + 1) % VARIANTES.length), CAMBIA_CADA_S * 1000)
+    return () => clearTimeout(id)
+  }, [slideshow, corre, slide])
+  const escoge = (e, i) => {
+    e.stopPropagation()
+    e.preventDefault()
+    if (i !== slide) setSlide(i)
+  }
   return (
     <div
       ref={cajaRef}
@@ -275,7 +327,7 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
         <directionalLight intensity={LUZ.relleno} position={[-3, 2, 2]} />
         <group ref={grupoRef}>
           <Suspense fallback={null}>
-            <Modelo grupoRef={grupoRef} estado={estado} alListo={setArmado} />
+            <Modelo grupoRef={grupoRef} estado={estado} alListo={setArmado} estilo={estilo} />
           </Suspense>
         </group>
         <Encuadre armado={armado} reserva={reserva} enfoque={enfoque} />
@@ -285,6 +337,38 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
           <EdgeInkEffect bufferRef={tinta} thickness={1.1} strength={0.9} threshold={0.3} soft={0.16} silhouette silhouetteWidth={2.4} silhouetteStrength={1} />
         </EffectComposer>
       </Canvas>
+      {/* qué variante se ve: en la tarjeta, los puntos del slideshow de fotos; en la ficha, las muestras de Customize.
+          No arrastran ni abren la ficha. */}
+      {slideshow && (
+        <div
+          className={`absolute left-1/2 -translate-x-1/2 z-[5] flex items-center ${principal ? 'bottom-5 gap-3' : 'bottom-3 gap-1.5'}`}
+          role="group"
+          aria-label="Mecha-Skulley"
+          onPointerDown={(e) => { e.stopPropagation(); estado.current.movio = 0 }}
+        >
+          {VARIANTES.map((v, i) => (principal ? (
+            <button
+              key={v.id}
+              type="button"
+              onClick={(e) => escoge(e, i)}
+              aria-pressed={i === slide}
+              aria-label={v.label}
+              data-tip={v.label}
+              className={`block w-9 h-9 rounded-full border-2 transition-all shadow-elev-sm ${i === slide ? 'border-white scale-110' : 'border-white/30 hover:border-white/70'}`}
+              style={{ background: v.muestra }}
+            />
+          ) : (
+            <button
+              key={v.id}
+              type="button"
+              onClick={(e) => escoge(e, i)}
+              aria-pressed={i === slide}
+              aria-label={v.label}
+              className={`h-1.5 rounded-full transition-all ${i === slide ? 'w-5 bg-white' : 'w-1.5 bg-white/45 hover:bg-white/80'}`}
+            />
+          )))}
+        </div>
+      )}
     </div>
   )
 }

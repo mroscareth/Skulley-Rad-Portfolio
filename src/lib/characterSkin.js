@@ -8,8 +8,10 @@ import {
   getCurrentSkinMode,
   SKIN_LINE_COLOR_EVENT,
   ponPaletaInferno,
+  ponEstiloCyborg,
 } from './skinShaders.js'
 import { paletaInferno, guardarVarianteInferno } from './paletaFuego.js'
+import { estiloCyborg, guardarEstiloCyborg } from './paletaCyborg.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from './characterColors.js'
 import { setPropsDeSkin } from './accesoriosEstado.js'
 
@@ -43,6 +45,8 @@ export function activateSkinShader(id) {
     ponPaletaInferno(paleta)
     forced = { ...forced, orb: paleta[1], fuego: paleta }
   }
+  // Cyborg: Rusted o Mecha con sus tres colores (los del navegador)
+  if (skin?.variantesCyborg) ponEstiloCyborg(estiloCyborg())
   if (skin?.type === 'shader') setActiveSkinShader(skin.shaderMode || 0, skin.amount ?? 1, line, forced)
   else setActiveSkinShader(0, 1, line, forced)
   // las piezas que trae la skin (la Cyborg): van en el estado de los props
@@ -54,6 +58,14 @@ export function activateSkinShader(id) {
 export function cambiarVarianteInferno(variante, idActiva) {
   guardarVarianteInferno(variante)
   if (getSkin(idActiva)?.variantesFuego) activateSkinShader(idActiva)
+}
+
+// Cambia la variante de la Cyborg o alguno de sus tres colores (`{ variante, base, sec, runas }`): es escribir
+// uniforms, se vea o no la skin ahora.
+export function cambiarEstiloCyborg(cambios) {
+  const estilo = guardarEstiloCyborg(cambios)
+  ponEstiloCyborg(estilo)
+  return estilo
 }
 
 // El teléfono escoge skin sin useSkinSystem (no hay logros que la desbloqueen

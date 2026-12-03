@@ -386,8 +386,11 @@ function buildAtlas() {
   const cw = cellW * ppu, ch = cellH * ppu
   const W = cols * cw, H = rows * ch
   const gray = new Uint8Array(W * H)
-  ;[...LETTERS].forEach((letter, cell) => {
-    const f = distanceField(penBoxes(UPPER[letter], 1), { x0: -pad, y0: -pad, w: cw, h: ch, ppu, band: range, center: 0.5 })
+  // las 26 mayúsculas y, en la casilla `ll`, la ligadura LL
+  const casillas = [...LETTERS].map((letter, cell) => [cell, UPPER[letter]])
+  casillas.push([RUNE_ATLAS.ll, LIGATURES.LL])
+  casillas.forEach(([cell, strokes]) => {
+    const f = distanceField(penBoxes(strokes, 1), { x0: -pad, y0: -pad, w: cw, h: ch, ppu, band: range, center: 0.5 })
     const ox = (cell % cols) * cw, oy = Math.floor(cell / cols) * ch
     for (let j = 0; j < ch; j++) {
       for (let i = 0; i < cw; i++) {
@@ -402,6 +405,12 @@ function buildAtlas() {
 // ── Main ─────────────────────────────────────────────────────────────────
 const t0 = Date.now()
 fs.mkdirSync(OUT, { recursive: true })
+// `--atlas`: solo el atlas (las fuentes y el ZIP llevan fechas adentro y saldrían distintos sin haber cambiado)
+if (process.argv.includes('--atlas')) {
+  fs.writeFileSync(path.join(OUT, RUNE_ATLAS.file), buildAtlas())
+  console.log(`[gen-runes] atlas · ${((Date.now() - t0) / 1000).toFixed(1)} s`)
+  process.exit(0)
+}
 const fonts = FONT_WEIGHTS.map((w) => ({ w, buffer: buildFont(w).toArrayBuffer() }))
 const zip = new JSZip()
 for (const { w, buffer } of fonts) {

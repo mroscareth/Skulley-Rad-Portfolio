@@ -13,7 +13,7 @@ import MediaProducto from './MediaProducto.jsx'
 import CintaProducto from './CintaProducto.jsx'
 import { AZUL_CYBORG } from './cyborgAzul.js'
 
-// Skulley Cyborg en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
+// Mecha-Skulley en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
 const SkulleyCyborg3D = React.lazy(() => import('./SkulleyCyborg3D.jsx'))
 
 // Detalle de una pieza. Misma anatomía que la card (DESIGN.md §14.6), en
@@ -279,7 +279,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
               scrollea, así la pieza no se pierde de vista al elegir. */}
           <div className="shop-detail__media relative bg-[#150a1d] flex flex-col" style={product.modelo3d ? { background: AZUL_CYBORG } : undefined}>
             <div className="relative h-[46vh] sm:h-[52vh] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden">
-              {/* Skulley Cyborg en 3D sobre toda la columna, en su azul (Oscar: "para que toda la parte de la
+              {/* Mecha-Skulley en 3D sobre toda la columna, en su azul (Oscar: "para que toda la parte de la
                   izquierda se vea con el fondo azul, no como un cuadro"); gira solo y se arrastra */}
               {product.modelo3d && (
                 <React.Suspense fallback={null}>

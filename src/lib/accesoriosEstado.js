@@ -21,7 +21,7 @@ export const URL_LENTES3D = `${import.meta.env.BASE_URL}props/lentes3d.glb?v=40f
 export const URL_MOCHILA = `${import.meta.env.BASE_URL}props/mochila.glb?v=d311145f`
 // Las piezas de la skin Cyborg (scripts/skulley-anim/cyborg.py): no son de Customize, las trae la skin. Con su huella:
 // cambiarla al re-exportarlas
-export const URL_CYBORG = `${import.meta.env.BASE_URL}props/cyborg.glb?v=68bbaea4`
+export const URL_CYBORG = `${import.meta.env.BASE_URL}props/cyborg.glb?v=7122175b`
 // Clips nuevos del mismo .blend (scripts/skulley-anim/exportar_animaciones.py)
 export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
@@ -166,6 +166,8 @@ let propsDeSkin = null
 function conSkin(estado) {
   estado.cyborg = propsDeSkin === 'cyborg'
   estado.cyborgPicos = estado.cyborg && !estado.beanie
+  // los tubos de la nuca: la capucha del hoodie y el cuello de la inflada los atraviesan
+  estado.cyborgTubos = estado.cyborg && !estado.hoodie && !estado.inflada
   return estado
 }
 

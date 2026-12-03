@@ -165,9 +165,12 @@ export const SKINS = [
     amount: 1.0,
     achievementKey: 'skin_cyborg',
     props: 'cyborg',
+    // dos variantes (Oscar, 2026-12-02): Rusted y Mecha, con su color base, el secundario y el de las runas
+    // (paletaCyborg.js; characterSkin.js pone la que se escogió)
+    variantesCyborg: true,
     // el ojo que queda (el derecho) y el orb, editables
     editableColors: ['eyes', 'orb'],
-    swatch: 'linear-gradient(135deg, #f1f3f7 0%, #a8aeb7 34%, #4f545c 56%, #a8aeb7 66%, #b0501a 82%, #5e260c 100%)',
+    swatch: 'linear-gradient(135deg, #e6eef8 0%, #8f9db0 34%, #3a4659 56%, #8f9db0 66%, #b0501a 82%, #5e260c 100%)',
     label: { en: 'Cyborg', es: 'Cyborg' },
     // se gana en la tienda: gratis con el ticket oxidado (la terminal de la Cintiq) o en 9,999 USD
     hint: {

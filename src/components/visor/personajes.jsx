@@ -181,14 +181,18 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
     }
     escena.updateMatrixWorld(true)
     const caja = new THREE.Box3().setFromObject(escena)
-    return { escena, mixer, acciones, lista, activa: null, solo: crearGuitarraSolo(escena), alto: Math.max(0.5, caja.max.y - caja.min.y) * ESCALA_SKULLEY }
+    const tubos = []
+    escena.traverse((o) => { if (o.userData?.accesorio === 'cyborgTubos') tubos.push(o) })
+    return { escena, mixer, acciones, lista, tubos, activa: null, solo: crearGuitarraSolo(escena), alto: Math.max(0.5, caja.max.y - caja.min.y) * ESCALA_SKULLEY }
   }, [base, extra, guitarraGltf, puaGltf, cyborgGltf])
 
   // la skin escogida: su shader (uniforms compartidos), sus colores y, si trae piezas (la Cyborg), esas piezas en
   // lugar de lo que reemplazan
+  const conTubos = useRef(false)
   useEffect(() => {
     activateSkinShader(skin)
     const piezas = getSkin(skin)?.props === 'cyborg'
+    conTubos.current = piezas
     const puestos = { cyborg: piezas, cyborgPicos: piezas }
     armado.escena.traverse((o) => {
       const acc = o.userData?.accesorio
@@ -211,6 +215,11 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
   useFrame(({ camera }) => {
     const a = posar(armado, reloj.current)
     if (!a) return
+    // los tubos de la nuca de la Cyborg se trazan sobre la pose (lib/tubosCyborg.js; sin esto se quedaban donde van en
+    // reposo) y, como en el juego, no salen en la siesta
+    const tubos = conTubos.current && !/^Dormir/.test(reloj.current.clip)
+    for (const m of armado.tubos) m.visible = tubos
+    if (tubos) armado.escena.userData.tubosCyborg?.paso()
     camera.getWorldDirection(eje)
     armado.escena.updateMatrixWorld(true)
     armado.solo?.aplicar(CON_GUITARRA.has(reloj.current.clip) ? a.time * FPS : null, 1, eje, TIEMPOS_DE[reloj.current.clip])

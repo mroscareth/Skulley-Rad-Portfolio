@@ -8,6 +8,8 @@ import * as THREE from 'three'
 // siempre: en reposo `count = 0` (oculto, three no lo compilaría y compilaría en el primer golpe).
 //
 //   ref.current.disparar([x, y, z], [nx, ny, nz])   // punto del golpe y hacia dónde sale (normal)
+//
+// `colores` cambia los de la chispa (el chorrito verde de los tubos de la Cyborg al despiezarse).
 
 export const CHISPAS = {
   max: 48,
@@ -23,15 +25,15 @@ export const CHISPAS = {
   brillo: 2.2,
 }
 
-const ChispasGolpe = forwardRef(function ChispasGolpe({ escala = 1 }, ref) {
+const ChispasGolpe = forwardRef(function ChispasGolpe({ escala = 1, colores = null }, ref) {
   const malla = useRef()
   const estado = useMemo(() => ({
     vivas: [],
     p: new THREE.Vector3(), v: new THREE.Vector3(),
     m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), y: new THREE.Vector3(0, 1, 0),
-    colores: CHISPAS.colores.map((c) => new THREE.Color(c).multiplyScalar(CHISPAS.brillo)),
+    colores: (colores || CHISPAS.colores).map((c) => new THREE.Color(c).multiplyScalar(CHISPAS.brillo)),
     color: new THREE.Color(),
-  }), [])
+  }), []) // eslint-disable-line react-hooks/exhaustive-deps
   const geo = useMemo(() => {
     // una rayita que apunta en +Y con su base en el origen: se estira hacia atrás de la velocidad
     const g = new THREE.CylinderGeometry(0.5, 0.5, 1, 5, 1)
@@ -58,7 +60,7 @@ const ChispasGolpe = forwardRef(function ChispasGolpe({ escala = 1 }, ref) {
           v: dir.multiplyScalar(vel * escala).add(new THREE.Vector3(0, CHISPAS.subida * Math.random() * escala, 0)),
           vida: CHISPAS.vida[0] + Math.random() * (CHISPAS.vida[1] - CHISPAS.vida[0]),
           t: 0,
-          color: (Math.random() * CHISPAS.colores.length) | 0,
+          color: (Math.random() * estado.colores.length) | 0,
         })
       }
     },

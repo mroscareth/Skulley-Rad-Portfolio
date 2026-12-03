@@ -10,7 +10,7 @@ let texture = null
 /** La textura del atlas, una sola para todo el sitio. Mientras baja, las runas no se ven. */
 export function getRuneAtlas() {
   if (texture) return texture
-  texture = new THREE.TextureLoader().load(runeFileUrl(RUNE_ATLAS.file))
+  texture = new THREE.TextureLoader().load(`${runeFileUrl(RUNE_ATLAS.file)}&atlas=${RUNE_ATLAS.version}`)
   texture.flipY = false
   texture.colorSpace = THREE.NoColorSpace
   texture.generateMipmaps = false

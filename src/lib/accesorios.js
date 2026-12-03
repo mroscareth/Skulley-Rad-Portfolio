@@ -4,6 +4,9 @@ import { prepararCordones } from './cordonesHoodie.js'
 export { pasoCordones } from './cordonesHoodie.js'
 import { PANTALLA_MOCHILA } from './mochilaTraductor.js'
 import { prepararGiroPinza, islasQuijadas } from './giroPinza.js'
+import { prepararTubos } from './tubosCyborg.js'
+import { ponAtlasRunasSkin } from './skinShaders.js'
+import { getRuneAtlas } from './runeAtlas.js'
 
 // Props de Skulley hechos en Blender (Character/SkulleyRad.blend). Cada GLB trae
 // el prop en la pose de reposo, en las coordenadas del personaje: aquí se
@@ -1267,10 +1270,60 @@ const MATERIALES_CYBORG = {
   Cyborg_Cromo: { color: 0xd4d8de, roughness: 0.25, metalness: 0 },
   // el foco del ojo: brilla muy por encima del umbral del bloom
   Cyborg_Foco: { color: 0x300000, emissive: 0xff1608, emissiveIntensity: 6, roughness: 0.3, metalness: 0 },
+  // el líquido de los tubos de la nuca: verde fluorescente que corre hacia el cráneo (prepararLiquido)
+  Cyborg_Liquido: { color: 0x031f08, emissive: 0x1aff3d, emissiveIntensity: 1.6, roughness: 1, metalness: 0 },
 }
 const CYBORG = {
   id: 'cyborg', malla: 'Egg_Cyborg', materiales: MATERIALES_CYBORG,
-  orden: ['Cyborg_Metal', 'Cyborg_Oscuro', 'Cyborg_Cromo', 'Cyborg_Foco'],
+  orden: ['Cyborg_Metal', 'Cyborg_Oscuro', 'Cyborg_Cromo', 'Cyborg_Foco', 'Cyborg_Liquido'],
+  // sin textura, pero con su UV: el líquido corre a lo largo del tubo (u de 0 en el cuello a 1 en el cráneo)
+  mapa: [],
+}
+// Los tubos de líquido verde de la nuca (Oscar, 2026-12-02: "unos tubos con líquido verde fluorescente que vayan de
+// una vértebra de Skulley a la parte trasera del cráneo"; cyborg.py, tubos()). Cada uno va en dos mitades para el
+// despiece (la del cuello y la del cráneo, por el hueso que pesa más en cada vértice): armado se ve continuo y al
+// despiezarse cada mitad cae con su hueso. Se esconden con el hoodie y la inflada (la capucha y el cuello alto los
+// atraviesan: 2.1–2.6 cm, medido) y en la siesta y la cinemática (acostado, se meterían en el piso).
+const TUBO_LIMITE = { alto: 150, atras: -8 } // cm del cuerpo en reposo: el tapón de la nuca (los picos van arriba de 160)
+// El líquido: un uniform de tiempo compartido por todos los tubos, que avanza solo
+const LIQUIDO = { uLiqT: { value: 0 } }
+let liquidoRaf = 0
+function tickLiquido() {
+  LIQUIDO.uLiqT.value = performance.now() / 1000
+  liquidoRaf = requestAnimationFrame(tickLiquido)
+}
+/** El material del líquido: verde fluorescente con una corriente y burbujas que suben al cráneo, y el canto claro
+ *  de un tubo de vidrio. Con su propio shader, que `clone()` no copia: los que clonan los materiales del personaje lo
+ *  dejan tal cual (`userData.materialPropio`). Brilla sobre el umbral del bloom. */
+function prepararLiquido(m) {
+  m.userData.materialPropio = true
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLiqT = LIQUIDO.uLiqT
+    sh.vertexShader = 'varying vec2 vLiqUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLiqUv = uv;')
+    sh.fragmentShader = 'uniform float uLiqT;\nvarying vec2 vLiqUv;\n' + sh.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      {
+        float u = vLiqUv.x, v = vLiqUv.y;
+        // la corriente: franjas que suben al cráneo
+        float flujo = step(0.6, fract(u * 5.0 - uLiqT * 0.9));
+        // las burbujas: una por tramo, en su lugar alrededor del tubo, que suben más rápido
+        float c = u * 9.0 - uLiqT * 1.5;
+        float id = floor(c);
+        float h1 = fract(sin(id * 91.7) * 43758.5453), h2 = fract(sin(id * 37.3) * 24634.6345);
+        float dv = abs(fract(v - h1 + 0.5) - 0.5);
+        float bur = step(length(vec2((fract(c) - 0.5) * 1.4, dv * 3.2)), 0.16 + 0.1 * h2) * step(0.3, h2);
+        // el canto del vidrio, claro
+        vec3 vd = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+        float canto = step(0.9, 1.0 - abs(dot(normalize(vNormal), vd)));
+        vec3 verde = vec3(0.06, 1.0, 0.2);
+        totalEmissiveRadiance = verde * (0.85 + flujo * 1.15) + vec3(0.6, 1.0, 0.65) * bur * 1.5 + verde * canto * 0.6;
+      }`
+    )
+  }
+  m.customProgramCacheKey = () => 'cyborgLiquido1'
+  m.needsUpdate = true
+  if (!liquidoRaf && typeof requestAnimationFrame !== 'undefined') liquidoRaf = requestAnimationFrame(tickLiquido)
 }
 // En orden de prioridad: el ojo lleva un tercio en head.x (como el ojo de hueso) y va antes que los picos
 const PIEZAS_CYBORG = [
@@ -1278,6 +1331,9 @@ const PIEZAS_CYBORG = [
   { nombre: 'Egg_CyborgPinza', accesorio: 'cyborg', huesos: ['handr'] },
   { nombre: 'Egg_CyborgBrazo', accesorio: 'cyborg', huesos: ['forearm_stretchr'] },
   { nombre: 'Egg_CyborgPicos', accesorio: 'cyborgPicos', huesos: ['headx'] },
+  // los tubos de la nuca no van por hueso: los aparta el ciclo de abajo (por sus pesos y su lugar)
+  { nombre: 'Egg_CyborgTuboBajo', accesorio: 'cyborgTubos', huesos: [] },
+  { nombre: 'Egg_CyborgTuboAlto', accesorio: 'cyborgTubos', huesos: [] },
 ]
 // lo que reemplaza: el ojo izquierdo y su pupila, el antebrazo y la mano derechos (piezas de character.glb)
 const TAPA_CYBORG = /^Skull0(44|02)(_1)?$/
@@ -1294,6 +1350,32 @@ export function ponerCyborg(escena, gltf) {
   const si = g.attributes.skinIndex, sw = g.attributes.skinWeight
   const nombres = todo.skeleton.bones.map((b) => b.name)
   const piezaDe = new Int8Array(si.count).fill(-1)
+  // los tubos primero: lo que pesa al cuello, y el tapón de la nuca (todo en la cabeza, atrás y abajo de los picos).
+  // El líquido se parte a la mitad de su largo (la u de su UV: 0 en el cuello, 1 en la nuca); los tapones, por su hueso
+  {
+    const iBajo = PIEZAS_CYBORG.findIndex((p) => p.nombre === 'Egg_CyborgTuboBajo')
+    const iAlto = PIEZAS_CYBORG.findIndex((p) => p.nombre === 'Egg_CyborgTuboAlto')
+    const pos = g.attributes.position
+    const uvT = g.attributes.uv
+    const iLiq = todo.material.findIndex((m) => m.name === 'Cyborg_Liquido')
+    const esLiq = new Uint8Array(si.count)
+    if (iLiq >= 0) for (const gr of g.groups) if (gr.materialIndex === iLiq) for (let q = gr.start; q < gr.start + gr.count; q++) esLiq[g.index.getX(q)] = 1
+    let k = 0
+    escena.traverse((o) => { if (!k && o.isSkinnedMesh && !o.userData?.accesorio && /^Skull/.test(o.name) && o.scale.x > 0) k = 1 / o.scale.x })
+    k = k || 100
+    for (let i = 0; i < si.count; i++) {
+      let wCuello = 0, wCabeza = 0
+      for (let c = 0; c < 4; c++) {
+        const w = sw.getComponent(i, c)
+        const n = nombres[si.getComponent(i, c)]
+        if (n === 'neckx') wCuello += w
+        else if (n === 'headx') wCabeza += w
+      }
+      const tapon = wCabeza > 0.99 && pos.getY(i) * k < TUBO_LIMITE.alto && pos.getZ(i) * k < TUBO_LIMITE.atras
+      if (esLiq[i] && uvT) piezaDe[i] = uvT.getX(i) >= 0.5 ? iAlto : iBajo
+      else if (wCuello > 1e-4 || tapon) piezaDe[i] = wCabeza >= 0.5 ? iAlto : iBajo
+    }
+  }
   for (let i = 0; i < si.count; i++) {
     for (let p = 0; p < PIEZAS_CYBORG.length && piezaDe[i] < 0; p++) {
       for (let c = 0; c < 4; c++) {
@@ -1309,12 +1391,19 @@ export function ponerCyborg(escena, gltf) {
     if (o.scale.x > 0) escala = 1 / o.scale.x
   })
   for (const m of todo.material) if (m.name === 'Cyborg_Metal') m.userData.skinCharEscala = escala || 100
+  for (const m of todo.material) if (m.name === 'Cyborg_Liquido') prepararLiquido(m)
   // su reposo en el espacio del cuerpo (ver ponerReposoSkin): ya están en reposo, en el de la escena
   {
     const pos = g.attributes.position, n = pos.count, k = escala || 100, rest = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) { rest[i * 3] = pos.getX(i) * k; rest[i * 3 + 1] = pos.getY(i) * k; rest[i * 3 + 2] = pos.getZ(i) * k }
     g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
+    // en la Mecha todas las piezas robot (picos, ojo, brazo con pinza, tubos) van del color secundario
+    const zona = new Float32Array(n * 2)
+    for (let i = 0; i < n; i++) zona[i * 2] = 1
+    g.setAttribute('aSkinZona', new THREE.BufferAttribute(zona, 2))
   }
+  // las runas que la Mecha pinta en el cráneo (skinShaders.js) salen del atlas del sitio
+  try { ponAtlasRunasSkin(getRuneAtlas()) } catch { }
   const hechos = []
   const crear = (geo, nombre, accesorio) => {
     if (!geo.index || !geo.index.count) return null
@@ -1352,6 +1441,8 @@ export function ponerCyborg(escena, gltf) {
   })
   escena.remove(todo)
   g.dispose()
+  // los tubos de la nuca se doblan sobre su cadena de huesos (lib/tubosCyborg.js), antes de que se armen los contornos
+  try { prepararTubos(escena, hechos.filter((m) => /^Egg_CyborgTubo/.test(m.name))) } catch (e) { if (import.meta.env.DEV) console.warn('[tubos]', e) }
   // el gesto de la pinza (lib/giroPinza.js): sus huesos propios, antes de que se armen los contornos
   try {
     prepararGiroPinza(escena, { brazo: hechos.find((m) => m.name === 'Egg_CyborgBrazo'), pinza: hechos.find((m) => m.name === 'Egg_CyborgPinza'), quijadas, bisagras })
@@ -1400,5 +1491,34 @@ export function ponerReposoSkin(escena) {
       rest[i * 3] = v.x; rest[i * 3 + 1] = v.y; rest[i * 3 + 2] = v.z
     }
     g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
+    ponerZonaSkin(o)
   })
+}
+
+// De qué color va cada hueso en la Cyborg Mecha (skinShaders.js): el cráneo, las costillas, la pelvis, el húmero y el
+// fémur del color base; la quijada, el cuello y la columna, las clavículas, el antebrazo, la mano, la tibia y el pie
+// del secundario. Como atributo `aSkinZona` (x: cuánto pesan los huesos del secundario, y: cuánto el del cráneo); el
+// shader corta en 0.5, así el cambio de color cae en la articulación y no a saltos de triángulo.
+const HUESOS_SECUNDARIO = /^(c_lips|neckx|spine_0[12]x|shoulder|forearm_|hand|thumb|index|middle|ring|pinky|leg_|foot|toes)/
+const HUESOS_CRANEO = /^(headx|spline_|c_eye)/
+function ponerZonaSkin(o) {
+  const g = o.geometry
+  if (g.attributes.aSkinZona || !g.attributes.skinIndex || !g.attributes.skinWeight) return
+  const nombres = o.skeleton.bones.map((b) => b.name)
+  const sec = nombres.map((n) => HUESOS_SECUNDARIO.test(n))
+  const cra = nombres.map((n) => HUESOS_CRANEO.test(n))
+  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight
+  const n = si.count
+  const zona = new Float32Array(n * 2)
+  for (let i = 0; i < n; i++) {
+    let s = 0, c = 0
+    for (let k = 0; k < 4; k++) {
+      const w = sw.getComponent(i, k), b = si.getComponent(i, k)
+      if (sec[b]) s += w
+      else if (cra[b]) c += w
+    }
+    zona[i * 2] = s
+    zona[i * 2 + 1] = c
+  }
+  g.setAttribute('aSkinZona', new THREE.BufferAttribute(zona, 2))
 }

@@ -424,8 +424,8 @@ export default function Player({
         // por mesh (obj.visible), no por material.
         let isPupilMesh = false
         const cloned = mats.map((m) => {
-          // la pantalla de la mochila de Argus lleva su shader y sus uniforms compartidos (accesorios.js): tal cual
-          if (m?.userData?.pantallaMochila) return m
+          // la pantalla de la mochila de Argus y el líquido de los tubos de la Cyborg llevan su shader (accesorios.js): tal cual
+          if (m?.userData?.pantallaMochila || m?.userData?.materialPropio) return m
           try {
             const mm = (m && m.isMaterial && typeof m.clone === 'function') ? m.clone() : m
             // preserve skinning if applicable
@@ -1299,6 +1299,8 @@ export default function Player({
       const m = pr.mallas[i]
       if (m.userData.deIdle) continue // la guitarra del solo: la muestra pasoIdles
       if (m.userData.accesorio === 'mochila') { m.visible = libre && !!estado.mochila && conMochila; continue }
+      // los tubos de la nuca de la Cyborg: acostado (la siesta, la cinemática) se meterían en el piso
+      if (m.userData.accesorio === 'cyborgTubos') { m.visible = libre && !!estado.cyborgTubos && !cine.activo && siesta.estado === 'nada'; continue }
       m.visible = libre && !!estado[m.userData.accesorio]
     }
   }
@@ -3432,6 +3434,16 @@ export default function Player({
         window.__despieceGolpe = medGolpe
         window.__despieceMs = { cuadros: 0, peor: 0 }
       }
+      // con los tubos de la nuca de la Cyborg puestos, al tronarse salpica el líquido (HomeScene, SalpicaTubos)
+      try {
+        if (propsRef.current.mallas?.some((m) => m.userData.accesorio === 'cyborgTubos' && m.visible)) {
+          const cuello = scene.getObjectByName('neckx')
+          if (cuello) {
+            const p = cuello.getWorldPosition(new THREE.Vector3())
+            window.dispatchEvent(new CustomEvent('cyborg-salpica', { detail: { x: p.x, y: p.y, z: p.z } }))
+          }
+        }
+      } catch { }
       disassembleActiveRef.current = true
       disassembleRef.current.phase = 'fall'
       disassembleRef.current.t = 0
@@ -7200,6 +7212,8 @@ export default function Player({
     scene?.userData.apartaManos?.restaurar()
     applyLaserPoseRef.current?.restore?.()
     applyKickPoseRef.current?.restore?.()
+    // el brazo de la pinza Cyborg (lib/giroPinza.js) también regresa a lo que dejó la animación
+    scene?.userData.giroPinza?.restaurar()
 
     if (animAccum > 0 && mixer && !wallpaperEstado.quieto) {
       try {
@@ -7217,13 +7231,16 @@ export default function Player({
     // el mixer los reescribe cada frame y los offsets NUNCA acumulan.
     applyKickPoseRef.current?.apply?.(dtRaw)
     applyLaserPoseRef.current?.apply?.(dtRaw, pressed)
-    pasoTela(dtRaw)
     // la pinza de la skin Cyborg gira de vez en cuando, con Skulley quieto; en el idle funky la vuelta aterriza en uno de
-    // los tiempos en que la derecha truena los dedos (cuadros 20, 60, 100 y 140 de 160)
+    // los tiempos en que la derecha truena los dedos (cuadros 20, 60, 100 y 140 de 160). Mueve el antebrazo y la mano
+    // de verdad (así los siguen las mangas), antes de la tela y de apartar las manos
     scene?.userData.giroPinza?.paso(dtRaw, {
       activo: walkWeightRef.current < 0.05 && idleRef.current.total < 0.01 && !cine.activo,
       ritmo: idleAction && IDLE_DEL_JUEGO ? { t: idleAction.time, fase: 20 / 30, periodo: 40 / 30, escala: IDLE_TIMESCALE } : null,
     })
+    // los tubos de la nuca de la Cyborg: la C entre el cuello y la nuca, con la pose ya puesta (lib/tubosCyborg.js)
+    scene?.userData.tubosCyborg?.paso()
+    pasoTela(dtRaw)
 
     // Calculate adaptive speed multiplier for the NEXT frame
     // If we consistently use many steps, it means FPS is low

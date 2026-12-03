@@ -20,6 +20,12 @@ lo que reemplaza mientras la skin está puesta (accesorios.js, ponerCyborg):
   quijadas curvas con dientes, entreabiertas. Todo dentro del grueso del antebrazo de hueso (de 4.2 a 6 cm del
   eje, medido): las mangas de la chamarra, el hoodie y la inflada siguen cerrando, y el aro de la muñequera
   (6.9 cm de hueco) le queda.
+- dos tubos de líquido verde fluorescente (Oscar, 2026-12-02: "unos tubos con líquido verde fluorescente que
+  vayan de una vértebra de Skulley a la parte trasera del cráneo"): de la base del cuello a la nuca, uno de cada
+  lado, en arco hacia atrás, con un tapón de metal en cada punta. Los pesos pasan del cuello (neck.x) a la cabeza
+  (head.x) a lo largo del tubo, así se doblan cuando la cabeza se mueve; el sitio los parte en dos mitades para
+  el despiece (cada una cae con su hueso). El líquido (Cyborg_Liquido) lo anima el sitio, con la UV a lo largo
+  del tubo (u de 0 en el cuello a 1 en el cráneo).
 
 En Blender (o en segundo plano):
     blender -b Character/SkulleyRad.blend --python-expr "ns={}; exec(open(r'<esta ruta>', encoding='utf-8').read(), ns); print(ns['todo']())"
@@ -43,10 +49,11 @@ MATERIALES = (
     ("Cyborg_Oscuro", (0.045, 0.048, 0.055), 0.5),
     ("Cyborg_Cromo", (0.80, 0.82, 0.86), 0.2),
     ("Cyborg_Foco", (1.0, 0.04, 0.02), 0.3),
+    ("Cyborg_Liquido", (0.12, 0.9, 0.3), 0.15),
 )
-M_METAL, M_OSCURO, M_CROMO, M_FOCO = range(4)
-GRUPOS = ("head.x", "c_eye.l", "c_eye_offset.l", "forearm_stretch.r", "hand.r")
-G_CABEZA, G_OJO, G_OJO_OFF, G_ANTEBRAZO, G_MANO = range(5)
+M_METAL, M_OSCURO, M_CROMO, M_FOCO, M_LIQUIDO = range(5)
+GRUPOS = ("head.x", "c_eye.l", "c_eye_offset.l", "forearm_stretch.r", "hand.r", "neck.x")
+G_CABEZA, G_OJO, G_OJO_OFF, G_ANTEBRAZO, G_MANO, G_CUELLO = range(6)
 PESO_CABEZA = ((G_CABEZA, 1.0),)
 PESO_OJO = ((G_CABEZA, 1 / 3), (G_OJO, 1 / 3), (G_OJO_OFF, 1 / 3))
 PESO_ANTEBRAZO = ((G_ANTEBRAZO, 1.0),)
@@ -134,6 +141,9 @@ def materiales():
         if nombre == "Cyborg_Foco":
             bsdf.inputs["Emission Color"].default_value = (1.0, 0.06, 0.02, 1)
             bsdf.inputs["Emission Strength"].default_value = 6.0
+        if nombre == "Cyborg_Liquido":
+            bsdf.inputs["Emission Color"].default_value = (0.2, 1.0, 0.4, 1)
+            bsdf.inputs["Emission Strength"].default_value = 3.0
         m.diffuse_color = (*color, 1); m.roughness = rough; m.metallic = 0.0
         out.append(m)
     return out
@@ -417,6 +427,83 @@ def pinza(bm):
     return dict(nudillos=round(nudillos, 2))
 
 
+# --- Tubos ------------------------------------------------------------------
+# de la base del cuello (las vértebras de neck.x, que van de z 112.6 a 133.2) a la nuca (la parte de atrás y abajo
+# del cráneo, en z 136–140 y +y 16–20): uno de cada lado
+# de qué tan de lado salen de la vértebra y entran al cráneo: abajo, pegados a la columna (más afuera, con el grosor
+# nuevo, rozaban el cuello de la chamarra, que a los lados sube y envuelve el cuello: 0.25 cm en x ±7.5, z 126)
+TUBO_X = (2.4, 4.2)
+# a qué altura: de la vértebra por encima del cuello de la chamarra (desde 116.5 rozaba su orilla, 0.27 cm, en
+# z 119–120; medido con revisar_tubos) a la nuca
+TUBO_Z = (125.0, 138.5)       # (con la C, la parte baja llega horizontal: a 123.5 rozaba otra vez la chamarra)
+TUBO_R = 1.25                # el radio del tubo (Oscar: "¿pueden ser más gruesos?"; era 0.8)
+# cuánto sale hacia atrás desde cada punta (controles de la curva) y cuánto se abre hacia su lado: flojos, como
+# manguera (Oscar: "que no queden tan tensos, que sean como curvos"; con 4 y sin abrirse iban casi rectos)
+TUBO_ARCO = (10.0, 9.0)
+TUBO_LADO = (0.0, 0.5)       # abajo no se abren (la chamarra); cerca de la nuca, sí
+TUBO_SALE_Z = 0.1            # de la vértebra sale hacia atrás casi horizontal
+TUBO_ENTRA_Y = 0.3           # en la nuca, un poco más hacia atrás que su normal
+TAPON_R, TAPON_L = 1.85, 1.6 # los tapones de metal de las puntas
+
+
+def bvh_de(nombre, sin_pelo=False):
+    o = bpy.data.objects[nombre]
+    inv = ARM.matrix_world.inverted() @ o.matrix_world
+    me = o.data
+    pelo = {i for i, m in enumerate(me.materials) if m and "air" in m.name} if sin_pelo else set()
+    return BVHTree.FromPolygons([inv @ v.co for v in me.vertices], [list(p.vertices) for p in me.polygons if p.material_index not in pelo])
+
+
+def tubos(bm, uv):
+    torax, craneo = bvh_de("Egg_Torax"), bvh_de("Egg_Head", sin_pelo=True)
+    info = []
+    for lado in (1, -1):
+        # dónde tocan: un rayo desde atrás (+y) a la vértebra y otro a la nuca
+        a, na, *_ = torax.ray_cast(Vector((lado * TUBO_X[0], 60, TUBO_Z[0])), Vector((0, -1, 0)))
+        b, nb, *_ = craneo.ray_cast(Vector((lado * TUBO_X[1], 60, TUBO_Z[1])), Vector((0, -1, 0)))
+        na, nb = na.normalized(), nb.normalized()
+        # los tapones, un poco metidos en el hueso, y la curva que sale de uno y entra al otro
+        p0 = a + na * (TAPON_L - 0.4)
+        p3 = b + nb * (TAPON_L - 0.4)
+        # hacia dónde sale de cada punta: de la vértebra, hacia atrás (+y) casi horizontal; de la nuca, a lo largo de
+        # su normal (atrás y abajo) y un poco más hacia atrás. Con tirones largos la curva hace una C que se abomba
+        # lejos de la nuca (Oscar: "que los tubos quedaran más curvos, así como la línea roja")
+        d0 = Vector((lado * TUBO_LADO[0], 1.0, TUBO_SALE_Z)).normalized()
+        d3 = (nb + Vector((lado * TUBO_LADO[1], TUBO_ENTRA_Y, 0))).normalized()
+        p1 = p0 + d0 * TUBO_ARCO[0]
+        p2 = p3 + d3 * TUBO_ARCO[1]
+        n = 34
+        centros = []
+        for k in range(n):
+            t = k / (n - 1)
+            centros.append(p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3)
+        # el tubo: 12 lados, la UV a lo largo (u) y alrededor (v), los pesos del cuello a la cabeza
+        lados = 12
+        filas = []
+        for i, c in enumerate(centros):
+            tg = (centros[min(i + 1, n - 1)] - centros[max(i - 1, 0)]).normalized()
+            u = tg.cross(Vector((1, 0, 0))).normalized()
+            w = tg.cross(u).normalized()
+            fila = [bm.verts.new(c + u * (TUBO_R * math.cos(2 * math.pi * k / lados)) + w * (TUBO_R * math.sin(2 * math.pi * k / lados))) for k in range(lados)]
+            th = i / (n - 1)
+            wc = max(0.0, min(1.0, (th - 0.3) / 0.5)); wc = wc * wc * (3 - 2 * wc)
+            pesar(bm, fila, ((G_CUELLO, 1 - wc), (G_CABEZA, wc)) if 0 < wc < 1 else (((G_CABEZA, 1.0),) if wc >= 1 else ((G_CUELLO, 1.0),)))
+            filas.append(fila)
+        for i in range(n - 1):
+            for k in range(lados):
+                j = (k + 1) % lados
+                f = bm.faces.new((filas[i][k], filas[i][j], filas[i + 1][j], filas[i + 1][k]))
+                f.material_index = M_LIQUIDO; f.smooth = True
+                for loop, (uu, vv) in zip(f.loops, ((i / (n - 1), k / lados), (i / (n - 1), (k + 1) / lados), ((i + 1) / (n - 1), (k + 1) / lados), ((i + 1) / (n - 1), k / lados))):
+                    loop[uv].uv = (uu, vv)
+        # los tapones: un cilindro de canto redondo en cada punta, a lo largo de la normal del hueso
+        for base, nrm, peso in ((a, na, ((G_CUELLO, 1.0),)), (b, nb, ((G_CABEZA, 1.0),))):
+            perfil = [(0.0, -0.4), (TAPON_R, -0.4), (TAPON_R, TAPON_L - 0.3), (TAPON_R - 0.25, TAPON_L), (TUBO_R + 0.05, TAPON_L), (TUBO_R + 0.05, TAPON_L - 0.1)]
+            torno(bm, perfil, base, marco(nrm, Vector((1, 0, 0))), 16, M_METAL, peso)
+        info.append(dict(lado=lado, vertebra=[round(x, 2) for x in a], nuca=[round(x, 2) for x in b]))
+    return dict(tubos=info)
+
+
 def marcar_bisel(bm):
     capa = bm.edges.layers.float.get("bevel_weight_edge") or bm.edges.layers.float.new("bevel_weight_edge")
     for e in bm.edges:
@@ -429,10 +516,12 @@ def armar():
     # las capas se crean antes de la geometría: crear una después invalida los vértices que ya hay
     bm.verts.layers.deform.verify()
     bm.edges.layers.float.get("bevel_weight_edge") or bm.edges.layers.float.new("bevel_weight_edge")
+    uv = bm.loops.layers.uv.verify()
     info = dict(picos=picos(bm))
     ojo(bm)
     info.update(antebrazo(bm))
     info.update(pinza(bm))
+    info.update(tubos(bm, uv))
     marcar_bisel(bm)
     borrar(NOMBRE)
     me = bpy.data.meshes.new(NOMBRE)
@@ -657,6 +746,68 @@ def revisar(acciones=ACCIONES, paso=2):
     return out
 
 
+def revisar_tubos(acciones=ACCIONES, paso=2, contra=None):
+    """Como revisar(), para los tubos: cuánto se mete el tubo (las caras del líquido; los tapones van metidos 0.4 cm
+    en el hueso a propósito) en el cuerpo o, con `contra`, en otras piezas (las prendas). Regresa por acción lo más
+    hondo (cm), en qué cuadro y contra qué; y lo más cerca que pasa (cm), para ver cuánto aire le queda."""
+    o = bpy.data.objects[NOMBRE]
+    bis = o.modifiers.get("Bisel_cy")
+    antes_bis = bis.show_viewport if bis else None
+    if bis:
+        bis.show_viewport = False
+    tubo = sorted({v for p in o.data.polygons if p.material_index == M_LIQUIDO for v in p.vertices})
+    piezas = contra or CUERPO
+    inv = ARM.matrix_world.inverted()
+    sc = bpy.context.scene
+    ad = ARM.animation_data or ARM.animation_data_create()
+    out = {}
+    try:
+        for nombre in acciones:
+            act = bpy.data.actions.get(nombre) if nombre else None
+            if nombre and not act:
+                continue
+            ad.action = act
+            if act and len(act.slots):
+                ad.action_slot = act.slots[0]
+            cuadros = range(int(act.frame_range[0]), int(act.frame_range[1]) + 1, paso) if act else [0]
+            peor, cerca = (0.0, None, None), (99.0, None, None)
+            for f in cuadros:
+                sc.frame_set(f)
+                dg = bpy.context.evaluated_depsgraph_get()
+                bvhs = []
+                for n in piezas:
+                    b = bpy.data.objects.get(n)
+                    if not b:
+                        continue
+                    be = b.evaluated_get(dg)
+                    me = be.to_mesh()
+                    M = inv @ be.matrix_world
+                    bvhs.append((n, BVHTree.FromPolygons([M @ v.co for v in me.vertices], [list(p.vertices) for p in me.polygons])))
+                    be.to_mesh_clear()
+                oe = o.evaluated_get(dg)
+                me = oe.to_mesh()
+                M = inv @ oe.matrix_world
+                for i in tubo:
+                    p = M @ me.vertices[i].co
+                    for n, bvh in bvhs:
+                        loc, nrm, idx, d = bvh.find_nearest(p, 8.0)
+                        if loc is None:
+                            continue
+                        hondo = -(p - loc).dot(nrm)
+                        if 0 < hondo < 8.0 and hondo > peor[0]:
+                            peor = (hondo, f, n)
+                        if d < cerca[0]:
+                            cerca = (d, f, n)
+                oe.to_mesh_clear()
+            out[nombre or "reposo"] = dict(hondo=round(peor[0], 2), cuadro=peor[1], contra=peor[2], cerca=round(cerca[0], 2), cerca_en=cerca[1], cerca_de=cerca[2])
+    finally:
+        ad.action = None
+        quitar_accion()
+        if bis:
+            bis.show_viewport = antes_bis
+    return out
+
+
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     i = 0
@@ -671,6 +822,10 @@ if __name__ == "__main__":
             print("CYBORG fotos", fotos(args[i]))
         elif a == "revisar":
             print("CYBORG revisar", revisar())
+        elif a == "tubos":
+            print("CYBORG tubos", revisar_tubos())
+        elif a == "tubos_ropa":
+            print("CYBORG tubos_ropa", revisar_tubos((None, "Propuesta_IdleFunky"), 4, ("Hoodie", "Chamarra", "Inflada", "Beanie")))
         elif a == "guardar":
             guardar(); print("CYBORG guardado")
         i += 1
