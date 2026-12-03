@@ -2,6 +2,7 @@ import { useMemo, useRef, useEffect } from 'react'
 import { useThree, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { characterNormalTexture } from '../../lib/toonInkBuffer.js'
+import { compileAsyncSafe } from '../../lib/compileAsyncSafe.js'
 
 // Grupos que no entran al buffer de normales (three no dibuja un material invisible).
 export const SIN_TINTA = new THREE.MeshBasicMaterial({ visible: false })
@@ -88,53 +89,60 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
   const _footPos = useRef(new THREE.Vector3())
   const _headPos = useRef(new THREE.Vector3())
 
-  // PREWARM: compila los MeshNormalMaterial (skinning) del personaje DURANTE el
-  // preloader, antes de que el personaje entre al normal-pass por primera vez.
-  // Sin esto, esos programas se compilan en el frame del aterrizaje (el pass
-  // salta meshes con opacity<=0.1, así que durante la caída no compila) → freeze
-  // brutal al tocar el piso. El frameloop de R3F está pausado en el preloader,
-  // por eso usamos rAF del browser + gl.compile (no useFrame). MeshNormalMaterial
-  // es independiente de luces → compilar con la escena vacía da el MISMO programa
-  // que el pass real, sin recompilación posterior.
+  // PREWARM: compila los materiales del pase (las normales con skinning, la marca del casco, lo que solo va en
+  // profundidad) del personaje y de los `otros` DURANTE el preloader, antes de que entren al pase por primera vez.
+  // Sin esto se compilaban en el cuadro del aterrizaje → freeze brutal al tocar el piso. El frameloop de R3F está
+  // pausado en el preloader, por eso usamos rAF del browser (no useFrame). Se compila contra el buffer del pase:
+  // la llave del programa cambia entre la pantalla y un render target (tone mapping y salida, ver
+  // compileAsyncSafe), y compilado contra la pantalla daba programas que nadie usaba y el pre-pase de la home los
+  // volvía a compilar de golpe (~418 ms en un cuadro, medido el 2026-12-03). En paralelo (compileAsyncSafe); la
+  // promesa queda en `target.precalentado` para quien quiera esperarla (los visores de la tienda).
   const didPrewarmRef = useRef(false)
   useEffect(() => {
     if (!prewarm || didPrewarmRef.current) return
     let raf = 0
     let tries = 0
+    let vivo = true
     const run = () => {
+      if (!vivo) return
       const root = playerRef?.current
       let hasBody = false
       if (root) {
         root.traverse((o) => {
-          if (o.isSkinnedMesh || o.userData?.__disassembleOwned) hasBody = true
+          if (o.isSkinnedMesh || o.userData?.__disassembleOwned || (allMeshes && o.isMesh)) hasBody = true
         })
       }
       if (!hasBody) {
-        if (tries++ < 180) raf = requestAnimationFrame(run)
+        if (tries++ < 900) raf = requestAnimationFrame(run)
         return
       }
       didPrewarmRef.current = true
       const restore = []
+      const cambiar = (o, m) => { restore.push([o, o.material]); o.material = m }
       root.traverse((o) => {
-        if (o.userData?.ocluyeTinta) {
-          restore.push([o, o.material])
-          o.material = SOLO_PROFUNDIDAD
-          return
-        }
-        if (!o.isSkinnedMesh) return
-        restore.push([o, o.material])
-        o.material = normalDe(o)
+        if (!(o.isMesh || o.isSkinnedMesh || o.isInstancedMesh)) return
+        if (o.userData?.ocluyeTinta) return cambiar(o, SOLO_PROFUNDIDAD)
+        const casco = esCasco(o)
+        if (casco && o.userData?.marcaContorno) return cambiar(o, o.userData.marcaContorno)
+        if (!casco && (allMeshes || o.isSkinnedMesh)) cambiar(o, normalDe(o))
       })
-      // targetScene=scene → usa el render-state/luces real (los normal mats son
-      // light-independent, pero así gl.compile nunca tropieza con un Group como
-      // scene). Compila también, de paso, los meshes _outline (MeshBasic) que
-      // igual están gateados por opacidad y compilarían al aterrizar.
-      try { gl.compile(root, camera, scene) } catch { }
-      for (let i = 0; i < restore.length; i += 1) restore[i][0].material = restore[i][1]
+      const demas = otros ? otros().filter((r) => r && r !== root) : []
+      for (const r of demas) {
+        r.traverse((o) => { if (o.isSkinnedMesh && !esCasco(o)) cambiar(o, normalDe(o)) })
+      }
+      // targetScene=scene → el render-state real (los materiales del pase no usan luces, pero así gl.compile nunca
+      // tropieza con un Group como escena). gl.compile corre en la llamada; lo demás espera su link en paralelo.
+      const promesas = []
+      for (const r of [root, ...demas]) {
+        try { promesas.push(compileAsyncSafe(gl, r, camera, 10000, fbo, scene)) } catch { }
+      }
+      for (let i = restore.length - 1; i >= 0; i -= 1) restore[i][0].material = restore[i][1]
+      target.precalentado = Promise.all(promesas)
     }
     raf = requestAnimationFrame(run)
-    return () => { try { cancelAnimationFrame(raf) } catch { } }
-  }, [prewarm, playerRef, gl, camera, scene])
+    return () => { vivo = false; try { cancelAnimationFrame(raf) } catch { } }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prewarm, playerRef, gl, camera, scene, fbo])
 
   // Altura aprox del personaje en mundo (para medir su tamaño en pantalla).
   const CHAR_WORLD_HEIGHT = 3.5

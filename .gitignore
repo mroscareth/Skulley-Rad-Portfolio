@@ -53,3 +53,5 @@ Thumbs.db
 # respaldos de Blender y cachés de Python de los scripts
 *.blend1
 __pycache__/
+# build sin minificar para perfilar (scripts/perf/vite.perf.config.mjs)
+.perf/

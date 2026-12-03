@@ -7,6 +7,8 @@ import { prepararGiroPinza, islasQuijadas } from './giroPinza.js'
 import { prepararTubos } from './tubosCyborg.js'
 import { ponAtlasRunasSkin } from './skinShaders.js'
 import { getRuneAtlas } from './runeAtlas.js'
+import { cachePrendas, memo, fuenteDe, ponerFuente } from './cachePrendas.js'
+export { cachePrendas } from './cachePrendas.js'
 
 // Props de Skulley hechos en Blender (Character/SkulleyRad.blend). Cada GLB trae
 // el prop en la pose de reposo, en las coordenadas del personaje: aquí se
@@ -61,6 +63,17 @@ function material(cfg, nombre) {
   const m = new THREE.MeshStandardMaterial(p)
   m.name = cfg.materiales[nombre] ? nombre : cfg.base
   return m
+}
+
+// Lo caro de armar un prop se calcula una vez por GLB y lo reusan todas las copias de Skulley (lib/cachePrendas.js)
+const memoProp = memo
+// Qué huesos del GLB trae el personaje: entra a la llave (con otros huesos, los pesos salen distintos)
+function firmaHuesos(gltf, porNombre) {
+  const nombres = new Set()
+  gltf.scene.traverse((o) => { if (o.isSkinnedMesh && o.skeleton) for (const b of o.skeleton.bones) nombres.add(b.name) })
+  let f = ''
+  for (const n of nombres) f += porNombre[n] ? '1' : '0'
+  return f
 }
 
 /**
@@ -357,22 +370,29 @@ export function ponerGuitarra(escena, gltf, gltfPua = null) {
 }
 
 // Las piezas de un prop en reposo (en las coordenadas de la escena del personaje), juntas en una geometría con un
-// grupo por material, y sus materiales.
-function mallaDeProp(gltf, cfg) {
+// grupo por material, y sus materiales. La geometría se arma una vez por GLB (cachePrendas) y cada quien lleva su copia.
+function geoDeProp(gltf, cfg) {
   gltf.scene.updateMatrixWorld(true)
   const geos = []
-  const mats = []
+  const nombres = []
   gltf.scene.traverse((o) => {
     if (!o.isMesh || !o.geometry) return
     const g = o.geometry.clone()
     g.applyMatrix4(o.matrixWorld)          // reposo, en las coordenadas de la escena del personaje
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && !(cfg.conUv && k === 'uv')) g.deleteAttribute(k)
     geos.push(g)
-    const especial = cfg.especial?.[o.material?.name]
-    mats.push(especial ? especial() : material(cfg, o.material?.name))
+    nombres.push(o.material?.name)
   })
-  const geo = geos.length ? mergeGeometries(geos, true) : null
-  return { geo, mats }
+  return { geo: geos.length ? mergeGeometries(geos, true) : null, nombres }
+}
+function mallaDeProp(gltf, cfg) {
+  const h = memoProp(gltf, `prop|${cfg.id}`, () => geoDeProp(gltf, cfg))
+  if (!h.geo) return { geo: null, mats: [] }
+  const mats = h.nombres.map((n) => {
+    const especial = cfg.especial?.[n]
+    return especial ? especial() : material(cfg, n)
+  })
+  return { geo: h.geo.clone(), mats }
 }
 
 /** La mochila de Argus sola, sin Skulley (el visor 3D de la tienda): una malla fija con su pantalla animada
@@ -512,18 +532,10 @@ const MITAD_DE = { 3: 1, 4: 2 }
  * cada pieza en sus inverseBindMatrices y no sirven). Deja en
  * `userData.tela` lo que necesita la física.
  */
-export function ponerBoxers(escena, gltfBoxers) {
-  if (!escena || !gltfBoxers?.scene) return []
-  if (escena.userData.__boxers) return escena.userData.__boxers
-  const porNombre = {}
-  escena.traverse((o) => { if (o.isBone) porNombre[o.name] = o })
-  if (!porNombre.rootx || !porNombre.thigh_twistl || !porNombre.thigh_twistr) return []
-  escena.updateMatrixWorld(true)
+// El horneado de los bóxers (ver cachePrendas): su malla en reposo con los pesos para la GPU y los de la física.
+function hornearBoxers(gltfBoxers) {
   gltfBoxers.scene.updateMatrixWorld(true)
-  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
-  const reposo = (b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld)
-
-  const geos = []; const mats = []; const cpuIdx = []; const cpuW = []
+  const geos = []; const nombresMat = []; const cpuIdx = []; const cpuW = []
   const v = new THREE.Vector3()
   gltfBoxers.scene.traverse((o) => {
     if (!o.isSkinnedMesh || !o.geometry) return
@@ -559,11 +571,11 @@ export function ponerBoxers(escena, gltfBoxers) {
     ng.setAttribute('normal', g.attributes.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(o.matrixWorld)))
     if (g.attributes.uv) ng.setAttribute('uv', g.attributes.uv.clone())
     if (g.index) ng.setIndex(g.index.clone())
-    geos.push(ng); mats.push(materialBoxers(o.material?.name)); cpuIdx.push(ci); cpuW.push(cw)
+    geos.push(ng); nombresMat.push(o.material?.name); cpuIdx.push(ci); cpuW.push(cw)
   })
-  if (!geos.length) return []
+  if (!geos.length) return null
   const geo = mergeGeometries(geos, true)
-  if (!geo) return []
+  if (!geo) return null
   const n = geo.attributes.position.count
   const idx = new Uint8Array(n * 4); const w = new Float32Array(n * 4)
   { let o = 0; for (let k = 0; k < cpuIdx.length; k++) { idx.set(cpuIdx[k], o); w.set(cpuW[k], o); o += cpuIdx[k].length } }
@@ -581,6 +593,23 @@ export function ponerBoxers(escena, gltfBoxers) {
   }
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(lbsI, 4))
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(lbsW, 4))
+  return { geo, nombresMat, idx, w, lbsI, lbsW }
+}
+
+export function ponerBoxers(escena, gltfBoxers) {
+  if (!escena || !gltfBoxers?.scene) return []
+  if (escena.userData.__boxers) return escena.userData.__boxers
+  const porNombre = {}
+  escena.traverse((o) => { if (o.isBone) porNombre[o.name] = o })
+  if (!porNombre.rootx || !porNombre.thigh_twistl || !porNombre.thigh_twistr) return []
+  escena.updateMatrixWorld(true)
+  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
+  const reposo = (b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld)
+  const horneada = memoProp(gltfBoxers, 'boxers', () => hornearBoxers(gltfBoxers))
+  if (!horneada) return []
+  const geo = horneada.geo.clone()
+  const mats = horneada.nombresMat.map((nombre) => materialBoxers(nombre))
+  const idx = horneada.idx.slice(), w = horneada.w.slice(), lbsI = horneada.lbsI.slice(), lbsW = horneada.lbsW.slice()
   const huesos = [porNombre.rootx, porNombre.thigh_twistl, porNombre.thigh_twistr]
   const reposos = huesos.map(reposo)
   const esqueleto = new THREE.Skeleton(huesos, reposos.map((m) => m.clone().invert()))
@@ -639,18 +668,11 @@ const CHAMARRA = { id: 'chamarra', malla: 'Egg_Chamarra', materiales: MATERIALES
  * reposo sale del propio skinning del GLB, igual que los bóxers. `cfg.mapa`:
  * materiales que conservan la textura del GLB (con su UV).
  */
-function ponerPrenda(escena, gltf, cfg) {
-  const llave = `__${cfg.id}`
-  if (!escena || !gltf?.scene) return []
-  if (escena.userData[llave]) return escena.userData[llave]
-  const porNombre = {}
-  escena.traverse((o) => { if (o.isBone) porNombre[o.name] = o })
-  escena.updateMatrixWorld(true)
+// El horneado de una prenda: su malla en reposo (en las coordenadas de la escena del personaje) con un grupo por
+// material, y los nombres de sus huesos en el orden de sus índices. `existe(nombre)`: si el personaje trae ese hueso.
+function hornearPrenda(gltf, cfg, existe) {
   gltf.scene.updateMatrixWorld(true)
-  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
-  // huesos del .blend que el personaje no trae (prop_cadera de los pantalones): la prenda los arma aquí
-  if (cfg.huesos) cfg.huesos(porNombre, raizInv)
-  const huesos = []
+  const nombresHuesos = []
   const indiceDe = new Map()
   const porMaterial = new Map()
   const mapas = {}
@@ -674,10 +696,10 @@ function ponerPrenda(escena, gltf, cfg) {
       let k = 0
       for (let c = 0; c < 4; c++) {
         const w = sw.getComponent(i, c)
-        const hueso = porNombre[nombres[si.getComponent(i, c)]]
-        if (w <= 1e-5 || !hueso) continue
-        let h = indiceDe.get(hueso)
-        if (h === undefined) { h = huesos.length; huesos.push(hueso); indiceDe.set(hueso, h) }
+        const nombre = nombres[si.getComponent(i, c)]
+        if (w <= 1e-5 || !existe(nombre)) continue
+        let h = indiceDe.get(nombre)
+        if (h === undefined) { h = nombresHuesos.length; nombresHuesos.push(nombre); indiceDe.set(nombre, h) }
         ci[i * 4 + k] = h; cw[i * 4 + k] = w; k++
       }
       let s = 0; for (let c = 0; c < 4; c++) s += cw[i * 4 + c]
@@ -696,21 +718,41 @@ function ponerPrenda(escena, gltf, cfg) {
     if (!porMaterial.has(nombre)) porMaterial.set(nombre, [])
     porMaterial.get(nombre).push(ng)
   })
-  if (!huesos.length) return []
-  const geos = []; const mats = []
+  if (!nombresHuesos.length) return null
+  const geos = []; const nombresMat = []
   for (const nombre of cfg.orden) {
     const lista = porMaterial.get(nombre)
     if (!lista) continue
     const g = lista.length > 1 ? mergeGeometries(lista, false) : lista[0]
     if (!g) continue
     geos.push(g)
-    const m = new THREE.MeshStandardMaterial(cfg.materiales[nombre])
-    if (mapas[nombre]) m.map = mapas[nombre]
-    m.name = nombre
-    mats.push(m)
+    nombresMat.push(nombre)
   }
   const geo = mergeGeometries(geos, true)
-  if (!geo) return []
+  if (!geo) return null
+  return { geo, nombresHuesos, nombresMat, mapas }
+}
+
+function ponerPrenda(escena, gltf, cfg) {
+  const llave = `__${cfg.id}`
+  if (!escena || !gltf?.scene) return []
+  if (escena.userData[llave]) return escena.userData[llave]
+  const porNombre = {}
+  escena.traverse((o) => { if (o.isBone) porNombre[o.name] = o })
+  escena.updateMatrixWorld(true)
+  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
+  // huesos del .blend que el personaje no trae (prop_cadera de los pantalones): la prenda los arma aquí
+  if (cfg.huesos) cfg.huesos(porNombre, raizInv)
+  const horneada = memoProp(gltf, `prenda|${cfg.id}|${firmaHuesos(gltf, porNombre)}`, () => hornearPrenda(gltf, cfg, (n) => !!porNombre[n]))
+  if (!horneada) return []
+  const huesos = horneada.nombresHuesos.map((n) => porNombre[n])
+  const geo = horneada.geo.clone()
+  const mats = horneada.nombresMat.map((nombre) => {
+    const m = new THREE.MeshStandardMaterial(cfg.materiales[nombre])
+    if (horneada.mapas[nombre]) m.map = horneada.mapas[nombre]
+    m.name = nombre
+    return m
+  })
   const reposos = huesos.map((b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld))
   // huesos propios de la prenda (los cordones del hoodie), antes del esqueleto
   const extra = cfg.preparar ? cfg.preparar(geo, mats.map((m) => m.name), huesos, reposos, porNombre, raizInv) : null
@@ -723,6 +765,7 @@ function ponerPrenda(escena, gltf, cfg) {
   escena.add(sm)
   sm.updateMatrixWorld(true)
   sm.bind(esqueleto, new THREE.Matrix4())
+  ponerFuente(sm, horneada)
   const hechos = [sm]
   escena.userData[llave] = hechos
   if (import.meta.env.DEV && typeof window !== 'undefined') {
@@ -919,9 +962,14 @@ function ponerCalzado(escena, gltf, cfg, sinTinta, tapa = PIES) {
   if (escena.userData[llave]) return escena.userData[llave]
   const [par] = ponerPrenda(escena, gltf, cfg)
   if (!par) return []
-  // el izquierdo va en x > 0 (en las coordenadas del personaje)
-  const hechos = [[`${cfg.malla}L`, (x) => x > 0], [`${cfg.malla}R`, (x) => x <= 0]].map(([nombre, quedan]) => {
-    const sm = new THREE.SkinnedMesh(partirMalla(par.geometry, quedan), par.material)
+  // el izquierdo va en x > 0 (en las coordenadas del personaje); partido una vez por prenda horneada (cachePrendas)
+  const lados = [(x) => x > 0, (x) => x <= 0]
+  const horneada = cachePrendas.activa ? fuenteDe(par) : null
+  let partes
+  if (horneada) partes = (horneada.partes ||= lados.map((quedan) => partirMalla(par.geometry, quedan))).map((g) => g.clone())
+  else partes = lados.map((quedan) => partirMalla(par.geometry, quedan))
+  const hechos = [`${cfg.malla}L`, `${cfg.malla}R`].map((nombre, k) => {
+    const sm = new THREE.SkinnedMesh(partes[k], par.material)
     sm.name = nombre
     sm.userData.accesorio = cfg.id
     sm.userData.sinTinta = sinTinta
@@ -1364,12 +1412,9 @@ const TAPA_CYBORG = /^Skull0(44|02)(_1)?$/
 
 /** Las piezas de la skin Cyborg como Egg_CyborgOjo, Egg_CyborgPinza, Egg_CyborgBrazo y Egg_CyborgPicos; lo que
  *  reemplazan queda marcado para ocultarse con ellas. */
-export function ponerCyborg(escena, gltf) {
-  const llave = '__cyborgPiezas'
-  if (!escena) return []
-  if (escena.userData[llave]) return escena.userData[llave]
-  const [todo] = ponerPrenda(escena, gltf, CYBORG)
-  if (!todo) return []
+// Las piezas de la Cyborg partidas por hueso (con la pinza en rótula y quijadas) y las bisagras de las quijadas, de
+// la malla que dejó ponerPrenda (ver cachePrendas): todo sale de la malla y de la escala de las piezas del cuerpo.
+function partirCyborg(todo, escala) {
   const g = todo.geometry
   const si = g.attributes.skinIndex, sw = g.attributes.skinWeight
   const nombres = todo.skeleton.bones.map((b) => b.name)
@@ -1384,9 +1429,7 @@ export function ponerCyborg(escena, gltf) {
     const iLiq = todo.material.findIndex((m) => m.name === 'Cyborg_Liquido')
     const esLiq = new Uint8Array(si.count)
     if (iLiq >= 0) for (const gr of g.groups) if (gr.materialIndex === iLiq) for (let q = gr.start; q < gr.start + gr.count; q++) esLiq[g.index.getX(q)] = 1
-    let k = 0
-    escena.traverse((o) => { if (!k && o.isSkinnedMesh && !o.userData?.accesorio && /^Skull/.test(o.name) && o.scale.x > 0) k = 1 / o.scale.x })
-    k = k || 100
+    const k = escala
     for (let i = 0; i < si.count; i++) {
       let wCuello = 0, wCabeza = 0
       for (let c = 0; c < 4; c++) {
@@ -1407,18 +1450,9 @@ export function ponerCyborg(escena, gltf) {
       }
     }
   }
-  // El shader de la skin mide el óxido en el espacio del cuerpo ya posado (cm del GLB, adentro de los nodos a
-  // 0.01); estas piezas cuelgan de la raíz de la escena, así que su escala es la inversa de la de una pieza.
-  let escala = 0
-  escena.traverse((o) => {
-    if (escala || !o.isSkinnedMesh || o.userData?.accesorio || !/^Skull/.test(o.name)) return
-    if (o.scale.x > 0) escala = 1 / o.scale.x
-  })
-  for (const m of todo.material) if (m.name === 'Cyborg_Metal') m.userData.skinCharEscala = escala || 100
-  for (const m of todo.material) if (m.name === 'Cyborg_Liquido') prepararLiquido(m)
   // su reposo en el espacio del cuerpo (ver ponerReposoSkin): ya están en reposo, en el de la escena
   {
-    const pos = g.attributes.position, n = pos.count, k = escala || 100, rest = new Float32Array(n * 3)
+    const pos = g.attributes.position, n = pos.count, k = escala, rest = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) { rest[i * 3] = pos.getX(i) * k; rest[i * 3 + 1] = pos.getY(i) * k; rest[i * 3 + 2] = pos.getZ(i) * k }
     g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
     // en la Mecha todas las piezas robot (picos, ojo, brazo con pinza, tubos) van del color secundario
@@ -1426,8 +1460,54 @@ export function ponerCyborg(escena, gltf) {
     for (let i = 0; i < n; i++) zona[i * 2] = 1
     g.setAttribute('aSkinZona', new THREE.BufferAttribute(zona, 2))
   }
+  // la pinza va en tres: la rótula y las dos quijadas, que abren y cierran (lib/giroPinza.js)
+  const piezas = []
+  let bisagras = {}
+  PIEZAS_CYBORG.forEach((pz, p) => {
+    const geo = partirMalla(g, (x, y, z, a) => piezaDe[a] === p)
+    if (pz.nombre !== 'Egg_CyborgPinza') { piezas.push({ geo, nombre: pz.nombre, accesorio: pz.accesorio }); return }
+    try {
+      const iMano = todo.skeleton.bones.findIndex((b) => b.name === 'handr')
+      const q = islasQuijadas(geo, new THREE.Matrix4().multiplyMatrices(todo.skeleton.boneInverses[iMano], todo.bindMatrix))
+      if (!q.bisagras[1] || !q.bisagras[-1]) throw new Error('sin quijadas')
+      bisagras = q.bisagras
+      piezas.push({ geo: partirMalla(geo, (x, y, z, a) => q.lado[a] === 0), nombre: pz.nombre, accesorio: pz.accesorio })
+      for (const [l, nombre] of [[1, 'Egg_CyborgQuijadaA'], [-1, 'Egg_CyborgQuijadaB']]) {
+        piezas.push({ geo: partirMalla(geo, (x, y, z, a) => q.lado[a] === l), nombre, accesorio: pz.accesorio, lado: l })
+      }
+      geo.dispose()
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[quijadas]', e)
+      piezas.push({ geo, nombre: pz.nombre, accesorio: pz.accesorio })
+    }
+  })
+  return { escala, piezas, bisagras }
+}
+
+/** Las piezas de la skin Cyborg como Egg_CyborgOjo, Egg_CyborgPinza, Egg_CyborgBrazo y Egg_CyborgPicos; lo que
+ *  reemplazan queda marcado para ocultarse con ellas. */
+export function ponerCyborg(escena, gltf) {
+  const llave = '__cyborgPiezas'
+  if (!escena) return []
+  if (escena.userData[llave]) return escena.userData[llave]
+  const [todo] = ponerPrenda(escena, gltf, CYBORG)
+  if (!todo) return []
+  // El shader de la skin mide el óxido en el espacio del cuerpo ya posado (cm del GLB, adentro de los nodos a
+  // 0.01); estas piezas cuelgan de la raíz de la escena, así que su escala es la inversa de la de una pieza.
+  let escala = 0
+  escena.traverse((o) => {
+    if (escala || !o.isSkinnedMesh || o.userData?.accesorio || !/^Skull/.test(o.name)) return
+    if (o.scale.x > 0) escala = 1 / o.scale.x
+  })
+  escala = escala || 100
+  for (const m of todo.material) if (m.name === 'Cyborg_Metal') m.userData.skinCharEscala = escala
+  for (const m of todo.material) if (m.name === 'Cyborg_Liquido') prepararLiquido(m)
   // las runas que la Mecha pinta en el cráneo (skinShaders.js) salen del atlas del sitio
   try { ponAtlasRunasSkin(getRuneAtlas()) } catch { }
+  const horneada = cachePrendas.activa ? fuenteDe(todo) : null
+  let datos
+  if (horneada) datos = horneada.cyborg?.escala === escala ? horneada.cyborg : (horneada.cyborg = partirCyborg(todo, escala))
+  else datos = partirCyborg(todo, escala)
   const hechos = []
   const crear = (geo, nombre, accesorio) => {
     if (!geo.index || !geo.index.count) return null
@@ -1441,30 +1521,16 @@ export function ponerCyborg(escena, gltf) {
     hechos.push(sm)
     return sm
   }
-  // la pinza va en tres: la rótula y las dos quijadas, que abren y cierran (lib/giroPinza.js)
-  let bisagras = {}
   const quijadas = []
-  PIEZAS_CYBORG.forEach((pz, p) => {
-    const geo = partirMalla(g, (x, y, z, a) => piezaDe[a] === p)
-    if (pz.nombre !== 'Egg_CyborgPinza') { crear(geo, pz.nombre, pz.accesorio); return }
-    try {
-      const iMano = todo.skeleton.bones.findIndex((b) => b.name === 'handr')
-      const q = islasQuijadas(geo, new THREE.Matrix4().multiplyMatrices(todo.skeleton.boneInverses[iMano], todo.bindMatrix))
-      if (!q.bisagras[1] || !q.bisagras[-1]) throw new Error('sin quijadas')
-      bisagras = q.bisagras
-      crear(partirMalla(geo, (x, y, z, a) => q.lado[a] === 0), pz.nombre, pz.accesorio)
-      for (const [l, nombre] of [[1, 'Egg_CyborgQuijadaA'], [-1, 'Egg_CyborgQuijadaB']]) {
-        const sm = crear(partirMalla(geo, (x, y, z, a) => q.lado[a] === l), nombre, pz.accesorio)
-        if (sm) { sm.userData.ladoQuijada = l; quijadas.push(sm) }
-      }
-      geo.dispose()
-    } catch (e) {
-      if (import.meta.env.DEV) console.warn('[quijadas]', e)
-      crear(geo, pz.nombre, pz.accesorio)
-    }
-  })
+  for (const pz of datos.piezas) {
+    const sm = crear(horneada ? pz.geo.clone() : pz.geo, pz.nombre, pz.accesorio)
+    if (sm && pz.lado) { sm.userData.ladoQuijada = pz.lado; quijadas.push(sm) }
+  }
+  // cada escena con sus bisagras (prepararGiroPinza las lee)
+  const bisagras = {}
+  for (const [l, b] of Object.entries(datos.bisagras)) bisagras[l] = { ...b, pie: b.pie.clone(), eje: b.eje.clone() }
   escena.remove(todo)
-  g.dispose()
+  todo.geometry.dispose()
   // los tubos de la nuca se doblan sobre su cadena de huesos (lib/tubosCyborg.js), antes de que se armen los contornos
   try { prepararTubos(escena, hechos.filter((m) => /^Egg_CyborgTubo/.test(m.name))) } catch (e) { if (import.meta.env.DEV) console.warn('[tubos]', e) }
   // el gesto de la pinza (lib/giroPinza.js): sus huesos propios, antes de que se armen los contornos

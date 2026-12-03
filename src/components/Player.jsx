@@ -4902,10 +4902,16 @@ export default function Player({
     } catch { }
   }, [])
 
-  // Compute model center once to place the initial glow at character center
+  // Compute model center once to place the initial glow at character center. Con los huesos y no con
+  // setFromObject: en una SkinnedMesh esa caja pasa cada vértice por el skinning en la CPU, y con el cuerpo y
+  // todas las prendas eran ~100 ms en un cuadro del preloader (medido el 2026-12-03).
   useEffect(() => {
     try {
-      const box = new THREE.Box3().setFromObject(scene)
+      scene.updateMatrixWorld(true)
+      const box = new THREE.Box3()
+      const p = new THREE.Vector3()
+      scene.traverse((o) => { if (o.isBone) box.expandByPoint(o.getWorldPosition(p)) })
+      if (box.isEmpty()) box.setFromObject(scene)
       const center = new THREE.Vector3()
       box.getCenter(center)
       orbOriginOffsetRef.current.copy(center)

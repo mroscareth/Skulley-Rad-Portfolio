@@ -160,6 +160,9 @@ let shared = null // { canvas, gl, prog, uTime, uMode }
 let lastCreateAttemptMs = -Infinity
 const RECREATE_THROTTLE_MS = 2000
 
+// El programa se linkea en paralelo (KHR_parallel_shader_compile) y se termina de armar hasta que está listo:
+// preguntar LINK_STATUS en seguida esperaba la compilación de las nueve skins en el hilo principal (~125 ms en
+// el cuadro en que se abría el Inventario, medido el 2026-12-03). Mientras no esté listo, el swatch no se dibuja.
 function createShared() {
   const canvas = document.createElement('canvas')
   canvas.width = GL_SIZE
@@ -171,10 +174,18 @@ function createShared() {
     premultipliedAlpha: false,
   })
   if (!gl) return null
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
   const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, VERT); gl.compileShader(vs)
   const fs = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(fs, FRAG); gl.compileShader(fs)
   const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
+  return { canvas, gl, prog, parallel, pendiente: true }
+}
+
+// Termina de armar el programa cuando ya linkeó; si no linkeó, se descarta (se vuelve a intentar con el throttle).
+function terminarShared(s) {
+  const { gl, prog, parallel } = s
+  if (parallel && !gl.getProgramParameter(prog, parallel.COMPLETION_STATUS_KHR)) return false
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { shared = null; return false }
   gl.useProgram(prog)
   const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
@@ -184,7 +195,8 @@ function createShared() {
   const uMode = gl.getUniformLocation(prog, 'uMode')
   const uPal = gl.getUniformLocation(prog, 'uPal')
   gl.viewport(0, 0, GL_SIZE, GL_SIZE)
-  return { canvas, gl, prog, uTime, uMode, uPal }
+  Object.assign(s, { uTime, uMode, uPal, pendiente: false })
+  return true
 }
 
 // Devuelve el singleton, recreándolo (con throttle) si el contexto se perdió.
@@ -210,6 +222,7 @@ function ensureSharedGL() {
 function drawSharedInto(ctx2d, w, h, mode, t) {
   const s = ensureSharedGL()
   if (!s) return
+  if (s.pendiente && !terminarShared(s)) return
   try {
     s.gl.viewport(0, 0, GL_SIZE, GL_SIZE)
     s.gl.useProgram(s.prog)
@@ -220,6 +233,11 @@ function drawSharedInto(ctx2d, w, h, mode, t) {
     ctx2d.clearRect(0, 0, w, h)
     ctx2d.drawImage(s.canvas, 0, 0, w, h)
   } catch { }
+}
+
+/** Crea el contexto y manda a compilar su programa antes de que se abra el Inventario (App, ya en la home). */
+export function precalentarMuestras() {
+  try { ensureSharedGL() } catch { }
 }
 
 export default function SkinSwatch({ skin, active = false }) {

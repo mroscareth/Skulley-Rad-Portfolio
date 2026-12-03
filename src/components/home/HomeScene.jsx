@@ -15,6 +15,7 @@ import * as THREE from 'three'
 import '../../lib/esqueletoPorCuadro.js'
 import PauseFrameloop from '../PauseFrameloop.jsx'
 import { compileAsyncSafe } from '../../lib/compileAsyncSafe.js'
+import { compilarComposer } from '../../lib/compilarComposer.js'
 import { homeFramePaused } from '../../lib/homeFrameloop.js'
 
 // Al dar Enter, Skulley baja como esfera y applyModelOpacity pone sus
@@ -57,55 +58,40 @@ function compilarFundido(gl, scene, camera, target) {
   }
 }
 
-// Los pases del EffectComposer no están en la escena: compileAsync no los ve y
-// el pre-pase los compilaba de golpe dentro de un solo cuadro (~15 programas y
-// 63–109 ms esperando su link, medido el 2026-11-11 detrás del About). Se
-// juntan sus materiales, también los de adentro de cada efecto (el bloom trae
-// los suyos), y se compilan en paralelo, cada uno con el destino al que dibuja:
-// el último pase va a la pantalla y los demás a un render target, y la llave
-// del programa cambia entre uno y otro (ver compileAsyncSafe).
-function materialesDelComposer(composer) {
-  const aRT = new Set()
-  const aPantalla = new Set()
-  const visto = new Set()
-  const recorrer = (obj, prof) => {
-    if (!obj || typeof obj !== 'object' || visto.has(obj) || prof > 8) return
-    visto.add(obj)
-    if (obj.isMaterial) { aRT.add(obj); return }
-    if (obj.isTexture || obj.isWebGLRenderTarget || obj.isBufferGeometry || obj.isWebGLRenderer) return
-    if (obj.isObject3D && !obj.isMesh) return
-    if (Array.isArray(obj)) { for (const v of obj) recorrer(v, prof + 1); return }
-    for (const k of Object.keys(obj)) {
-      if (k === 'renderer' || k === 'parent' || k === 'children') continue
-      recorrer(obj[k], prof + 1)
+// Los pases del EffectComposer: lib/compilarComposer.js (también los usan los visores de la tienda).
+const compilarComposerHome = (gl, camera, target) => compilarComposer(gl, camera, wallpaperEstado.composer, target)
+
+// Pre-pase por tandas. compileAsync deja los programas compilados, pero el primer dibujo de cada uno todavía le pide
+// a la GPU sus uniforms uno por uno (WebGLUniforms: llamadas síncronas) y sube sus texturas; con ~100 programas eso
+// era un solo cuadro de ~1.1 s detrás del preloader, con Skulley y el título congelados (medido el 2026-12-03).
+// Dibujando la escena por partes contra el render target chiquito, cada cuadro estrena solo los suyos. Solo se
+// ocultan mallas sin luces adentro: una luz oculta cambia el conteo y three recompilaría todo lo iluminado.
+async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado, tandas = 8) {
+  const objetos = []
+  scene.traverse((o) => {
+    if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.visible) return
+    let luz = false
+    o.traverse((c) => { if (c.isLight) luz = true })
+    if (!luz) objetos.push(o)
+  })
+  if (objetos.length < tandas * 2) return
+  const porTanda = Math.ceil(objetos.length / tandas)
+  for (let i = 0; i < objetos.length; i += porTanda) {
+    if (cancelado()) return
+    const fin = i + porTanda
+    const prev = gl.getRenderTarget()
+    // cada tanda guarda cómo estaba cada uno (entre cuadros alguien pudo ocultar algo a propósito)
+    const antes = objetos.map((o) => o.visible)
+    objetos.forEach((o, k) => { if (k < i || k >= fin) o.visible = false })
+    try {
+      gl.setRenderTarget(target)
+      gl.render(scene, camera)
+    } catch { } finally {
+      objetos.forEach((o, k) => { o.visible = antes[k] })
+      gl.setRenderTarget(prev)
     }
+    await siguiente()
   }
-  recorrer(composer, 0)
-  for (const p of composer.passes || []) {
-    const m = p.renderToScreen ? p.fullscreenMaterial : null
-    if (m) { aRT.delete(m); aPantalla.add(m) }
-  }
-  return { aRT, aPantalla }
-}
-async function compilarComposer(gl, camera, target) {
-  const composer = wallpaperEstado.composer
-  const geo = composer?.passes?.find((p) => p.screen)?.screen.geometry
-  if (!geo) return false
-  const { aRT, aPantalla } = materialesDelComposer(composer)
-  const escena = (mats) => {
-    const s = new THREE.Scene()
-    for (const m of mats) {
-      const mesh = new THREE.Mesh(geo, m)
-      mesh.frustumCulled = false
-      s.add(mesh)
-    }
-    return s
-  }
-  await Promise.all([
-    compileAsyncSafe(gl, escena(aRT), camera, 10000, target),
-    compileAsyncSafe(gl, escena(aPantalla), camera, 10000, null),
-  ])
-  return true
 }
 
 // Compila los shaders de la escena DETRÁS del preloader, sin que el gameplay
@@ -179,9 +165,11 @@ function PreloaderWarmRender({ active, onDone }) {
       try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
       if (cancelled) return
       compilarFundido(gl, scene, camera, tinyRT)
-      try { composerCompilado = await compilarComposer(gl, camera, tinyRT) } catch { }
+      try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT) } catch { }
       if (cancelled) return
       await nextFrame()
+      if (cancelled) return
+      await prepasoPorTandas(gl, scene, camera, tinyRT, nextFrame, () => cancelled)
       if (cancelled) return
 
       // Pre-pase en miniatura. compileAsync compila los programas, pero el
@@ -217,7 +205,7 @@ function PreloaderWarmRender({ active, onDone }) {
         const antes = gl.info.programs?.length ?? 0
         try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
         if (!composerCompilado) {
-          try { composerCompilado = await compilarComposer(gl, camera, tinyRT) } catch { }
+          try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT) } catch { }
         }
         if (cancelled) return
         if ((gl.info.programs?.length ?? 0) > antes) {

@@ -481,6 +481,34 @@ Una sesión que medía la plaza de la ofrenda vio ~19 programas compilados mient
 - **Los materiales de Skulley eran su primer despiece.** En la caminata de prueba Skulley se despiezó al arrancar (`__despieceGolpe.t0`) y justo después se compilaron Head, Pupils y Lentes_Armazon en su variante `rigid_piece`, más dos programas sin nombre: es el pendiente conocido de que el primer despiece de la visita compila (ver CLAUDE.md, despiece). En la segunda vuelta ya estaban compilados, por eso con `'holgado'` salía 0.
 - **BordeDelMundo**: después del arreglo, la caminata del claro a la plaza (bajando de 1 a 0.6 en el camino) no compiló nada de él ni de la plaza.
 
+## 2026-12-03 · Tirones al entrar, al hablar, en la tienda y en el Inventario
+
+Oscar sentía tirones en cuatro momentos: al entrar al sitio, al hablar con un personaje, al entrar a la tienda y a veces al abrir el Inventario. Medido primero en su Brave (RTX 4060, 2048 × 1062 a 1.25×) sobre skulleyrad.com, y después con perfiles de JavaScript en un build sin minificar (abajo, cómo).
+
+**Cómo se midió.** Lo de siempre (`linkProgram` con su `SHADER_NAME` por canvas, cada contexto WebGL nuevo con su pila, long animation frames con su script, y los intervalos de `requestAnimationFrame` para ver el ritmo por debajo de 50 ms). Lo nuevo: el **JS Self-Profiling API** (`new Profiler({ sampleInterval: 1 })`), que solo funciona si el documento llega con el encabezado `Document-Policy: js-profiling`. Para eso, un build sin minificar (los nombres de las funciones salen tal cual) servido con `vite preview` y una config aparte (`scripts/perf/vite.perf.config.mjs`, que dice arriba cómo usarla: `build.minify: false`, `preview.headers` y el proxy de `/api` y `/uploads` a producción para que la tienda tenga sus datos), y la inyección de siempre por `robots.txt`. En Windows el perfilador muestrea cada 16 ms: alcanza para cuadros de 100 ms o más. Ojo: el Brave de Oscar trae React DevTools, que en cada commit recorre el árbol de fibras (`installHook`, ~50 ms en los commits grandes); un visitante no lo trae.
+
+**Lo que había (producción, visita repetida):**
+
+| Momento | Peor cuadro | Qué era |
+|---|---|---|
+| Preloader | 3.8 s en primera visita después de un deploy; con caché, 200–700 ms una y otra vez y uno de 1.1–1.2 s | el armado de Skulley con todas sus prendas, repetido por copia (abajo), y el primer dibujo del warm-up de la home |
+| Entrar a la completa | 125 ms | nada que compilar |
+| Abrir una charla | 55–62 ms | el commit de React al abrir; nada compila. El ritmo de la charla es el de la home (80 a 120 cuadros por segundo, con saltos de 25 a 37 ms): no lo empeora la charla |
+| Tienda, al bajar a los productos | 0.68 s + 0.16 s, y 21 programas | los visores 3D de Mecha-Skulley y la mochila: cada uno es un canvas propio que armaba el modelo y compilaba sus programas en su primer cuadro |
+| Inventario | 215 + 83 + 54 ms | las muestras de las skins creaban su contexto WebGL y esperaban su compilación al abrir |
+
+**El armado repetido de Skulley.** Cada copia de Skulley (el rig del preloader, el retrato, el Player y las copias de su warm-up, el visor de la tienda) corría lo mismo: `ponerPrenda` pasaba cada vértice de cada prenda por el skinning del GLB en la CPU (`getVertexPosition`), el calzado y la Cyborg partían sus mallas y `crearApartaManos` sacaba muestras de todos los vértices del cuerpo y de las prendas con su piel. Medido aparte (dev, Iris Xe): ~450 ms por copia, ~225 de ellos en `apartaManos`. Todo eso depende solo de los GLB y de los nombres de los huesos, así que ahora se calcula una vez (`lib/cachePrendas.js`, usado por accesorios.js y apartaManos.js) y cada copia clona las geometrías (la tela de los bóxers, las mangas ceñidas y los cordones escriben encima) y vuelve a ligar sus huesos y mallas; lo que nadie escribe se comparte. Comparado con el cálculo completo (`cachePrendas.activa = false`), geometría por geometría, peso por peso, hueso por hueso y dato por dato de la tela y de `apartaManos`: 0 diferencias (`scripts/perf/verificar-prendas.js`). Una copia ya calculada baja a ~50 ms (de ~450 a ~1000 en la misma corrida); la primera sigue pagando lo suyo. El `Player` además sacaba al montarse una caja de todo el modelo con `setFromObject`, que en una SkinnedMesh pasa cada vértice por el skinning (~100 ms) para centrar el brillo de la esfera: ahora sale de los huesos.
+
+**El precalentado del pase de normales compilaba la variante equivocada.** `CharacterNormalPass` precompilaba sus `MeshNormalMaterial` contra la pantalla, pero el pase dibuja en un render target: la llave del programa cambia (tone mapping y salida), así que el primer dibujo de la home los volvía a compilar (~418 ms en ese cuadro). Ahora compila contra su buffer, en paralelo, también las normales de Argus, el drone y el alien, la marca del casco y lo que va solo en profundidad, y deja la promesa en `target.precalentado`.
+
+**El primer dibujo del warm-up, por tandas.** Con los programas ya compilados, el primer dibujo de cada uno todavía pide sus uniforms a la GPU uno por uno (`WebGLUniforms`, llamadas síncronas) y sube sus texturas: ~350 ms de ese cuadro. `prepasoPorTandas` (HomeScene) dibuja la escena en 8 partes contra el render target chiquito, una por cuadro, antes del pre-pase completo; solo oculta mallas sin luces adentro (una luz oculta cambia el conteo y three recompila todo lo iluminado) y regresa cada una a como estaba.
+
+**La tienda.** Cada visor (`SkulleyCyborg3D`) ya armado compila en paralelo su escena (contra un render target: se dibuja en el buffer del composer), los pases de su composer (`lib/compilarComposer.js`, el mismo de la home, que salió de HomeScene) y sus normales, y hasta entonces su canvas no dibuja ni se ve; aparece con un fundido sobre su azul.
+
+**El Inventario.** El contexto de las muestras de skins (`SkinSwatch`) se crea en un rato libre ya en la home (`precalentarMuestras`, desde App) y su programa se linkea con `KHR_parallel_shader_compile`: no se pregunta `LINK_STATUS` hasta que está listo.
+
+**Pendiente:** el reproductor (`playFrom` en MusicPlayer) crea un nodo del worklet nuevo y le copia la canción entera cada vez que arranca una pista o se reanuda después de pausar (~17 millones de muestras en una canción de 3 minutos): un cuadro de 30 a 50 ms cada pocos minutos, a cualquier hora (salió en local justo al abrir una charla con Argus). Se arreglaría reusando el nodo de la pista al reanudar y mandando la canción nueva en partes.
+
 ## Reglas
 
 1. **Un Canvas que se pausa necesita las dos cosas:** `PauseFrameloop` y la prop `frameloop` del `<Canvas>` con la misma condición. Solo una no basta.
@@ -506,6 +534,9 @@ Una sesión que medía la plaza de la ofrenda vio ~19 programas compilados mient
 21. **Un shader con variantes por uniform paga todas en cada compilación.** Si una rama casi nunca se usa (las skins con la base), una variante sin ella para la primera pantalla y la completa compilada aparte antes de que se pida.
 22. **`React.lazy` suspende aunque el módulo ya haya llegado.** En lo que está en el camino a la primera pantalla, `lib/lazyListo.js`, y el módulo se pide desde antes.
 23. **Con la pestaña oculta se pausa, no se desmonta.** Desmontar algo de la escena o del composer tira sus programas y al regresar se compilan de golpe. El frameloop en `'never'` ya deja de dibujar.
+24. **Lo que sale igual en cada copia de Skulley se calcula una vez** (`lib/cachePrendas.js`): una prenda o un cálculo nuevo que recorra vértices al clonar va por `memo`, con llave en lo que de verdad lo cambia (el GLB, la geometría compartida, la prenda horneada), y se compara contra el cálculo completo con `cachePrendas.activa = false`.
+25. **Un material de reemplazo (un override, un pase) se precompila contra el destino donde dibuja.** Las normales de la tinta dibujan en un render target: compiladas contra la pantalla eran otro programa.
+26. **Un canvas nuevo no dibuja hasta tener sus programas** (escena, composer y pases propios compilados en paralelo) y aparece con un fundido; nada de lo que compiló otro canvas le sirve.
 
 ## Cómo medir
 

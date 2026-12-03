@@ -11,6 +11,7 @@ import React, { useRef, useState, useMemo, useCallback, Suspense, lazy, useEffec
 // html2canvas se dynamic-importa bajo demanda en el punto de uso (~500KB).
 import ScoreHUD from './components/ScoreHUD.jsx'
 import CharacterCustomizer from './components/CharacterCustomizer.jsx'
+import { precalentarMuestras } from './components/SkinSwatch.jsx'
 import DesktopWallpaper from './components/DesktopWallpaper.jsx'
 import { entrarAislado, salirAislado, leerFondo, wallpaperEstado, FONDO_KEY } from './lib/wallpaperEscritorio.js'
 import { transformarSkulley } from './lib/transformaSkulley.js'
@@ -1713,6 +1714,15 @@ function SiteApp() {
     window.addEventListener('keydown', despertar, true)
     return quitar
   }, [])
+
+  // Ya en la home, en un rato libre, el contexto de las muestras de skins compila su programa en paralelo: si no,
+  // lo compilaba al abrir el Inventario (SkinSwatch.jsx)
+  useEffect(() => {
+    if (VERSION_RAPIDA || !homeLanded) return undefined
+    const libre = window.requestIdleCallback || ((f) => setTimeout(f, 1))
+    const id = setTimeout(() => libre(() => precalentarMuestras()), 2500)
+    return () => clearTimeout(id)
+  }, [homeLanded])
 
   // La primera vez que Skulley aterriza: el drone de M.A.D.R.E. da la bienvenida
   // en su diálogo y, al cerrarlo, se abren los controles (Oscar, 2026-11-19;

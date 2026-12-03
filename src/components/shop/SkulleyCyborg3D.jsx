@@ -16,6 +16,8 @@ import LlamaMano from '../fx/LlamaMano.jsx'
 import { AZUL_CYBORG } from './cyborgAzul.js'
 import { getSkin } from '../../lib/skinRegistry.js'
 import { COLORES_MECHA } from '../../lib/paletaCyborg.js'
+import { compileAsyncSafe } from '../../lib/compileAsyncSafe.js'
+import { compilarComposer } from '../../lib/compilarComposer.js'
 
 // Mecha-Skulley en la tienda (Oscar, 2026-12-02: "quiero poner el modelo 3D dando vueltas… el usuario debe poder
 // girarlo a voluntad también y después sigue girando en auto"). El mismo personaje del juego con su idle, la skin
@@ -49,7 +51,7 @@ let principales = 0
 const oyentes = new Set()
 const avisar = () => oyentes.forEach((f) => f(principales))
 
-function Modelo({ grupoRef, alListo, estilo }) {
+function Modelo({ grupoRef, alListo, alArmar, estilo }) {
   const { gl } = useThree()
   const base = useGLTF(`${import.meta.env.BASE_URL}character.glb`, true, true, extendGLTFLoaderKTX2)
   const idle = useGLTF(URL_IDLE, true)
@@ -97,6 +99,9 @@ function Modelo({ grupoRef, alListo, estilo }) {
     })
     return { escena }
   }, [base, cyborg])
+
+  // ya armado, se compila en paralelo antes del primer cuadro (Precalienta)
+  useEffect(() => { alArmar?.(armado.escena) }, [armado, alArmar])
 
   // el idle del juego (el funky), como en el video
   const clips = useMemo(
@@ -165,7 +170,7 @@ function Modelo({ grupoRef, alListo, estilo }) {
 }
 
 // La mochila de Argus sola (accesorios.js, armarMochilaSola), con el toon de Skulley y su pantalla animada.
-function ModeloMochila({ alListo }) {
+function ModeloMochila({ alListo, alArmar }) {
   const gltf = useGLTF(URL_MOCHILA, true)
   const armado = useMemo(() => {
     const escena = new THREE.Group()
@@ -182,7 +187,7 @@ function ModeloMochila({ alListo }) {
     const caja = malla.geometry.boundingBox
     return { escena, alto: (caja.max.y - caja.min.y) * 1.08, centroY: (caja.max.y + caja.min.y) / 2, ancho: 2 * r * 1.04 }
   }, [gltf])
-  useEffect(() => { if (armado.alto) alListo(armado) }, [armado, alListo])
+  useEffect(() => { alArmar?.(armado.escena); if (armado.alto) alListo(armado) }, [armado, alListo, alArmar])
   useFrame(() => tickPantallaMochila())
   return <primitive object={armado.escena} />
 }
@@ -213,6 +218,39 @@ function Giro({ grupoRef, estado, estilo }) {
       g.scale.set(1 + 0.04 * aplasta, 1 - 0.06 * aplasta, 1 + 0.04 * aplasta)
     }
   }, -1)
+  return null
+}
+
+// Cada visor es un canvas propio y nada de lo que compila un canvas le sirve a otro: el primer cuadro compilaba de
+// golpe sus programas (el shader de la skin, el toon, la flama, las normales de la tinta y el bloom) y la tienda se
+// congelaba ~0.7 s al llegar a la tarjeta (medido el 2026-12-03). Ya armado el modelo, se compila la escena (con un
+// render target: se dibuja en el buffer del composer), los pases del composer y las normales de la tinta (el
+// precalentado de CharacterNormalPass), todo en paralelo, y hasta entonces el canvas no dibuja ni se ve.
+const esperar = (f, tope) => new Promise((resolve) => {
+  const t0 = performance.now()
+  const paso = () => (f() || performance.now() - t0 > tope ? resolve(f()) : requestAnimationFrame(paso))
+  paso()
+})
+function Precalienta({ escena, composerRef, tinta, alListo }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    if (!escena) return undefined
+    let vivo = true
+    const rt = new THREE.WebGLRenderTarget(4, 4)
+    ;(async () => {
+      // un cuadro del navegador: que monten la flama y el composer, que van después del modelo
+      await new Promise((r) => requestAnimationFrame(() => r()))
+      if (!vivo) return
+      const promesas = [compileAsyncSafe(gl, scene, camera, 10000, rt)]
+      try { await esperar(() => composerRef.current?.passes?.length, 2000) } catch { }
+      if (composerRef.current) promesas.push(compilarComposer(gl, camera, composerRef.current, rt))
+      try { await Promise.all(promesas) } catch { }
+      try { await (await esperar(() => tinta.precalentado, 3000)) } catch { }
+      rt.dispose()
+      if (vivo) alListo()
+    })()
+    return () => { vivo = false }
+  }, [escena, gl, scene, camera, composerRef, tinta, alListo])
   return null
 }
 
@@ -257,6 +295,11 @@ export default function SkulleyCyborg3D({ modelo = 'cyborg', principal = false, 
   estado.current.auto = giroAuto
   if (!giroAuto && estado.current.vel === AUTO) estado.current.vel = 0
   const [armado, setArmado] = useState(null)
+  // el modelo armado y si ya se compiló todo (Precalienta): antes de eso el canvas no dibuja ni se ve
+  const [escenaArmada, setEscenaArmada] = useState(null)
+  const [listo, setListo] = useState(false)
+  const alListo = React.useCallback(() => setListo(true), [])
+  const composerRef = useRef(null)
   const [visible, setVisible] = useState(false)
   const [tapado, setTapado] = useState(false)
   // la variante que se enseña (VARIANTES: la Mecha primero) y sus uniforms
@@ -321,7 +364,7 @@ export default function SkulleyCyborg3D({ modelo = 'cyborg', principal = false, 
     cursor('grab')
   }
 
-  const corre = visible && !tapado
+  const corre = visible && !tapado && listo
   // pasa a la otra variante cada CAMBIA_CADA_S mientras se ve (escoger una vuelve a contar)
   useEffect(() => {
     if (!slideshow || !corre) return undefined
@@ -356,20 +399,21 @@ export default function SkulleyCyborg3D({ modelo = 'cyborg', principal = false, 
         frameloop={corre ? 'always' : 'never'}
         gl={{ antialias: false, alpha: true, stencil: false, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => { try { hardenContextAttributes(gl) } catch { } }}
-        style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+        style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: listo && armado ? 1 : 0, transition: 'opacity 0.3s ease-out' }}
       >
         <ambientLight intensity={LUZ.ambiente} />
         <directionalLight intensity={LUZ.key} position={[2, 4, 3]} />
         <directionalLight intensity={LUZ.relleno} position={[-3, 2, 2]} />
         <group ref={grupoRef}>
           <Suspense fallback={null}>
-            {esMochila ? <ModeloMochila alListo={setArmado} /> : <Modelo grupoRef={grupoRef} alListo={setArmado} estilo={estilo} />}
+            {esMochila ? <ModeloMochila alListo={setArmado} alArmar={setEscenaArmada} /> : <Modelo grupoRef={grupoRef} alListo={setArmado} alArmar={setEscenaArmada} estilo={estilo} />}
           </Suspense>
         </group>
         <Giro grupoRef={grupoRef} estado={estado} estilo={esMochila ? null : estilo} />
         <Encuadre armado={armado} reserva={reserva} enfoque={esMochila ? null : enfoque} />
-        <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale allMeshes={esMochila} />
-        <EffectComposer multisampling={0}>
+        <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale allMeshes={esMochila} prewarm />
+        <Precalienta escena={escenaArmada} composerRef={composerRef} tinta={tinta} alListo={alListo} />
+        <EffectComposer ref={composerRef} multisampling={0}>
           <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.72} luminanceSmoothing={0.18} />
           <EdgeInkEffect bufferRef={tinta} thickness={1.1} strength={0.9} threshold={0.3} soft={0.16} silhouette silhouetteWidth={2.4} silhouetteStrength={1} />
         </EffectComposer>

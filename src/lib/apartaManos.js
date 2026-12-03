@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { cachePrendas, memo, fuenteDe } from './cachePrendas.js'
 
 // Con los bóxers puestos, las manos no los atraviesan (Oscar, 2026-11-16).
 // Al caminar el clip pasa las manos rozando la cadera (a 12 cm del centro,
@@ -87,6 +88,14 @@ function muestrasPrenda(escena, id, material) {
   let sm = null
   escena.traverse((o) => { if (!sm && o.isSkinnedMesh && o.userData?.accesorio === id) sm = o })
   if (!sm) return null
+  // las muestras salen de la geometría, igual en cada copia (lib/cachePrendas.js); las matrices son de cada una
+  const fuente = cachePrendas.activa ? fuenteDe(sm) : null
+  const lados = fuente ? memo(fuente, `manga|${material}`, () => ladosDeManga(sm, material)) : ladosDeManga(sm, material)
+  const huesos = sm.skeleton.bones
+  return { sm, huesos, lados, M: huesos.map(() => new THREE.Matrix4()) }
+}
+
+function ladosDeManga(sm, material) {
   const g = sm.geometry
   const pos = g.attributes.position, nor = g.attributes.normal
   const si = g.attributes.skinIndex, sw = g.attributes.skinWeight
@@ -140,7 +149,7 @@ function muestrasPrenda(escena, id, material) {
     manga = espaciar(manga, MANGA.nManga).map(muestra)
     lados[lado] = { torso, manga }
   }
-  return { sm, huesos, lados, M: huesos.map(() => new THREE.Matrix4()) }
+  return lados
 }
 
 /**
@@ -284,17 +293,42 @@ const dominante = (si, sw, i) => {
   return mejor
 }
 
+// Los grupos de puntos no dependen de la copia de Skulley (lib/cachePrendas.js): se guardan con el nombre del hueso,
+// sin malla ni `post`, y cada copia les pone los suyos (si le falta un hueso, se calculan completos).
+const sinCopia = (grupos) => grupos.map((g) => ({ ...g, hueso: g.hueso.name, malla: null, post: null }))
+function enCopia(datos, B, reposoDe, malla) {
+  const out = []
+  for (const g of datos) {
+    const hueso = B[g.hueso]
+    if (!hueso) return null
+    out.push({ ...g, hueso, post: marcoSinEscala(reposoDe(hueso)).post, malla: g.idx ? malla : null })
+  }
+  return out
+}
+
 /** Puntos de las piezas del cuerpo (tórax, pelvis y piernas; sin brazos ni props), todos sus vértices. */
-function muestrasCuerpo(escena, reposoDe) {
-  const lista = []
+function muestrasCuerpo(escena, reposoDe, B) {
+  const mallas = []
   escena.traverse((o) => {
     if (!o.isSkinnedMesh || o.userData?.accesorio || /_outline$/.test(o.name || '') || !o.geometry?.attributes?.skinIndex) return
+    mallas.push(o)
+  })
+  const calcular = () => calcularCuerpo(escena, reposoDe, mallas)
+  // las copias comparten las geometrías del cuerpo (SkeletonUtils.clone): la llave son ellas
+  if (!cachePrendas.activa || !mallas.length) return calcular()
+  const datos = memo(mallas[0].geometry, `cuerpo|${mallas.map((m) => m.geometry.id).join(',')}`, () => sinCopia(calcular()))
+  return enCopia(datos, B, reposoDe, null) || calcular()
+}
+
+function calcularCuerpo(escena, reposoDe, mallas) {
+  const lista = []
+  for (const o of mallas) {
     const si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight
     for (let i = 0; i < si.count; i++) {
       const b = o.skeleton.bones[dominante(si, sw, i)]
       if (b && MUNEQUERA.huesosCuerpo.test(b.name)) lista.push([o, i, b])
     }
-  })
+  }
   return gruposDePuntos(lista, reposoDe, new THREE.Matrix4().copy(escena.matrixWorld).invert(), false)
 }
 
@@ -303,10 +337,18 @@ function muestrasCuerpo(escena, reposoDe) {
  * cuantas muestras del costado con su normal y las puntas de los picos se colaban entre ellas hasta 1.9 cm
  * (la bastilla de la chamarra caminando). Con la piel exacta: la ropa reparte su peso entre varios huesos.
  */
-function muestrasPrendaCuerpo(escena, id, reposoDe) {
+function muestrasPrendaCuerpo(escena, id, reposoDe, B) {
   let sm = null
   escena.traverse((o) => { if (!sm && o.isSkinnedMesh && o.userData?.accesorio === id) sm = o })
   if (!sm) return []
+  const calcular = () => calcularPrendaCuerpo(escena, sm, reposoDe)
+  const fuente = cachePrendas.activa ? fuenteDe(sm) : null
+  if (!fuente) return calcular()
+  const datos = memo(fuente, 'prendaCuerpo', () => sinCopia(calcular()))
+  return enCopia(datos, B, reposoDe, sm) || calcular()
+}
+
+function calcularPrendaCuerpo(escena, sm, reposoDe) {
   const si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight
   const huesos = sm.skeleton.bones
   const esBrazo = huesos.map((b) => /^(arm|forearm|hand)/.test(b.name))
@@ -373,10 +415,10 @@ export function crearApartaManos(escena, reposoDe) {
     lado.perfil = perfilMunequera(escena, lado.s, B, reposoDe)
   }
   const conPerfil = lados.some((l) => l.perfil)
-  const cuerpo = conPerfil ? muestrasCuerpo(escena, reposoDe) : []
+  const cuerpo = conPerfil ? muestrasCuerpo(escena, reposoDe, B) : []
   // y el cuerpo de cada prenda de arriba, para cuando va puesta
   const cuerpoPrenda = {}
-  if (conPerfil) for (const id of ['chamarra', 'hoodie', 'inflada']) cuerpoPrenda[id] = muestrasPrendaCuerpo(escena, id, reposoDe)
+  if (conPerfil) for (const id of ['chamarra', 'hoodie', 'inflada']) cuerpoPrenda[id] = muestrasPrendaCuerpo(escena, id, reposoDe, B)
 
   const prendas = {
     chamarra: muestrasPrenda(escena, 'chamarra', 'Chamarra_Piel'),
@@ -656,8 +698,9 @@ export function crearApartaManos(escena, reposoDe) {
 
   return {
     lados,
-    // puntos del cuerpo contra los que se miden las muñequeras (para revisar en Node o en desarrollo)
+    // puntos del cuerpo (y de cada prenda de arriba) contra los que se miden las muñequeras (para revisar en Node o en desarrollo)
     cuerpo,
+    cuerpoPrenda,
     chamarra: prendas.chamarra,
     hoodie: prendas.hoodie,
     inflada: prendas.inflada,
