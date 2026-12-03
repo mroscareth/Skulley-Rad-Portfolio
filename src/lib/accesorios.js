@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { prepararCordones } from './cordonesHoodie.js'
 export { pasoCordones } from './cordonesHoodie.js'
 import { PANTALLA_MOCHILA } from './mochilaTraductor.js'
+import { prepararGiroPinza, islasQuijadas } from './giroPinza.js'
 
 // Props de Skulley hechos en Blender (Character/SkulleyRad.blend). Cada GLB trae
 // el prop en la pose de reposo, en las coordenadas del personaje: aquí se
@@ -1315,20 +1316,46 @@ export function ponerCyborg(escena, gltf) {
     g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
   }
   const hechos = []
-  PIEZAS_CYBORG.forEach((pz, p) => {
-    const geo = partirMalla(g, (x, y, z, a) => piezaDe[a] === p)
-    if (!geo.index || !geo.index.count) return
+  const crear = (geo, nombre, accesorio) => {
+    if (!geo.index || !geo.index.count) return null
     const sm = new THREE.SkinnedMesh(geo, todo.material)
-    sm.name = pz.nombre
-    sm.userData.accesorio = pz.accesorio
+    sm.name = nombre
+    sm.userData.accesorio = accesorio
     sm.frustumCulled = false
     escena.add(sm)
     sm.updateMatrixWorld(true)
     sm.bind(todo.skeleton, new THREE.Matrix4())
     hechos.push(sm)
+    return sm
+  }
+  // la pinza va en tres: la rótula y las dos quijadas, que abren y cierran (lib/giroPinza.js)
+  let bisagras = {}
+  const quijadas = []
+  PIEZAS_CYBORG.forEach((pz, p) => {
+    const geo = partirMalla(g, (x, y, z, a) => piezaDe[a] === p)
+    if (pz.nombre !== 'Egg_CyborgPinza') { crear(geo, pz.nombre, pz.accesorio); return }
+    try {
+      const iMano = todo.skeleton.bones.findIndex((b) => b.name === 'handr')
+      const q = islasQuijadas(geo, new THREE.Matrix4().multiplyMatrices(todo.skeleton.boneInverses[iMano], todo.bindMatrix))
+      if (!q.bisagras[1] || !q.bisagras[-1]) throw new Error('sin quijadas')
+      bisagras = q.bisagras
+      crear(partirMalla(geo, (x, y, z, a) => q.lado[a] === 0), pz.nombre, pz.accesorio)
+      for (const [l, nombre] of [[1, 'Egg_CyborgQuijadaA'], [-1, 'Egg_CyborgQuijadaB']]) {
+        const sm = crear(partirMalla(geo, (x, y, z, a) => q.lado[a] === l), nombre, pz.accesorio)
+        if (sm) { sm.userData.ladoQuijada = l; quijadas.push(sm) }
+      }
+      geo.dispose()
+    } catch (e) {
+      if (import.meta.env.DEV) console.warn('[quijadas]', e)
+      crear(geo, pz.nombre, pz.accesorio)
+    }
   })
   escena.remove(todo)
   g.dispose()
+  // el gesto de la pinza (lib/giroPinza.js): sus huesos propios, antes de que se armen los contornos
+  try {
+    prepararGiroPinza(escena, { brazo: hechos.find((m) => m.name === 'Egg_CyborgBrazo'), pinza: hechos.find((m) => m.name === 'Egg_CyborgPinza'), quijadas, bisagras })
+  } catch (e) { if (import.meta.env.DEV) console.warn('[giroPinza]', e) }
   escena.traverse((o) => {
     if (!o.isMesh || o.userData?.accesorio) return
     const mats = Array.isArray(o.material) ? o.material : [o.material]

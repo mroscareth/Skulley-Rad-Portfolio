@@ -140,6 +140,8 @@
 .terminal-cintiq__linea { margin: 0 0 0.35rem; white-space: pre-wrap; }
 .terminal-cintiq__linea--bien { color: #c8ffd9; font-weight: 600; }
 .terminal-cintiq__linea--mal { color: #ff6b6b; }
+/* el mensaje que dejó Skulley: su voz, en blanco y con sangría, aparte de lo que dice el sistema */
+.terminal-cintiq__linea--mensaje { color: #f4f4f4; padding-left: 1.4em; margin: 0.6rem 0; }
 .terminal-cintiq__linea--tenue,
 .terminal-cintiq__linea--eco { opacity: 0.6; }
 .terminal-cintiq__prompt { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }

@@ -7102,6 +7102,12 @@ export default function Player({
     applyKickPoseRef.current?.apply?.(dtRaw)
     applyLaserPoseRef.current?.apply?.(dtRaw, pressed)
     pasoTela(dtRaw)
+    // la pinza de la skin Cyborg gira de vez en cuando, con Skulley quieto; en el idle funky la vuelta aterriza en uno de
+    // los tiempos en que la derecha truena los dedos (cuadros 20, 60, 100 y 140 de 160)
+    scene?.userData.giroPinza?.paso(dtRaw, {
+      activo: walkWeightRef.current < 0.05 && idleRef.current.total < 0.01 && !cine.activo,
+      ritmo: idleAction && IDLE_DEL_JUEGO ? { t: idleAction.time, fase: 20 / 30, periodo: 40 / 30, escala: IDLE_TIMESCALE } : null,
+    })
 
     // Calculate adaptive speed multiplier for the NEXT frame
     // If we consistently use many steps, it means FPS is low

@@ -24,7 +24,11 @@ const TEXTOS = {
     login: ['Skulley guardaba aquí algo para quien llegara.', 'Inicia sesión para que te lo guarde.'],
     entrar: 'Iniciar sesión',
     concedido: 'Acceso concedido.',
-    premio: ['Encontré esto entre sus archivos: un ticket oxidado.', 'Ya está en tu cuenta. Cámbialo en la tienda por algo que Skulley dejó.'],
+    // al acertar, un gracias de Skulley (Oscar, 2026-12-02: "un mensaje distinto… un agradecimiento"): la computadora
+    // reproduce lo que él dejó para quien supiera la contraseña
+    premioIntro: 'Skulley dejó un mensaje para quien supiera la contraseña:',
+    premioMensaje: ['«Long live the etherean empire. Si llegaste hasta aquí, le pusiste a mi trabajo más atención que casi nadie. Gracias, de verdad.»', '«Te guardé un ticket oxidado. Cámbialo en la tienda por algo mío.»'],
+    premioFin: 'El ticket ya está en tu cuenta.',
     yaTiene: ['Ya tienes el ticket oxidado.', 'Cámbialo en la tienda.'],
     yaEsTuyo: ['Lo que Skulley guardaba aquí ya es tuyo.'],
     error: 'No me pude conectar. Inténtalo otra vez.',
@@ -43,7 +47,9 @@ const TEXTOS = {
     login: ['Skulley kept something here for whoever made it.', 'Log in so I can save it for you.'],
     entrar: 'Log in',
     concedido: 'Access granted.',
-    premio: ['I found this among his files: an old ticket, all rusty.', "It's in your account now. Trade it in at the store for something Skulley left behind."],
+    premioIntro: 'Skulley left a message for whoever knew the password:',
+    premioMensaje: ['"Long live the etherean empire. If you made it this far, you paid more attention to my work than almost anyone. Thank you, really."', '"I saved you an old ticket. Trade it in at the store for something of mine."'],
+    premioFin: 'The ticket is in your account now.',
     yaTiene: ['You already have the old ticket.', 'Trade it in at the store.'],
     yaEsTuyo: ['What Skulley kept here is already yours.'],
     error: "Couldn't connect. Try again.",
@@ -102,8 +108,10 @@ export default function TerminalCintiq({ open, onClose, lang = 'es', autenticado
   }, [])
   const siguiente = useCallback(() => {
     const sig = cola.current.shift()
-    if (sig) setLineas((ls) => [...ls, sig])
-    else setEscribiendo(false)
+    if (sig) {
+      setLineas((ls) => [...ls, sig])
+      sig.alEntrar?.()
+    } else setEscribiendo(false)
   }, [])
 
   // al abrir: limpia y da la bienvenida
@@ -140,9 +148,10 @@ export default function TerminalCintiq({ open, onClose, lang = 'es', autenticado
     if (r.awarded) {
       setFase('premio')
       escribir(T.concedido, 'terminal-cintiq__linea--bien')
-      cola.current.push({ texto: T.premio[0], clase: '' })
-      setTimeout(() => { setConTicket(true); try { sonarObjetoGanado() } catch { } }, 900)
-      cola.current.push({ texto: T.premio[1], clase: '' })
+      cola.current.push({ texto: T.premioIntro, clase: 'terminal-cintiq__linea--tenue' })
+      for (const m of T.premioMensaje) cola.current.push({ texto: m, clase: 'terminal-cintiq__linea--mensaje' })
+      // el ticket sale con el último renglón
+      cola.current.push({ texto: T.premioFin, clase: 'terminal-cintiq__linea--bien', alEntrar: () => { setConTicket(true); try { sonarObjetoGanado() } catch { } } })
       return
     }
     setFase('listo')

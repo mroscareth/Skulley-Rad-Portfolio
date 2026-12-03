@@ -91,6 +91,11 @@ function Modelo({ grupoRef, estado, alListo }) {
     a?.reset().play()
     return () => { a?.stop() }
   }, [actions])
+  // la pinza gira de vez en cuando (lib/giroPinza.js), después del mixer; aterriza en un tiempo del idle funky
+  useFrame((_, dt) => {
+    const a = actions?.['root|root|Iddle']
+    armado.escena.userData.giroPinza?.paso(dt, { ritmo: a && IDLE_DEL_JUEGO ? { t: a.time, fase: 20 / 30, periodo: 40 / 30, escala: 1 } : null })
+  })
 
   // El alto se mide ya en el idle (Oscar: "el personaje se ve diminuto": la pose de reposo es ~9 % más alta que el
   // idle, que se agacha), con lo que se ve: el cuerpo y las piezas de la skin. Mientras, no se dibuja.
@@ -131,7 +136,7 @@ function Modelo({ grupoRef, estado, alListo }) {
     const d = Math.min(dt, 0.1)
     if (!S.arrastra) {
       const quieto = performance.now() - S.suelto > REANUDA_S * 1000
-      const meta = quieto ? AUTO : 0
+      const meta = quieto && S.auto !== false ? AUTO : 0
       S.vel += (meta - S.vel) * (1 - Math.exp(-d * (quieto ? 1.6 : 3.2)))
       S.giro += S.vel * d
     }
@@ -148,10 +153,21 @@ function Modelo({ grupoRef, estado, alListo }) {
 
 // La cámara ortográfica (como Customize) con Skulley entero y al centro, en cualquier proporción del marco.
 // `reserva`: los px de arriba que ocupa la cinta del producto; Skulley va centrado en lo que queda debajo.
-function Encuadre({ armado, reserva = 0 }) {
+function Encuadre({ armado, reserva = 0, enfoque = null }) {
   const { camera, size } = useThree()
+  // en la página de revisión (cyborg.html): la cámara pegada a la pinza
+  const mano = useMemo(() => armado?.escena.getObjectByName('cyborg_muneca') || armado?.escena.getObjectByName('handr'), [armado])
+  const pm = useMemo(() => new THREE.Vector3(), [])
+  useFrame(() => {
+    if (enfoque !== 'pinza' || !mano) return
+    mano.getWorldPosition(pm)
+    camera.zoom = (size.height * 0.85) / (armado.alto * 0.34)
+    camera.position.set(pm.x, pm.y - armado.alto * 0.06, 10)
+    camera.lookAt(pm.x, pm.y - armado.alto * 0.06, 0)
+    camera.updateProjectionMatrix()
+  }, -0.5)
   useEffect(() => {
-    if (!armado) return
+    if (!armado || enfoque) return
     const { alto, centroY } = armado
     const libre = Math.max(40, size.height - reserva)
     // de alto, lo libre casi completo; de ancho, lo que ocupa girando con los brazos y la flama
@@ -164,11 +180,13 @@ function Encuadre({ armado, reserva = 0 }) {
   return null
 }
 
-export default function SkulleyCyborg3D({ principal = false, className = '', etiqueta = 'Skulley Cyborg', reserva = 0 }) {
+export default function SkulleyCyborg3D({ principal = false, className = '', etiqueta = 'Skulley Cyborg', reserva = 0, enfoque = null, giroAuto = true }) {
   const cajaRef = useRef(null)
   const grupoRef = useRef(null)
   const tinta = useMemo(() => ({ current: null, scale: 1 }), [])
   const estado = useRef({ giro: -0.35, vel: AUTO, arrastra: false, suelto: -1e9, x: 0, t: 0, movio: 0 })
+  estado.current.auto = giroAuto
+  if (!giroAuto && estado.current.vel === AUTO) estado.current.vel = 0
   const [armado, setArmado] = useState(null)
   const [visible, setVisible] = useState(false)
   const [tapado, setTapado] = useState(false)
@@ -260,7 +278,7 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
             <Modelo grupoRef={grupoRef} estado={estado} alListo={setArmado} />
           </Suspense>
         </group>
-        <Encuadre armado={armado} reserva={reserva} />
+        <Encuadre armado={armado} reserva={reserva} enfoque={enfoque} />
         <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale />
         <EffectComposer multisampling={0}>
           <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.72} luminanceSmoothing={0.18} />
