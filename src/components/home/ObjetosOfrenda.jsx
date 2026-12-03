@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
+import { crearUniformTinta, medirTinta, glslTinta, GLSL_TINTA } from '../../lib/contornoPantalla.js'
 import { CENTRO, LUGARES, CAMA } from '../../lib/plazaOfrenda.js'
 import { ofrendaPuesta, ofrendasEnMano, ponerOfrenda, nivelOfrenda, TOTAL_OFRENDAS } from '../../lib/ofrendas.js'
 import { setObstaculosExtra } from '../../lib/obstaculosHome.js'
@@ -258,14 +258,15 @@ function materialToon(params) {
 
 export function materialContorno(grosor) {
   const m = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, toneMapped: false })
+  // la línea con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js)
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uContorno = grosor
+    shader.uniforms.uTinta = grosor
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 normalSuave;\nuniform float uContorno;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 normalSuave;' + GLSL_TINTA)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalSuave;')
-      .replace('#include <project_vertex>', glslContorno({ normalSinPiel: 'normalSuave' }))
+      .replace('#include <project_vertex>', glslTinta({ normalSinPiel: 'normalSuave' }))
   }
-  m.customProgramCacheKey = () => 'contornoOfrenda'
+  m.customProgramCacheKey = () => 'contornoOfrendaTinta'
   return m
 }
 
@@ -356,7 +357,7 @@ export function armar(gltf) {
     const unida = mergeGeometries(geos, false)
     geos.forEach((g) => g.dispose())
     normalesSuaves(unida)
-    const grosor = crearUniformContorno()
+    const grosor = crearUniformTinta()
     const hull = new THREE.Mesh(unida, materialContorno(grosor))
     hull.frustumCulled = false
     hull.renderOrder = -1
@@ -388,7 +389,7 @@ export function armar(gltf) {
       c.frustumCulled = false
       cargaCuerpo.add(c)
     }
-    const grosorCarga = crearUniformContorno()
+    const grosorCarga = crearUniformTinta()
     const hullCarga = new THREE.Mesh(unida, materialContorno(grosorCarga))
     hullCarga.frustumCulled = false
     hullCarga.renderOrder = -1
@@ -408,7 +409,6 @@ export function armar(gltf) {
   return { objetos, tex, mats, sombraGeo, sombraMat }
 }
 
-const _c = new THREE.Vector3()
 const _m = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _qy = new THREE.Quaternion()
@@ -515,7 +515,7 @@ export default function ObjetosOfrenda({ playerRef, activo = true, mostrarCarga 
           o.carga.rotation.set(0.22 * Math.sin(T * 1.3 + i), T * 0.9 + i * 1.3, 0.12 * Math.sin(T * 1.7 + i))
         }
       }
-      if (escala > 0) medirContorno(o.grosorCarga, state.camera, state.size, dpr, o.carga.position, Math.max(0.3, o.tamMax * escala))
+      if (escala > 0) medirTinta(o.grosorCarga, state.size, dpr)
       o.carga.scale.setScalar(Math.max(o.escCarga * NADA, escala))
 
       // ---- la puesta
@@ -574,12 +574,8 @@ export default function ObjetosOfrenda({ playerRef, activo = true, mostrarCarga 
       o.sombra.scale.y = 1
       o.sombra.visible = o.estado !== 'fuera' && !(o.estado === 'cae' && o.t < CAE.espera)
       o.sombra.material.opacity = 1
-      // el contorno: su grosor con lo que se ve de alto
-      if (o.estado !== 'fuera') {
-        o.raiz.getWorldPosition(_c)
-        _c.y += o.alto * 0.5
-        medirContorno(o.grosor, state.camera, state.size, dpr, _c, Math.max(o.alto, 0.6))
-      }
+      // el contorno, con la tinta de los personajes
+      if (o.estado !== 'fuera') medirTinta(o.grosor, state.size, dpr)
     }
     if (cambio) armado.solidos?.()
   })

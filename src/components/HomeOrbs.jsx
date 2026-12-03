@@ -11,7 +11,8 @@ import {
   playSubeRacha, playRompeRacha, playFiebre, playDoradaAparece, playDoradaAtrapada,
   playDoradaEscapa, playDoradaNo, playCarambola, playDoblete, playFuegoPortal, playOleada,
 } from '../lib/juegoSonidos.js'
-import makeHullOutline from '../lib/makeHullOutline'
+import { makeHullTinta } from '../lib/makeHullOutline'
+import { crearUniformTinta, medirTinta } from '../lib/contornoPantalla.js'
 import { applyToonBanding } from '../lib/toonBanding'
 import { applyNeonOrb } from '../lib/applyNeonOrb'
 import AntimatterOrbAura from './AntimatterOrbAura'
@@ -1032,6 +1033,7 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
   }
 
   useFrame((state, delta) => {
+    medirTinta(tintaOrbes, state.size, state.viewport?.dpr || state.gl.getPixelRatio())
     // Prewarm on first frame to avoid lag on first explosion
     if (!prewarmDoneRef.current) prewarm()
 
@@ -2181,9 +2183,10 @@ function HomeOrbsImpl({ playerRef, lightRigRef, active = true, sinRayo = false, 
 
   // Particle geometry with pre-allocated buffers
   // Init with 1 off-screen dummy point to force initial GPU upload
-  // Black inverted-hull outline, matched to the character outline thickness.
-  // Shared across all orbs (same look); disposed on unmount.
-  const orbOutlineMat = useMemo(() => makeHullOutline({ color: 0x000000, thickness: 0.03 }), [])
+  // El contorno de las esferas con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js): grosor fijo
+  // en pantalla, temblor y desvanecido a lo lejos. Uno para todas; se mide cada cuadro.
+  const tintaOrbes = useMemo(() => crearUniformTinta(), [])
+  const orbOutlineMat = useMemo(() => makeHullTinta(tintaOrbes), [tintaOrbes])
   useEffect(() => () => { try { orbOutlineMat.dispose() } catch { } }, [orbOutlineMat])
   // Sin esferas, sus luces se apagan pero se quedan en la escena (OrbLightRig).
   useEffect(() => () => {

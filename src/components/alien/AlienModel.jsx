@@ -5,7 +5,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
+import { crearUniformContorno, medirContorno, glslContorno, CASCO_PERSONAJES } from '../../lib/contornoPantalla.js'
 import { registrarPersonaje } from '../../lib/retratoDialogo.js'
 
 // The Unemployed Alien: el GLB que sale de Character/UnemployedAlien.blend
@@ -185,6 +185,7 @@ export default function AlienModel({ targetHeight = null, ctrlRef = null, manual
       get raiz() { return grupo.current },
       get alto() { return altoMundo() },
       contornos: [armado.contorno],
+      casco: CASCO_PERSONAJES,
       cabeza: (v) => { const a = altoMundo(); grupo.current.getWorldPosition(v); v.y += a * RETRATO_CARA; return v },
       centro: (v) => { const a = altoMundo(); grupo.current.getWorldPosition(v); v.y += a * 0.5; return v },
       frente: (v) => grupo.current.getWorldDirection(v),
@@ -199,7 +200,8 @@ export default function AlienModel({ targetHeight = null, ctrlRef = null, manual
     g.getWorldScale(_escala)
     const alto = armado.altoNativo * escala * _escala.y
     _centro.y += alto * 0.5
-    medirContorno(armado.contorno, camera, size, gl.getPixelRatio(), _centro, alto)
+    // sin casco (su silueta es la tinta de EdgeInk); con el hover, el casco blanco de siempre
+    medirContorno(armado.contorno, camera, size, gl.getPixelRatio(), _centro, alto, contornoColor === '#000000' ? CASCO_PERSONAJES : 1)
   })
 
   return (

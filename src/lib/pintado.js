@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { applyToonBanding } from './toonBanding.js'
-import { crearUniformContorno, medirContorno, glslContorno } from './contornoPantalla.js'
+import { crearUniformTinta, medirTinta, glslTinta, GLSL_TINTA } from './contornoPantalla.js'
 
 // El estilo pintado a mano con el toon del sitio (Oscar, 2026-11-24: "todo debe ser
 // con el look toon… es una mezcla hermosa"; features.md, La ofrenda -> El estilo
@@ -51,14 +51,15 @@ export function normalesSuaves(geo) {
 
 export function crearMaterialContorno(uniform) {
   const m = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, toneMapped: false })
+  // la línea con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js)
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uContorno = uniform
+    shader.uniforms.uTinta = uniform
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 normalSuave;\nuniform float uContorno;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 normalSuave;' + GLSL_TINTA)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normalSuave;')
-      .replace('#include <project_vertex>', glslContorno({ normalSinPiel: 'normalSuave' }))
+      .replace('#include <project_vertex>', glslTinta({ normalSinPiel: 'normalSuave' }))
   }
-  m.customProgramCacheKey = () => 'contornoPintado'
+  m.customProgramCacheKey = () => 'contornoPintadoTinta'
   return m
 }
 
@@ -210,15 +211,10 @@ export function armarPintado(escenaGltf) {
   unida.setIndex(ind)
   normalesSuaves(unida)
   unida.computeBoundingBox()
-  const uniform = crearUniformContorno()
+  const uniform = crearUniformTinta()
   const hull = new THREE.Mesh(unida, crearMaterialContorno(uniform))
   hull.renderOrder = -1
   grupo.add(hull)
-  const caja = unida.boundingBox
-  const centroLocal = caja.getCenter(new THREE.Vector3())
-  const altoLocal = caja.max.y - caja.min.y
-  const _c = new THREE.Vector3()
-  const _s = new THREE.Vector3()
   const letras = {}
   for (const n of neones) letras[n.letrero] = Math.max(letras[n.letrero] || 0, n.n + 1)
   for (const n of neones) n.total = letras[n.letrero]
@@ -226,9 +222,7 @@ export function armarPintado(escenaGltf) {
     grupo, hull, neones, ventiladores, luces,
     medir(state) {
       grupo.updateWorldMatrix(true, false)
-      _c.copy(centroLocal).applyMatrix4(grupo.matrixWorld)
-      grupo.matrixWorld.decompose(_v0, _q0, _s)
-      medirContorno(uniform, state.camera, state.size, state.viewport?.dpr || state.gl.getPixelRatio(), _c, Math.max(altoLocal * _s.y, 0.3))
+      medirTinta(uniform, state.size, state.viewport?.dpr || state.gl.getPixelRatio())
       if (!neones.length) return
       const t = state.clock.elapsedTime
       for (const n of neones) {
@@ -238,5 +232,3 @@ export function armarPintado(escenaGltf) {
   }
 }
 
-const _v0 = new THREE.Vector3()
-const _q0 = new THREE.Quaternion()

@@ -4,7 +4,7 @@ import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import IconoTinta from './ui/IconoTinta.jsx'
 import { armar, URL_OFRENDAS } from './home/ObjetosOfrenda.jsx'
-import { medirContorno } from '../lib/contornoPantalla.js'
+import { medirTinta } from '../lib/contornoPantalla.js'
 import { ObjetoGirando } from './ToastOfrenda.jsx'
 import { useGlitchRunas, textoGlitch } from '../hooks/useGlitchRunas.js'
 import { useTituloOrilla } from '../hooks/useTituloOrilla.js'
@@ -42,7 +42,6 @@ function pintarMiniaturas(gltf) {
   camara.lookAt(0, 0, 0)
   camara.updateProjectionMatrix()
   camara.updateMatrixWorld(true)
-  const centro = new THREE.Vector3()
   const out = {}
   for (const [id, o] of Object.entries(armado.objetos)) {
     const g = new THREE.Group()
@@ -53,7 +52,7 @@ function pintarMiniaturas(gltf) {
     g.add(o.carga)
     escena.add(g)
     g.updateMatrixWorld(true)
-    medirContorno(o.grosorCarga, camara, { width: MINI.tam, height: MINI.tam }, 1, centro, Math.max(0.3, o.tamMax * esc))
+    medirTinta(o.grosorCarga, { width: MINI.tam, height: MINI.tam }, 1)
     renderer.render(escena, camara)
     out[id] = canvas.toDataURL('image/png')
     escena.remove(g)

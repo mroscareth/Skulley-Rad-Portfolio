@@ -9,7 +9,7 @@ import { ponerLuzPiso } from '../../lib/pisoPintado.js'
 import { distanciaOfrenda } from '../../lib/zonaOfrenda.js'
 import { wallpaperEstado } from '../../lib/wallpaperEscritorio.js'
 import { cine } from '../../lib/cinematicaOfrenda.js'
-import { crearUniformContorno, medirContorno } from '../../lib/contornoPantalla.js'
+import { crearUniformTinta, medirTinta } from '../../lib/contornoPantalla.js'
 import { materialContorno, normalesSuaves } from './ObjetosOfrenda.jsx'
 
 // La plaza de la ofrenda: su oscuridad, sus rayos de luz y sus antorchas. Las
@@ -398,7 +398,7 @@ export default function PlazaOfrenda({ playerRef, activo = true }) {
   const recursos = useMemo(() => {
     const { geos, bocas, siluetas } = armarAntorchas()
     const tintas = siluetas.map((s) => {
-      const grosor = crearUniformContorno()
+      const grosor = crearUniformTinta()
       const mesh = new THREE.Mesh(s.geo, materialContorno(grosor))
       mesh.frustumCulled = false
       mesh.renderOrder = -1
@@ -471,7 +471,7 @@ export default function PlazaOfrenda({ playerRef, activo = true }) {
     // el contorno de cada antorcha, medido en pantalla con su distancia (como el de los objetos)
     if (cerca && HAY_ANTORCHAS) {
       const dprT = state.gl.getPixelRatio()
-      for (const t of recursos.tintas) medirContorno(t.grosor, state.camera, state.size, dprT, t.centro, t.alto)
+      for (const t of recursos.tintas) medirTinta(t.grosor, state.size, dprT)
     }
     // La oscuridad de la plaza (en Customize no: ahí la escena es la foto).
     const d = distanciaOfrenda()

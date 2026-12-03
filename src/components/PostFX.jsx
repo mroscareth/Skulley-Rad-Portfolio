@@ -7,6 +7,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { BlendFunction, ToneMappingMode, GlitchMode, Effect, EffectAttribute, ChromaticAberrationEffect, GlitchEffect } from 'postprocessing'
 import { characterNormalTexture } from '../lib/toonInkBuffer.js'
+import { TINTA } from '../lib/contornoPantalla.js'
 import { skinLineColor } from '../lib/skinShaders.js'
 import EdgeInkEffect from './fx/EdgeInkEffect.jsx'
 import { useTrama } from './fx/TramaEffect.jsx'
@@ -648,7 +649,7 @@ export default function PostFX({
             pantalla (contornoPantalla.js): el borde interno que se le sumaba aquí
             lo engordaba al doble de cerca. */}
         {edgeInkEnabled && (
-          <EdgeInkEffect bufferRef={characterNormalTexture} protegerDelBloom thickness={1.3} strength={0.9} threshold={0.3} soft={0.16} color={skinLineColor} />
+          <EdgeInkEffect bufferRef={characterNormalTexture} protegerDelBloom oclusion temblor={TINTA.temblor} lejos={TINTA.lejos} thickness={TINTA.px} strength={0.9} threshold={0.3} soft={0.16} color={skinLineColor} />
         )}
         {/* TransitionWarp apagado. La pantalla negra que daba era su shader:
             redeclaraba inputBuffer y vUv, que el pase ya trae, y no compilaba

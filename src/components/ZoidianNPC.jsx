@@ -6,8 +6,8 @@ import * as THREE from 'three'
 import { extendGLTFLoaderKTX2 } from '../lib/ktx2Setup.js'
 import { applyToonBanding } from '../lib/toonBanding.js'
 import { applyNeonOrb } from '../lib/applyNeonOrb.js'
-import makeHullOutline from '../lib/makeHullOutline.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../lib/contornoPantalla.js'
+import { makeHullTinta } from '../lib/makeHullOutline.js'
+import { crearUniformContorno, medirContorno, glslContorno, CASCO_PERSONAJES, crearUniformTinta, medirTinta } from '../lib/contornoPantalla.js'
 import { sectionColors } from '../lib/appHelpers.js'
 import SpeechBubble3D from './SpeechBubble3D.jsx'
 import { useLanguage } from '../i18n/LanguageContext.jsx'
@@ -437,7 +437,10 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
       esfera.scale.setScalar(ESFERA_R)
       esfera.frustumCulled = false
       esfera.raycast = () => { }
-      const borde = new THREE.Mesh(esfera.geometry, makeHullOutline({ color: 0x000000, thickness: 0.03 }))
+      // con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js)
+      const tinta = crearUniformTinta()
+      c.userData.__tintaEsfera = tinta
+      const borde = new THREE.Mesh(esfera.geometry, makeHullTinta(tinta))
       borde.renderOrder = -1
       borde.frustumCulled = false
       borde.raycast = () => { }
@@ -478,7 +481,9 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
     g.getWorldScale(_contornoEscala)
     const alto = fit.height * _contornoEscala.y
     _contornoCentro.y += alto * 0.5
-    medirContorno(cloned.userData.__contorno, camera, size, gl.getPixelRatio(), _contornoCentro, alto)
+    // sin casco (su silueta es la tinta de EdgeInk); con el hover, el casco blanco de siempre
+    medirContorno(cloned.userData.__contorno, camera, size, gl.getPixelRatio(), _contornoCentro, alto, outlineColor === '#000000' ? CASCO_PERSONAJES : 1)
+    if (cloned.userData.__tintaEsfera) medirTinta(cloned.userData.__tintaEsfera, size, gl.getPixelRatio())
   })
 
   // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js)
@@ -490,6 +495,7 @@ export function ZoidianModel({ targetHeight = 1.7, lookAtRef = null, outlineColo
       get raiz() { return groupRef.current },
       get alto() { return altoMundo() },
       contornos: [cloned.userData.__contorno],
+      casco: CASCO_PERSONAJES,
       cabeza: (v) => { const a = altoMundo(); groupRef.current.getWorldPosition(v); v.y += a * RETRATO_CARA; return v },
       centro: (v) => { const a = altoMundo(); groupRef.current.getWorldPosition(v); v.y += a * 0.5; return v },
       frente: (v) => groupRef.current.getWorldDirection(v),

@@ -309,6 +309,9 @@ import { sectionColors } from '../../lib/appHelpers.js'
 import RetratoEnVivo from './RetratoEnVivo.jsx'
 import { retrato } from '../../lib/retratoDialogo.js'
 
+// las raíces de los demás personajes para el pase de tinta (las registra cada uno: lib/retratoDialogo.js)
+const raicesOtros = () => Object.entries(retrato.personajes).filter(([q]) => q !== 'skulley').map(([, p]) => p.raiz)
+
 // CharacterPortrait is App-HUD (not scene). PostFX is scene but lazy-loaded;
 // re-import here so HomeScene owns the full render tree.
 const PostFX = lazy(() => import('../PostFX.jsx'))
@@ -1085,7 +1088,9 @@ export default function HomeScene({
             true y es el estado normal de rendering, no una emergencia. */}
         {/* Montado también en bootLoading (prewarm): compila los materiales del
             normal-pass durante el preloader, no en el frame del aterrizaje. */}
-        <CharacterNormalPass playerRef={playerRef} prewarm={bootLoading} resolutionScale={isMobilePerf ? 0.85 : 1} />
+        {/* Argus, el drone y el alien también, sin casco como Skulley (Oscar, 2026-12-02): su silueta y sus pliegues
+            son la tinta; con la profundidad, EdgeInk no entinta lo que los tapa y apaga la tinta a lo lejos. */}
+        <CharacterNormalPass playerRef={playerRef} prewarm={bootLoading} resolutionScale={isMobilePerf ? 0.85 : 1} otros={raicesOtros} profundidad />
         <WallpaperEscena playerRef={playerRef} portals={portals} />
         {/* Gold skin activation FX: flash overlay + dissolve particles */}
         <GoldenFlashOverlay active={goldSkinTransformActive} duration={0.5} />

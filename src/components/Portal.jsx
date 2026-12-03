@@ -4,6 +4,51 @@ import { useFrame } from '@react-three/fiber'
 import { runeCell } from '../lib/runeAlphabet.js'
 import { getRuneAtlas, RUNE_ATLAS_GLSL } from '../lib/runeAtlas.js'
 import { enFiebre, portalEnLlamas, FIEBRE } from '../lib/juegoEsferas.js'
+import { crearUniformTinta, medirTinta, GLSL_TINTA, TINTA } from '../lib/contornoPantalla.js'
+
+// El anillo negro de la orilla con el estilo de la tinta de los personajes (Oscar, 2026-12-02: "esferas, portales,
+// señaléticas… que tenga el mismo estilo"): un aro de ancho cero cuyos vértices se abren hacia afuera y hacia adentro
+// (`lado`) lo justo para que la línea mida TINTA.px en pantalla, con el temblor y el desvanecido a lo lejos de la
+// tinta. Un material para todos los portales; lo mide cada uno en su useFrame (mismos valores).
+const TINTA_PORTALES = crearUniformTinta()
+const MAT_ANILLO_TINTA = (() => {
+  const m = new THREE.MeshBasicMaterial({
+    color: 0x000000, side: THREE.DoubleSide, transparent: true, depthWrite: false, toneMapped: false, fog: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  })
+  const f = (x) => Number(x).toFixed(3)
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uTinta = TINTA_PORTALES
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float lado;\nattribute float radioMedio;' + GLSL_TINTA)
+      .replace('#include <project_vertex>', `
+      vec2 dirAro = normalize( position.xy );
+      vec4 mvPosition = modelViewMatrix * vec4( dirAro * radioMedio, position.z, 1.0 );
+      float wAro = projectionMatrix[2][3] * mvPosition.z + projectionMatrix[3][3];
+      float altoRef = 3.0 * projectionMatrix[1][1] * uTinta.y / ( 2.0 * max( wAro, 1e-4 ) );
+      float lejosA = smoothstep( ${f(TINTA.lejos[0])}, ${f(TINTA.lejos[1])}, altoRef );
+      float tiemblaA = 1.0 + ${f(TINTA.temblor)} * ( tintaRuido( vec3( dirAro * radioMedio, 0.0 ) * 7.0 ) * 2.0 - 1.0 );
+      vec3 dirVista = normalize( ( modelViewMatrix * vec4( dirAro, 0.0, 0.0 ) ).xyz );
+      mvPosition.xyz += dirVista * lado * 0.5 * uTinta.x * lejosA * tiemblaA * wAro / projectionMatrix[1][1];
+      gl_Position = projectionMatrix * mvPosition;`)
+  }
+  m.customProgramCacheKey = () => 'anilloTinta'
+  return m
+})()
+
+function anilloTinta(radio) {
+  const geo = new THREE.RingGeometry(radio * 0.999, radio * 1.001, 96, 1)
+  const pos = geo.attributes.position
+  const lado = new Float32Array(pos.count)
+  const medio = new Float32Array(pos.count)
+  for (let i = 0; i < pos.count; i++) {
+    lado[i] = Math.hypot(pos.getX(i), pos.getY(i)) > radio ? 1 : -1
+    medio[i] = radio
+  }
+  geo.setAttribute('lado', new THREE.BufferAttribute(lado, 1))
+  geo.setAttribute('radioMedio', new THREE.BufferAttribute(medio, 1))
+  return geo
+}
 
 /**
  * Portal — ritual arcano compuesto por tres capas:
@@ -686,6 +731,9 @@ export default function Portal({
 }) {
   const groupRef = useRef()
   const torusRef = useRef()
+  // las dos líneas del aro (orilla de afuera y del hueco), al medio de donde iban los aros de antes
+  const anillos = useMemo(() => ({ fuera: anilloTinta(size * 1.11), dentro: anilloTinta(size * 0.89) }), [size])
+  useEffect(() => () => { anillos.fuera.dispose(); anillos.dentro.dispose() }, [anillos])
 
   // Casillas del atlas de las letras del nombre (sin acentos ni espacios).
   // Si no hay letras, usa [0] para no crashear el módulo.
@@ -789,6 +837,7 @@ export default function Portal({
   const luzRef = useRef({ vida: apagado ? 0 : 1, prev: null, falla: 0, siguiente: 2 + Math.random() * 3 })
 
   useFrame((state) => {
+    medirTinta(TINTA_PORTALES, state.size, state.viewport?.dpr || state.gl.getPixelRatio())
     const t = state?.clock ? state.clock.getElapsedTime() : 0
     // Avanza tiempo en uniforms
     uniforms.uTime.value = t
@@ -944,35 +993,12 @@ export default function Portal({
           rim (BackSide culls the near/bottom edge). Flat ring traces the full
           ellipse. Transparent + high renderOrder so it paints over the additive
           glow; depthWrite:false + depthTest so the character still occludes it. */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} raycast={() => null} renderOrder={6}>
-        <ringGeometry args={[size * 1.1, size * 1.12, 80]} />
-        <meshBasicMaterial
-          color={0x000000}
-          side={THREE.DoubleSide}
-          transparent
-          depthWrite={false}
-          toneMapped={false}
-          fog={false}
-          polygonOffset
-          polygonOffsetFactor={-2}
-          polygonOffsetUnits={-2}
-        />
-      </mesh>
+      {/* Con el estilo de la tinta de los personajes (Oscar, 2026-12-02; TINTA en contornoPantalla.js): grosor fijo en
+          pantalla, temblor y desvanecido a lo lejos (`anilloTinta`); antes medía 0.02 × size en el mundo. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} raycast={() => null} renderOrder={6} geometry={anillos.fuera} material={MAT_ANILLO_TINTA} />
 
       {/* Same stroke on the INNER edge (torus hole, at major−tube = size*0.9). */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} raycast={() => null} renderOrder={6}>
-        <ringGeometry args={[size * 0.88, size * 0.9, 80]} />
-        <meshBasicMaterial
-          color={0x000000}
-          side={THREE.DoubleSide}
-          transparent
-          depthWrite={false}
-          toneMapped={false}
-          fog={false}
-          polygonOffset
-          polygonOffsetFactor={-2}
-          polygonOffsetUnits={-2}
-        />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} raycast={() => null} renderOrder={6} geometry={anillos.dentro} material={MAT_ANILLO_TINTA}>
       </mesh>
 
       {/* Tier 1: Torus con plasma + runas */}

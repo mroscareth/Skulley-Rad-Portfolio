@@ -3,7 +3,7 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import { armar, URL_OFRENDAS } from './home/ObjetosOfrenda.jsx'
-import { medirContorno } from '../lib/contornoPantalla.js'
+import { medirTinta } from '../lib/contornoPantalla.js'
 import { hablando } from '../lib/turnoGlobos.js'
 import { useGlitchRunas, textoGlitch } from '../hooks/useGlitchRunas.js'
 import useFocoModal from '../hooks/useFocoModal.js'
@@ -47,7 +47,6 @@ export const TOAST_OFRENDA = {
 const SIN_REGRESO_MS = 864e5
 
 const pason = (x) => { const c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2) }
-const _centro = new THREE.Vector3()
 
 // `espera`: segundos antes de aparecer; `sale`: se encoge girando (el inventario, al cambiar de pestaña).
 export function ObjetoGirando({ id, tam = TOAST_OFRENDA.tam, gira = TOAST_OFRENDA.gira, espera = 0, sale = false }) {
@@ -83,7 +82,7 @@ export function ObjetoGirando({ id, tam = TOAST_OFRENDA.tam, gira = TOAST_OFREND
     o.carga.scale.setScalar(esc)
     o.carga.position.set(0, Math.sin(t.current * 1.6) * 0.05, 0)
     grupo.current.rotation.y = -0.6 + Math.max(0, t.current) * gira + fuera.current * fuera.current * 4
-    medirContorno(o.grosorCarga, state.camera, state.size, state.viewport.dpr, _centro, Math.max(0.3, o.tamMax * esc))
+    medirTinta(o.grosorCarga, state.size, state.viewport.dpr)
   })
 
   if (!o) return null

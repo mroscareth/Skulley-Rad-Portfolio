@@ -4,10 +4,10 @@ import * as THREE from 'three'
 import { characterNormalTexture } from '../../lib/toonInkBuffer.js'
 
 // Grupos que no entran al buffer de normales (three no dibuja un material invisible).
-const SIN_TINTA = new THREE.MeshBasicMaterial({ visible: false })
+export const SIN_TINTA = new THREE.MeshBasicMaterial({ visible: false })
 // Lo que tapa al personaje y cuelga de él (`userData.ocluyeTinta`: la cobija de la siesta) entra
 // solo en profundidad y antes que él: donde lo tapa queda el fondo y ahí no hay tinta.
-const SOLO_PROFUNDIDAD = new THREE.MeshBasicMaterial({ colorWrite: false })
+export const SOLO_PROFUNDIDAD = new THREE.MeshBasicMaterial({ colorWrite: false })
 
 // Renderiza SOLO los meshes del personaje a un render target con normales
 // geométricas (MeshNormalMaterial, respeta skinning). EdgeInk (PostFX) lee esta
@@ -25,7 +25,14 @@ const SOLO_PROFUNDIDAD = new THREE.MeshBasicMaterial({ colorWrite: false })
 // — bajarlo a ~0.6 recorta el fillrate del pass extra del personaje sin que se
 // note en las ink lines (el threshold del Laplaciano es dinámico y el resultado
 // se re-muestrea al escalar del composer de todos modos).
-export default function CharacterNormalPass({ playerRef, enabled = true, target = characterNormalTexture, fixedScale = false, allMeshes = false, nearest = false, prewarm = false, resolutionScale = 1 }) {
+// `otros`: función que da las raíces de los demás personajes (Argus, el drone, el alien) para que entren al mismo
+// buffer (Oscar, 2026-12-02: sin casco, como Skulley; su silueta y sus pliegues son la tinta). De ellos entran sus
+// mallas con esqueleto que no son casco (`_outline`, `_contorno`). `profundidad`: el buffer guarda su profundidad
+// (`target.depth`), con la que EdgeInk no entinta lo que tapa la escena y apaga la tinta a lo lejos.
+const esCasco = (o) => Boolean(o.name) && (o.name.endsWith('_outline') || o.name.endsWith('_contorno'))
+const seVe = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true }
+
+export default function CharacterNormalPass({ playerRef, enabled = true, target = characterNormalTexture, fixedScale = false, allMeshes = false, nearest = false, prewarm = false, resolutionScale = 1, otros = null, profundidad = false }) {
   const { gl, camera, size, scene } = useThree()
 
   const fbo = useMemo(() => {
@@ -39,9 +46,10 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
       type: THREE.UnsignedByteType,
       depthBuffer: true,
     })
+    if (profundidad) rt.depthTexture = new THREE.DepthTexture(1, 1)
     return rt
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nearest])
+  }, [nearest, profundidad])
   // `target.captura` ({ w, h }): una captura (el wallpaper del teléfono) dibuja
   // un cuadro más grande que el canvas y el buffer la sigue ese cuadro.
   const tamRef = useRef([2, 2])
@@ -141,9 +149,10 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
   useFrame(() => {
     const root = playerRef?.current
     if (!enabled || !root) return
+    const demas = otros ? otros().filter((r) => r && r !== root && seVe(r)) : []
     // oculto (el Inventario, la transformación del final): el buffer queda vacío; si no, la tinta seguía
     // dibujando el contorno del último cuadro en que se vio (Oscar, 2026-11-26)
-    if (!root.visible) {
+    if (!root.visible && !demas.length) {
       if (!vacioRef.current) {
         const prev = gl.getRenderTarget()
         const prevAlpha = gl.getClearAlpha()
@@ -220,15 +229,33 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
     const [fw, fh] = cap ? [cap.w, cap.h] : tamRef.current
     if (fbo.width !== fw || fbo.height !== fh) fbo.setSize(fw, fh)
 
+    // los demás personajes: sus mallas con esqueleto que no son casco, con normales; lo demás (el "!", el fuego de
+    // la turbina, el escudo) oculto
+    for (const r of demas) {
+      r.traverse((o) => {
+        if (!(o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || o.isPoints || o.isLine || o.isSprite)) return
+        const mat0 = Array.isArray(o.material) ? o.material[0] : o.material
+        const op = mat0 && typeof mat0.opacity === 'number' ? mat0.opacity : 1
+        if (o.isSkinnedMesh && !esCasco(o) && op > 0.1) {
+          restore.push([o, 'mat', o.material])
+          o.material = normalDe(o)
+        } else {
+          restore.push([o, 'vis', o.visible])
+          o.visible = false
+        }
+      })
+    }
+
     const prevTarget = gl.getRenderTarget()
     const prevAutoClear = gl.autoClear
     _clearColor.current.copy(gl.getClearColor(new THREE.Color()))
     const prevAlpha = gl.getClearAlpha()
     gl.setRenderTarget(fbo)
-    gl.autoClear = true
+    gl.autoClear = false
     gl.setClearColor(0x000000, 0)
     gl.clear(true, true, true)
-    try { gl.render(root, camera) } catch { }
+    if (root.visible) { try { gl.render(root, camera) } catch { } }
+    for (const r of demas) { try { gl.render(r, camera) } catch { } }
     gl.setRenderTarget(prevTarget)
     gl.setClearColor(_clearColor.current, prevAlpha)
     gl.autoClear = prevAutoClear
@@ -242,6 +269,7 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
     }
 
     target.current = fbo.texture
+    target.depth = fbo.depthTexture || null
   }, 0.5)
 
   return null

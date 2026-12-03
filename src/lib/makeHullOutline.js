@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { GLSL_TINTA, glslTinta } from './contornoPantalla.js'
 
 // Inverted-hull outline material (black by default), matched to the character
 // outline thickness. Unlike the player outline (which expands in OBJECT space
@@ -54,5 +55,21 @@ export default function makeHullOutline({ color = 0x000000, thickness = 0.03, de
       )
     }
   }
+  return mat
+}
+
+// El mismo casco con el estilo de la tinta de los personajes (Oscar, 2026-12-02: "esferas, portales, señaléticas…
+// que tenga el mismo estilo"): grosor fijo en pantalla, temblor y desvanecido a lo lejos (TINTA en contornoPantalla.js).
+// `uniform` sale de crearUniformTinta y quien dibuja lo mide cada cuadro con medirTinta. `factor`: más delgado o más
+// grueso que la tinta (las chispas de la estela).
+export function makeHullTinta(uniform, { color = 0x000000, factor = 1, depthWrite = true, transparent = false } = {}) {
+  const mat = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide, fog: false, toneMapped: false, depthWrite, transparent })
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uTinta = uniform
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>' + GLSL_TINTA)
+      .replace('#include <project_vertex>', glslTinta({ factor: Number(factor).toFixed(3) }))
+  }
+  mat.customProgramCacheKey = () => `hullTinta${Number(factor).toFixed(3)}`
   return mat
 }

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
+import { crearUniformTinta, medirTinta, glslTinta, GLSL_TINTA } from '../../lib/contornoPantalla.js'
 import { siesta, ahoraS } from '../../lib/siestaSkulley.js'
 import { sonarCobijaAparece, sonarCobijaCae, sonarCobijaTirada, sonarPuf } from '../../lib/siestaSonidos.js'
 import HumoDron from '../drone/HumoDron.jsx'
@@ -77,13 +77,13 @@ function texturaSarape() {
   return t
 }
 
-// El contorno como el de Argus y el drone (grosor medido en pantalla), con la normal de las formas
+// El contorno con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js), con la normal de las formas
 function materialContorno(grosor) {
   const m = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, toneMapped: false })
   m.onBeforeCompile = (shader) => {
-    shader.uniforms.uContorno = grosor
+    shader.uniforms.uTinta = grosor
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uContorno;')
+      .replace('#include <common>', '#include <common>' + GLSL_TINTA)
       .replace('#include <project_vertex>', `vec3 nCobija = vec3( normal );
       #ifdef USE_MORPHNORMALS
         nCobija *= morphTargetBaseInfluence;
@@ -91,9 +91,9 @@ function materialContorno(grosor) {
           if ( morphTargetInfluences[ i ] != 0.0 ) nCobija += getMorph( gl_VertexID, i, 1 ).xyz * morphTargetInfluences[ i ];
         }
       #endif
-      ${glslContorno({ normalSinPiel: 'nCobija' })}`)
+      ${glslTinta({ normalSinPiel: 'nCobija' })}`)
   }
-  m.customProgramCacheKey = () => 'contornoCobija'
+  m.customProgramCacheKey = () => 'contornoCobijaTinta'
   return m
 }
 
@@ -118,7 +118,7 @@ export default function CobijaSkulley({ gltf, playerRef }) {
     const idx = (n) => (dic[n] ?? -1)
     const mat = new THREE.MeshStandardMaterial({ map: texturaSarape(), roughness: 1, metalness: 0 })
     applyToonBanding(mat, { steps: 2, minBand: 0.04, bandIndirect: true })
-    const grosor = crearUniformContorno()
+    const grosor = crearUniformTinta()
     const cuerpo = new THREE.Mesh(geo, mat)
     const contorno = new THREE.Mesh(geo, materialContorno(grosor))
     cuerpo.morphTargetInfluences = new Array(Object.keys(dic).length).fill(0)
@@ -295,9 +295,7 @@ export default function CobijaSkulley({ gltf, playerRef }) {
     padre.updateWorldMatrix(true, false)
     g.matrix.copy(padre.matrixWorld).invert().multiply(tmp.M)
     g.matrixWorldNeedsUpdate = true
-    tmp.s.setFromMatrixScale(tmp.M)
-    tmp.c.copy(A.centro).applyMatrix4(tmp.M)
-    medirContorno(A.grosor, camera, size, gl.getPixelRatio(), tmp.c, A.alto * tmp.s.y)
+    medirTinta(A.grosor, size, gl.getPixelRatio())
   }, 0.4)
 
   if (!armado) return null

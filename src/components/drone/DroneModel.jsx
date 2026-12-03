@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { crearMaterialPantalla, crearCara } from '../../lib/pantallaDrone.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../../lib/contornoPantalla.js'
+import { crearUniformContorno, medirContorno, glslContorno, CASCO_PERSONAJES } from '../../lib/contornoPantalla.js'
 import TurbinaDrone from './TurbinaDrone.jsx'
 import { registrarPersonaje } from '../../lib/retratoDialogo.js'
 
@@ -254,7 +254,8 @@ const DroneModel = forwardRef(function DroneModel({
     if (!r) return
     r.getWorldPosition(_contornoCentro)
     r.getWorldScale(_contornoEscala)
-    medirContorno(armado.grosor, camera, tamCanvas, gl.getPixelRatio(), _contornoCentro, size * armado.altoRel * _contornoEscala.y)
+    // sin casco (su silueta es la tinta de EdgeInk); con el hover, el casco blanco de siempre
+    medirContorno(armado.grosor, camera, tamCanvas, gl.getPixelRatio(), _contornoCentro, size * armado.altoRel * _contornoEscala.y, contornoColor === '#000000' ? CASCO_PERSONAJES : 1)
   })
   // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js): el modelo va centrado en la raíz
   useEffect(() => {
@@ -264,6 +265,7 @@ const DroneModel = forwardRef(function DroneModel({
       get raiz() { return raizRef.current },
       get alto() { raizRef.current.getWorldScale(s); return size * armado.altoRel * s.y },
       contornos: [armado.grosor],
+      casco: CASCO_PERSONAJES,
       cabeza: (v) => raizRef.current.getWorldPosition(v),
       centro: (v) => raizRef.current.getWorldPosition(v),
       frente: (v) => raizRef.current.getWorldDirection(v),

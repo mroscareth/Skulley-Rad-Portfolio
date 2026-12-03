@@ -20,8 +20,8 @@ import useSpeechBubbles from './useSpeechBubbles.js'
 import { extendGLTFLoaderKTX2, detectKTX2Support } from '../lib/ktx2Setup.js'
 import LightningBolt from './fx/LightningBolt.jsx'
 import { playFootstep, playOrbKick, playLaserBlast, playFireballShot, startLaserCharge, updateLaserCharge, stopLaserCharge } from '../lib/homeSounds.js'
-import makeHullOutline from '../lib/makeHullOutline.js'
-import { crearUniformContorno, medirContorno, glslContorno } from '../lib/contornoPantalla.js'
+import { makeHullTinta } from '../lib/makeHullOutline.js'
+import { crearUniformContorno, medirContorno, glslContorno, CASCO_PERSONAJES, crearUniformTinta, medirTinta } from '../lib/contornoPantalla.js'
 import { applyToonBanding } from '../lib/toonBanding.js'
 import { KICK_BONES, KICK_A, KICK_B, KICK_ROOT_A, KICK_ROOT_B } from '../lib/kickPose.js'
 import {
@@ -7588,18 +7588,22 @@ export default function Player({
   // Lo alto que mide Skulley de los pies a la punta del mohawk (medido con sus
   // vértices: 2.83–2.91 según la pose). El centro va a la mitad.
   const _contornoCentro = useMemo(() => new THREE.Vector3(), [])
+  // el contorno de la esfera de la caída, con el estilo de la tinta (TINTA en contornoPantalla.js)
+  const tintaOrbe = useMemo(() => crearUniformTinta(), [])
   useFrame(({ camera: cam, size, gl: renderer }) => {
+    medirTinta(tintaOrbe, size, renderer.getPixelRatio())
     const p = playerRef.current
     if (!p) return
     p.getWorldPosition(_contornoCentro)
     _contornoCentro.y += ALTO_SKULLEY * 0.5
-    medirContorno(contornoUniform, cam, size, renderer.getPixelRatio(), _contornoCentro, ALTO_SKULLEY)
+    medirContorno(contornoUniform, cam, size, renderer.getPixelRatio(), _contornoCentro, ALTO_SKULLEY, CASCO_PERSONAJES)
   })
   // su retrato en vivo cuando habla en un diálogo de cine (lib/retratoDialogo.js); la cara a 2.1 (CARA_Y)
   useEffect(() => registrarPersonaje('skulley', {
     get raiz() { return playerRef.current },
     alto: ALTO_SKULLEY,
     contornos: [contornoUniform],
+    casco: CASCO_PERSONAJES,
     cabeza: (v) => { playerRef.current.getWorldPosition(v); v.y += 2.1; return v },
     centro: (v) => { playerRef.current.getWorldPosition(v); v.y += ALTO_SKULLEY * 0.5; return v },
     frente: (v) => playerRef.current.getWorldDirection(v),
@@ -7716,7 +7720,8 @@ export default function Player({
 
   // Black inverted-hull outline for the transformation orb (convex sphere, so
   // the hull works cleanly all around). Matched to the character thickness.
-  const orbOutlineMat = useMemo(() => makeHullOutline({ color: 0x000000, thickness: 0.03 }), [])
+  // con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js); se mide junto con el contorno de Skulley
+  const orbOutlineMat = useMemo(() => makeHullTinta(tintaOrbe), [tintaOrbe])
   useEffect(() => () => { try { orbOutlineMat.dispose() } catch { } }, [orbOutlineMat])
 
   // Outline: add outline meshes directly as siblings of the originals

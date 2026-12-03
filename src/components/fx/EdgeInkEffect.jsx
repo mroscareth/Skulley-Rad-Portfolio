@@ -1,7 +1,7 @@
 import { useContext, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
-import { Effect, BlendFunction, BloomEffect } from 'postprocessing'
+import { Effect, BlendFunction, BloomEffect, EffectAttribute } from 'postprocessing'
 import { EffectComposerContext } from '@react-three/postprocessing'
 
 // Toon ink lines (estilo planetono / Hi-Fi Rush). Detección de bordes por
@@ -45,6 +45,17 @@ export default function EdgeInkEffect({
   // empata y se respeta. El bloom se busca en el mismo composer (al envoltorio
   // de <Bloom> no se le puede pasar ref: hace JSON.stringify de sus props).
   protegerDelBloom = false,
+  // Con varios personajes en el buffer (la escena, Oscar 2026-12-02, sobre el post de pushmatrix: "the ink fades out
+  // in the distance so faraway details don't turn into noise") cada pixel mide su propia distancia con la profundidad
+  // del buffer (`bufferRef.depth`): (1) no entinta lo que tapa la escena (un pino, un letrero, una esfera opaca
+  // enfrente del personaje); (2) el umbral sube con lo chico que se ve ese personaje, como `scale`, pero por pixel;
+  // (3) la tinta se apaga cuando el personaje mide menos de `lejos` px de alto (de `lejos[1]` a `lejos[0]`).
+  // Se decide al montar (pide la profundidad de la escena: otro programa).
+  oclusion = false,
+  lejos = [40, 90],
+  // "a subtle uneven wobble": el grosor de la línea varía con un ruido de la normal (no de la pantalla: así no se
+  // arrastra cuando la cámara se mueve). 0 = parejo; 0.35 = ±35 %.
+  temblor = 0,
 }) {
   const composerCtx = useContext(EffectComposerContext)
   const effectRef = useRef()
@@ -64,9 +75,21 @@ export default function EdgeInkEffect({
     uBloomMap: new THREE.Uniform(null),
     uBloomK: new THREE.Uniform(0),
     uProtege: new THREE.Uniform(0),
+    uNormalDepth: new THREE.Uniform(null),
+    uProj11: new THREE.Uniform(1),
+    uUmbralBase: new THREE.Uniform(threshold),
+    uScaleFloor: new THREE.Uniform(scaleFloor),
+    uLejos: new THREE.Uniform(new THREE.Vector2(lejos[0], lejos[1])),
+    uTemblor: new THREE.Uniform(temblor),
   })
-  useFrame(({ size }) => {
+  useFrame(({ size, camera }) => {
     const u = uniformsRef.current
+    u.uNormalDepth.value = bufferRef?.depth || null
+    u.uProj11.value = camera.projectionMatrix.elements[5]
+    u.uUmbralBase.value = threshold
+    u.uScaleFloor.value = scaleFloor
+    u.uLejos.value.set(lejos[0], lejos[1])
+    u.uTemblor.value = temblor
     const sc = bufferRef?.scale ?? 1
     // El grosor va en px de pantalla. Una captura (el wallpaper del teléfono)
     // dibuja más grande que el canvas: trae el tamaño "de pantalla" contra el
@@ -122,6 +145,19 @@ export default function EdgeInkEffect({
       uniform sampler2D uBloomMap;
       uniform float uBloomK;
       uniform float uProtege;
+      uniform sampler2D uNormalDepth;
+      uniform float uProj11;
+      uniform float uUmbralBase;
+      uniform float uScaleFloor;
+      uniform vec2 uLejos;
+      uniform float uTemblor;
+      // ruido de valor suave en 3D (para el temblor del grosor)
+      float edgeHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float edgeRuido(vec3 p) {
+        vec3 i = floor(p); vec3 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(edgeHash(i), edgeHash(i + vec3(1, 0, 0)), f.x), mix(edgeHash(i + vec3(0, 1, 0)), edgeHash(i + vec3(1, 1, 0)), f.x), f.y),
+                   mix(mix(edgeHash(i + vec3(0, 0, 1)), edgeHash(i + vec3(1, 0, 1)), f.x), mix(edgeHash(i + vec3(0, 1, 1)), edgeHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+      }
       // "Fondo" (0 geometría, 1 fondo) en un uv. El normal-pass deja el fondo en
       // (0,0,0) → dot≈0; la geometría tiene normales codificadas → dot≈0.75. El
       // smoothstep + LinearFilter del buffer dan valor parcial en el borde → AA.
@@ -129,9 +165,25 @@ export default function EdgeInkEffect({
         vec3 n = texture2D(uNormalBuffer, uv).rgb;
         return 1.0 - smoothstep(0.001, 0.05, dot(n, n));
       }
-      void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outColor) {
-        vec2 t = vec2(uEdgeThickness) / uResolution;
+      void mainImage(const in vec4 inputColor, const in vec2 uv, ${oclusion ? 'const in float depth, ' : ''}out vec4 outColor) {
         vec4 bufC = texture2D(uNormalBuffer, uv);
+        float edgeUmbral = uEdgeThreshold;
+        float edgeLejos = 1.0;
+        #ifdef EDGE_OCLUSION
+          if (dot(bufC.rgb, bufC.rgb) >= 0.001) {
+            float zPer = getViewZ(texture2D(uNormalDepth, uv).r);
+            float zEsc = getViewZ(depth);
+            // la escena está más cerca que el personaje en este pixel: algo lo tapa
+            if (zEsc > zPer + max(0.06, -zPer * 0.015)) { outColor = inputColor; return; }
+            // lo alto que se ve un personaje (3 de alto) a esta distancia, en px CSS
+            float altoPx = 3.0 * uProj11 * uResolution.y / (2.0 * max(-zPer, 1e-3));
+            edgeUmbral = uUmbralBase / max(clamp(altoPx / 480.0, 0.2, 1.0), uScaleFloor);
+            edgeLejos = smoothstep(uLejos.x, uLejos.y, altoPx);
+            if (edgeLejos <= 0.0) { outColor = inputColor; return; }
+          }
+        #endif
+        float edgeGrosor = uEdgeThickness * (1.0 + uTemblor * (edgeRuido(bufC.rgb * 9.0) * 2.0 - 1.0));
+        vec2 t = vec2(edgeGrosor) / uResolution;
         vec3 nC = bufC.rgb;
         // Solo donde hay geometría (el normal-pass deja ~0 en el fondo). EARLY-OUT:
         // el fondo (la mayor parte de la pantalla) no hace NADA más → barato.
@@ -170,7 +222,7 @@ export default function EdgeInkEffect({
           vec3 navg = (nL + nR + nU + nD) * 0.25;
           d = distance(nC, navg) * 4.0;
         }
-        float e = smoothstep(uEdgeThreshold, uEdgeThreshold + uEdgeSoft, d) * maskOk;
+        float e = smoothstep(edgeUmbral, edgeUmbral + uEdgeSoft, d) * maskOk * edgeLejos;
         vec3 col = mix(inputColor.rgb, uEdgeColor, e * uEdgeStrength);
 
         // ── Contorno de silueta por BORDE INTERNO ──────────────────────────────
@@ -201,6 +253,7 @@ export default function EdgeInkEffect({
     const e = new Effect('EdgeInk', frag, {
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map(Object.entries(uniformsRef.current)),
+      ...(oclusion ? { attributes: EffectAttribute.DEPTH, defines: new Map([['EDGE_OCLUSION', '1']]) } : {}),
     })
     effectRef.current = e
     return e

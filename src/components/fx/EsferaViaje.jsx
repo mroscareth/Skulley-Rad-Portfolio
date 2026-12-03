@@ -2,7 +2,8 @@ import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { applyNeonOrb } from '../../lib/applyNeonOrb.js'
-import makeHullOutline from '../../lib/makeHullOutline.js'
+import { makeHullTinta } from '../../lib/makeHullOutline.js'
+import { crearUniformTinta, medirTinta } from '../../lib/contornoPantalla.js'
 
 // El modo esfera en 3D (Oscar, 2026-11-23: "se ve bien feo el efecto"; pidió mejorar lo
 // que había, todo en 3D, nada de dibujos planos). La esfera ya no es una bola blanca
@@ -64,14 +65,16 @@ export function EstelaTubo({ orbeRef, mostrarRef, colorRef, apagada = false }) {
     geo.setIndex(idx)
     geo.setDrawRange(0, 0)
     const matTubo = materialNeon()
-    const contornoTubo = makeHullOutline({ color: 0x000000, thickness: 0.03 })
+    // el contorno con el estilo de la tinta de los personajes (TINTA en contornoPantalla.js)
+    const tinta = crearUniformTinta()
+    const contornoTubo = makeHullTinta(tinta)
     const tubo = new THREE.Mesh(geo, matTubo)
     const tuboTinta = new THREE.Mesh(geo, contornoTubo)
     tuboTinta.renderOrder = -1
     // Chispas: octaedros con su contorno, que comparten las matrices.
     const geoChispa = new THREE.OctahedronGeometry(CHISPAS.tam, 0)
     const matChispa = materialNeon()
-    const contornoChispa = makeHullOutline({ color: 0x000000, thickness: 0.022 })
+    const contornoChispa = makeHullTinta(tinta, { factor: 0.75 })
     const chispas = new THREE.InstancedMesh(geoChispa, matChispa, CHISPAS.max)
     const chispasTinta = new THREE.InstancedMesh(geoChispa, contornoChispa, CHISPAS.max)
     chispasTinta.instanceMatrix = chispas.instanceMatrix
@@ -89,6 +92,7 @@ export function EstelaTubo({ orbeRef, mostrarRef, colorRef, apagada = false }) {
     grupo.matrixWorldAutoUpdate = false
     grupo.add(tuboTinta, tubo, chispasTinta, chispas)
     return {
+      tinta,
       geo, pos, nor, matTubo, contornoTubo, tubo, tuboTinta, geoChispa, matChispa, contornoChispa, chispas, chispasTinta, grupo, cero,
       hist: Array.from({ length: N }, () => new THREE.Vector3()),
       cuantas: 0,
@@ -117,6 +121,7 @@ export function EstelaTubo({ orbeRef, mostrarRef, colorRef, apagada = false }) {
   useEffect(() => { if (import.meta.env.DEV) window.__esferaViaje = r }, [r])
 
   useFrame((state, delta) => {
+    medirTinta(r.tinta, state.size, state.viewport?.dpr || state.gl.getPixelRatio())
     const dt = Math.min(delta, 0.05)
     const activa = !apagada && !!mostrarRef?.current && !!orbeRef?.current
     copiarColor(r.matTubo, colorRef, 1.05)
