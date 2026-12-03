@@ -59,9 +59,9 @@ import { sacarDeObstaculos, sacarAlClaro } from '../lib/obstaculosHome.js'
 import { avisarExplosion } from '../lib/explosionesHome.js'
 import { caidaRetenida } from '../lib/caidaHome.js'
 import { juego, enPartida } from '../lib/juegoEsferas.js'
-import { SIESTA, URL_IDLES, URL_COBIJA, URL_GUITARRA, URL_PUA, GUITARRA, CLIP_IDLE, siesta, ponerEstado, respiracion } from '../lib/siestaSkulley.js'
+import { SIESTA, URL_IDLES, URL_COBIJA, URL_GUITARRA, URL_PUA, GUITARRA, CLIP_IDLE, SOLOS_GUITARRA, tiemposSolo, siesta, ponerEstado, respiracion } from '../lib/siestaSkulley.js'
 import CobijaSkulley from './home/CobijaSkulley.jsx'
-import { sonarRonquido, sonarSilbido, sonarPuf, sonarRasgueo, sonarCaeGuitarra, sonarCachaGuitarra } from '../lib/siestaSonidos.js'
+import { sonarRonquido, sonarSilbido, sonarPuf, sonarCaeGuitarra, sonarCachaGuitarra, tocarSolo, precargarSolo } from '../lib/siestaSonidos.js'
 import { sonarPrenden } from '../lib/petalosSonidos.js'
 import { crearGuitarraSolo } from '../lib/guitarraSolo.js'
 import HumoDron from './drone/HumoDron.jsx'
@@ -76,10 +76,19 @@ const ComponenteEstable = ({ render }) => render()
 // humo gris de siempre más abierto
 const FUEGO_GUITARRA = { n: 70, porSegundo: 45, vida: [0.45, 0.8], tam: [0.07, 0.13], sube: [1.4, 2.4], abre: 0.12, tonos: ['#ffa53a', '#ff5a14', '#c2240f'] }
 const CENIZA_GUITARRA = { n: 40, porSegundo: 20, vida: [1.0, 1.6], tam: [0.12, 0.22], abre: 0.55 }
+// la mochila de Argus se va y regresa con un puf en el solo y la siesta (actualizarProps): segundos que tarda en
+// encogerse, en crecer con rebote y en humear; el humo es el de la cobija en ráfaga, abierto para que se asome por
+// los lados cuando él ve a la cámara (la mochila queda detrás de su cuerpo). En desarrollo, window.__pufMochila
+const PUF_MOCHILA = { sale: 0.28, entra: 0.45, humo: 0.2 }
+const HUMO_MOCHILA = { n: 30, porSegundo: 120, vida: [0.5, 0.85], tam: [0.12, 0.2], sube: [0.4, 0.9], abre: 0.45 }
+if (import.meta.env.DEV && typeof window !== 'undefined') window.__pufMochila = PUF_MOCHILA
+const reboteMochila = (u) => { const c1 = 2.2, c3 = c1 + 1, x = u - 1; return 1 + c3 * x * x * x + c1 * x * x }
+const _mTmp = new THREE.Matrix4()
+const _mTmp2 = new THREE.Matrix4()
 
 // Los clips de los idles (lib/siestaSkulley.js): se piden ya en la home, en su propio
 // Suspense, para no alargar la carga ni suspender a Player.
-const IDLES_URLS = [URL_IDLES.guitarra, URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale]
+const IDLES_URLS = [URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale, ...SOLOS_GUITARRA.map((s) => s.url)]
 function ClipsIdles({ alCargar }) {
   const gltfs = useGLTF(IDLES_URLS, true)
   useEffect(() => { alCargar(gltfs.flatMap((g) => g.animations || [])) }, [gltfs, alCargar])
@@ -1184,7 +1193,77 @@ export default function Player({
     return () => window.removeEventListener(ACCESORIOS_EVENT, on)
   }, [])
   const propsRef = useRef({ escena: null, mallas: [], ocultos: [], cuadros: 0 })
-  const actualizarProps = () => {
+  const humoMochilaRef = useRef({ pos: new THREE.Vector3(), nivel: 0 })
+  // La mochila de Argus se quita para el solo y la siesta (el brazo del rasgueo cruzaría un tirante y, acostado, el
+  // disco se metería en el piso) y se la vuelve a poner al acabar, cada vez con un puf: se encoge o crece con rebote
+  // desde su centro, con humo y su sonido (Oscar, 2026-12-02: "que se la quite"; antes, con ella puesta no había solo
+  // ni siesta). En la cinemática del final se va sin puf: entra con un corte. Encoger es escalar la inversa de su
+  // hueso (cuelga de spine_03 en modo 'attached', así que la matriz de la malla no cuenta; el contorno comparte el
+  // esqueleto): solo mientras dura el puf, quieta se regresa como estaba. Devuelve si se ve.
+  const pasoMochila = (pr, dt, puesta) => {
+    const mo = pr.mo || (pr.mo = { k: 1, u: 1, dir: 0, desde: 0, raiz: null, sk: null, inv: null, c: null, humo: 0, escalada: false })
+    if (mo.raiz !== pr.escena) {
+      mo.raiz = pr.escena
+      mo.sk = null
+      for (const m of pr.mallas) {
+        if (m.userData.accesorio !== 'mochila' || !m.isSkinnedMesh || !m.skeleton) continue
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere()
+        mo.sk = m.skeleton
+        mo.inv = m.skeleton.boneInverses[0].clone()
+        mo.c = m.geometry.boundingSphere.center.clone()
+        break
+      }
+    }
+    const fuera = cine.activo || siesta.estado !== 'nada'
+    const H = humoMochilaRef.current
+    if (!puesta || cine.activo || !mo.sk) {
+      // sin animación: no se ve (la esfera, el despiece, la cinemática) o no la trae
+      mo.k = fuera ? 0 : 1
+      mo.u = 1
+      mo.dir = 0
+      mo.humo = 0
+    } else if (fuera && mo.k > 0) {
+      if (mo.dir !== -1) {
+        if (mo.k >= 1) { sonarPuf(); mo.humo = PUF_MOCHILA.humo }
+        mo.dir = -1
+        mo.k = Math.min(1, mo.k)
+      }
+      mo.k = Math.max(0, mo.k - dt / PUF_MOCHILA.sale)
+      if (mo.k <= 0) mo.dir = 0
+    } else if (!fuera && (mo.k < 1 || mo.u < 1)) {
+      // crece con rebote desde donde iba (de cero si ya no estaba)
+      if (mo.dir !== 1) {
+        if (mo.k <= 0) { sonarPuf(); mo.humo = PUF_MOCHILA.humo }
+        mo.dir = 1
+        mo.u = 0
+        mo.desde = mo.k
+      }
+      mo.u = Math.min(1, mo.u + dt / PUF_MOCHILA.entra)
+      mo.k = mo.u >= 1 ? 1 : Math.max(1e-3, mo.desde + (1 - mo.desde) * reboteMochila(mo.u))
+      if (mo.u >= 1) mo.dir = 0
+    }
+    mo.humo = Math.max(0, mo.humo - dt)
+    H.nivel = mo.humo > 0 ? 1 : 0
+    if (mo.sk) {
+      const bone = mo.sk.bones[0]
+      // (HumoDron las suelta un poco arriba de `pos`: así quedan alrededor del disco)
+      if (H.nivel > 0 && bone) { H.pos.copy(mo.c).applyMatrix4(mo.inv).applyMatrix4(bone.matrixWorld); H.pos.y -= 0.2 }
+      const animando = mo.k > 0 && (mo.k < 1 || mo.u < 1)
+      if (animando) {
+        const s = Math.max(1e-3, mo.k), c = mo.c
+        mo.sk.boneInverses[0].copy(mo.inv)
+          .multiply(_mTmp.makeTranslation(c.x, c.y, c.z))
+          .multiply(_mTmp2.makeScale(s, s, s))
+          .multiply(_mTmp.makeTranslation(-c.x, -c.y, -c.z))
+        mo.escalada = true
+      } else if (mo.escalada) {
+        mo.sk.boneInverses[0].copy(mo.inv)
+        mo.escalada = false
+      }
+    }
+    return mo.k > 0
+  }
+  const actualizarProps = (dt = 0) => {
     const pr = propsRef.current
     if (pr.escena !== scene || pr.cuadros++ % 30 === 0) {
       pr.escena = scene
@@ -1214,12 +1293,12 @@ export default function Player({
     // con las muñequeras, las mangas del hoodie y la inflada van ceñidas (solo escribe cuando cambia)
     scene?.userData.cenirMangas?.(estado)
     const libre = !orbActiveRef.current && !showOrbRef.current && !disassembleActiveRef.current && (op < 0 || op > 0.01)
+    // la mochila de Argus se va con un puf en el solo y la siesta, y sin él en la cinemática del final (pasoMochila)
+    const conMochila = pasoMochila(pr, dt, libre && !!estado.mochila)
     for (let i = 0; i < pr.mallas.length; i++) {
       const m = pr.mallas[i]
       if (m.userData.deIdle) continue // la guitarra del solo: la muestra pasoIdles
-      // la mochila de Argus se queda fuera en la cinemática del final (él se acuesta en la cama; entra con un corte)
-      // y en la siesta que pida ella
-      if (m.userData.accesorio === 'mochila' && (cine.activo || siesta.estado !== 'nada')) { m.visible = false; continue }
+      if (m.userData.accesorio === 'mochila') { m.visible = libre && !!estado.mochila && conMochila; continue }
       m.visible = libre && !!estado[m.userData.accesorio]
     }
   }
@@ -5820,6 +5899,17 @@ export default function Player({
       acc[k] = a
       I.w[k] = 0
     }
+    // los cinco solos (SOLOS_GUITARRA): el lugar 'guitarra' toma el que toque cada vez (idleEmpezar)
+    I.solos = SOLOS_GUITARRA.map((S) => {
+      const clip = clips.find((c) => c.name === S.clip)
+      if (!clip) return null
+      const a = mixer.clipAction(clip.clone(), scene)
+      a.setLoop(THREE.LoopOnce, 1)
+      a.clampWhenFinished = true
+      a.setEffectiveWeight(0)
+      return { a, S }
+    }).filter(Boolean)
+    if (I.solos.length) { acc.guitarra = I.solos[0].a; I.solo = I.solos[0].S; I.w.guitarra = 0 }
     I.acciones = Object.keys(acc).length === 4 ? acc : null
     I.fase = 'nada'
     I.total = 0
@@ -5827,6 +5917,25 @@ export default function Player({
 
   const idleEmpezar = (fase, fundido) => {
     const I = idleRef.current
+    // el solo: uno de los cinco al azar, sin repetir el de la vez pasada (en desarrollo, __idles.soloForzado = n)
+    if (fase === 'guitarra' && I.solos?.length) {
+      const n = I.solos.length
+      let k = I.solos.findIndex((x) => x.S.n === I.soloForzado)
+      if (k < 0) {
+        k = Math.floor(Math.random() * n)
+        if (n > 1 && k === I.ultimoSolo) k = (k + 1 + Math.floor(Math.random() * (n - 1))) % n
+      }
+      I.ultimoSolo = k
+      const nueva = I.solos[k].a
+      if (I.acciones.guitarra !== nueva) {
+        I.acciones.guitarra.stop()
+        I.acciones.guitarra.setEffectiveWeight(0)
+        I.acciones.guitarra = nueva
+      }
+      I.solo = I.solos[k].S
+      I.soloT = tiemposSolo(I.solo.suelta)
+      precargarSolo(I.solo.audio)
+    }
     const a = I.acciones[fase]
     // el solo y la siesta son para quien ve: voltea hacia la cámara (en el juego le da la espalda)
     if (fase === 'guitarra' || fase === 'entra') {
@@ -5842,6 +5951,8 @@ export default function Player({
   }
   const idleCortar = (fundido) => {
     const I = idleRef.current
+    // si cortan el solo, su pista se apaga con él
+    if (I.soloSonido) { I.soloSonido.parar(Math.max(0.15, fundido)); I.soloSonido = null }
     I.fase = 'nada'
     I.fundido = fundido
     ponerEstado('nada')
@@ -5896,7 +6007,9 @@ export default function Player({
     const peso = A ? I.w.guitarra || 0 : 0
     const f = A && peso > 0 ? A.guitarra.time * 30 : null
     camera.getWorldDirection(ejeGuitarraRef.current)
-    const e = G.solo.aplicar(f, peso, ejeGuitarraRef.current)
+    // los tiempos del solo que toca (cae igual en los cinco; se quema donde lo suelta) y sin púa
+    const T = I.soloT || (I.solo ? (I.soloT = tiemposSolo(I.solo.suelta)) : GUITARRA)
+    const e = G.solo.aplicar(f, peso, ejeGuitarraRef.current, T)
     const F = fuegoGuitarraRef.current
     const C = cenizaGuitarraRef.current
     F.nivel = e ? e.fuego : 0
@@ -5907,11 +6020,15 @@ export default function Player({
     if (f != null && I.fase === 'guitarra') {
       const antes = G.fAnt ?? f
       const pasa = (x) => antes < x && f >= x
-      if (pasa(GUITARRA.cae[0])) sonarCaeGuitarra()
-      if (pasa(GUITARRA.cae[1])) sonarCachaGuitarra()
-      for (const r of GUITARRA.rasgueos) if (pasa(r.f)) sonarRasgueo(r)
-      if (pasa(GUITARRA.quema[0])) sonarPrenden(60)
-      if (pasa(GUITARRA.deshace[0] + 2)) sonarPuf()
+      if (pasa(T.cae[0])) sonarCaeGuitarra()
+      if (pasa(T.cae[1])) sonarCachaGuitarra()
+      // la pista del solo, desde el cuadro en que empieza (si el cuadro brincó, desde donde va)
+      if (I.solo && pasa(I.solo.en)) {
+        I.soloSonido?.parar(0.1)
+        I.soloSonido = tocarSolo(I.solo.audio, Math.max(0, (f - I.solo.en) / 30))
+      }
+      if (pasa(T.quema[0])) sonarPrenden(60)
+      if (pasa(T.deshace[0] + 2)) sonarPuf()
       G.fAnt = f
     } else G.fAnt = null
   }
@@ -5974,9 +6091,8 @@ export default function Player({
       else if (I.fase === 'sale' && frac(A.sale) >= SIESTA.saleLibre) idleCortar(SIESTA.saleFundido)
     } else {
       I.quieto += dt
-      // con la mochila de Argus no hay solo ni siesta propios: el brazo del rasgueo cruza un tirante y,
-      // acostado, el disco se metería en el piso (medido en Blender, scripts/skulley-anim/mochila.py)
-      if (I.fase === 'nada' && I.total < 0.01 && !cine.activo && !accesoriosRef.current.mochila) {
+      // con la mochila de Argus también: se la quita con un puf mientras dura (pasoMochila)
+      if (I.fase === 'nada' && I.total < 0.01 && !cine.activo) {
         if (I.quieto >= SIESTA.dormirTras) idleEmpezar('entra', SIESTA.entraFundido)
         else if (I.quieto >= SIESTA.guitarraTras && !I.toco) {
           I.toco = true
@@ -6089,7 +6205,7 @@ export default function Player({
   useFrame((state, delta) => {
     if (prewarm) return
     if (!playerRef.current) return
-    actualizarProps()
+    actualizarProps(Math.min(Math.max(delta || 0, 0), 0.1))
     const tmp = tmpRef.current
     const dtRaw = Math.min(Math.max(delta || 0, 0), 0.1) // 100ms cap anti-freeze/alt-tab/GC
     // Power charge system (spacebar): hold to charge, release to fire
@@ -8036,9 +8152,11 @@ export default function Player({
           <ClipsIdles alCargar={alCargarIdles} />
         </Suspense>
       )}
-      {/* El fuego y la ceniza de la guitarra del solo: montados siempre (en cero), mismos programas del humo del drone */}
+      {/* El fuego y la ceniza de la guitarra del solo y el puf de la mochila: montados siempre (en cero), mismos
+          programas del humo del drone */}
       <HumoDron fuenteRef={fuegoGuitarraRef} config={FUEGO_GUITARRA} />
       <HumoDron fuenteRef={cenizaGuitarraRef} config={CENIZA_GUITARRA} />
+      <HumoDron fuenteRef={humoMochilaRef} config={HUMO_MOCHILA} />
       {/* La cobijita de la siesta: montada siempre (bajo el piso hasta que la traen) para que el
           warm-up compile su material; va en el mundo, en el espacio del modelo de cuando se durmió. */}
       <CobijaSkulley gltf={cobijaGltf} playerRef={playerRef} />

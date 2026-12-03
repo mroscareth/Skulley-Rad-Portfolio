@@ -69,10 +69,11 @@ export function crearGuitarraSolo(escena) {
   return {
     mallas,
     // `f`: cuadro del clip; `peso`: lo que pesa el clip (si lo cortan se encoge con la mezcla); `eje`: hacia dónde
-    // gira cayendo (Vector3 en el mundo: la vista, así se ve la vuelta). Regresa el estado del cuadro o null.
-    aplicar(f, peso = 1, eje = null) {
-      ponPua?.(escalaPua(f) * Math.min(1, peso / 0.6))
-      const e = f == null ? null : estadoGuitarra(f)
+    // gira cayendo (Vector3 en el mundo: la vista, así se ve la vuelta); `G`: los tiempos del solo (GUITARRA o
+    // tiemposSolo(Q) de siestaSkulley.js). Regresa el estado del cuadro o null.
+    aplicar(f, peso = 1, eje = null, G = undefined) {
+      ponPua?.(escalaPua(f, G) * Math.min(1, peso / 0.6))
+      const e = f == null ? null : estadoGuitarra(f, G)
       const esc = e ? e.escala * Math.min(1, peso / 0.6) : 0
       if (!e || esc < 0.001) {
         quemar(0)

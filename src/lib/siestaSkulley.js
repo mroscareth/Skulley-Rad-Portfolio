@@ -7,14 +7,20 @@
 const BASE = import.meta.env.BASE_URL
 // va en la URL de cada archivo de los idles: con el mismo nombre, el navegador seguía dando el de antes (en producción
 // se veía la cobija vieja después del deploy). Si se vuelve a exportar algo de aquí, subirla.
-const VERSION = '2026-12-02'
+const VERSION = '2026-12-02b'
 const url = (ruta) => `${BASE}${ruta}?v=${VERSION}`
 export const URL_IDLES = {
-  guitarra: url('animaciones/guitarra.glb'),
   entra: url('animaciones/dormir_entra.glb'),
   dormido: url('animaciones/dormir.glb'),
   sale: url('animaciones/dormir_sale.glb'),
 }
+// Los cinco solos de guitarra (scripts/skulley-anim/propuestas.py, solos_guitarra; Oscar, 2026-12-02: más rubber hose y
+// que emule tocar cinco riffs suyos): el juego toca uno al azar cada vez, con su pista (public/fx/solo/solo-N.mp3) por
+// el bus de efectos. `en`: el cuadro del clip en que empieza el audio (cada golpe de púa cae en su golpe); `suelta`: el
+// cuadro en que suelta la guitarra (tiemposSolo). Si se vuelven a exportar, subir VERSION.
+export const SOLOS_GUITARRA = [[1, 50.6, 136], [2, 54.5, 156], [3, 45.7, 122], [4, 50.6, 139], [5, 51.2, 196]].map(([n, en, suelta]) => ({
+  n, clip: `Propuesta_Solo${n}`, url: url(`animaciones/solos/solo_${n}.glb`), audio: `${BASE}fx/solo/solo-${n}.mp3`, en, suelta,
+}))
 export const URL_COBIJA = url('props/cobija.glb')
 export const URL_GUITARRA = url('props/guitarra.glb')
 export const URL_PUA = url('props/pua.glb')
@@ -27,17 +33,24 @@ export const GUITARRA = { cae: [20, 36], quema: [197, 206], deshace: [206, 214],
 const suaveG = (x) => x * x * (3 - 2 * x)
 const entre = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)))
 
+/** Los tiempos de un solo que suelta la guitarra en el cuadro `Q` (los cinco solos con pista, 2026-12-02): la misma caída
+ *  y el mismo final que el de siempre (que suelta en el 197), corridos a Q. Sin púa (Oscar: "quítale la púa, se ve
+ *  terrible"). */
+export function tiemposSolo(Q) {
+  return { ...GUITARRA, quema: [Q, Q + 9], deshace: [Q + 9, Q + 17], pua: null, rasgueos: [] }
+}
+
 /** Lo que mide la púa en el cuadro `f` del solo (0: no se ve). */
-export function escalaPua(f) {
-  const [a, b, c, d] = GUITARRA.pua
+export function escalaPua(f, G = GUITARRA) {
+  if (!G.pua) return 0
+  const [a, b, c, d] = G.pua
   if (f == null || f < a || f > d) return 0
   return suaveG(entre(f, a, b)) * (1 - suaveG(entre(f, c, d)))
 }
 
 /** Cómo va la guitarra en el cuadro `f` del solo (null: no se ve). alto: cuánto le falta caer; giro: radianes de su
  *  vuelta en el aire; carbon: 0..1 de quemada; escala: 1..0 al deshacerse; fuego y ceniza: 0..1 de lo que echa. */
-export function estadoGuitarra(f) {
-  const G = GUITARRA
+export function estadoGuitarra(f, G = GUITARRA) {
   if (f < G.cae[0] || f > G.deshace[1]) return null
   const e = { alto: 0, giro: 0, carbon: 0, escala: 1, fuego: 0, ceniza: 0, cayendo: false }
   if (f < G.cae[1]) {
@@ -74,8 +87,8 @@ function rasgueosDelSolo() {
   return r
 }
 // nombre de cada clip (el de su acción en el .blend): se duerme y despierta son las de scripts/skulley-anim/propuestas.py
-// (2026-12-02), que se exportan a los mismos archivos de antes
-export const CLIP_IDLE = { guitarra: 'Guitarra', entra: 'Propuesta_DormirEntra', dormido: 'Dormir', sale: 'Propuesta_DormirSale' }
+// (2026-12-02), que se exportan a los mismos archivos de antes. El solo es uno de SOLOS_GUITARRA.
+export const CLIP_IDLE = { entra: 'Propuesta_DormirEntra', dormido: 'Dormir', sale: 'Propuesta_DormirSale' }
 
 export const SIESTA = {
   guitarraTras: 22,       // segundos quieto antes del solo de guitarra

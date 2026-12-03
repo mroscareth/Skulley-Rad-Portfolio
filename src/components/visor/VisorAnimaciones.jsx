@@ -7,6 +7,7 @@ import CharacterNormalPass from '../fx/CharacterNormalPass.jsx'
 import EdgeInkEffect from '../fx/EdgeInkEffect.jsx'
 import IconoTinta from '../ui/IconoTinta.jsx'
 import { PERSONAJES, FPS } from './personajes.jsx'
+import { SKINS, getSkin, localizeSkin } from '../../lib/skinRegistry.js'
 import './visor.css'
 
 // Visor de animaciones (idles.html, solo en desarrollo; Oscar, 2026-12-01: "que en ese
@@ -16,7 +17,8 @@ import './visor.css'
 // cada mano. El clip y el cuadro van grandes arriba para que salgan en las capturas, y la URL
 // guarda dónde estás (?p=argus&clip=IdleComer&cuadro=124&toma=frente).
 // Teclas: espacio reproduce o pausa, ← → un cuadro (con Shift, diez), Inicio / Fin, ↑ ↓ el
-// clip, 1 a 4 el personaje, C la siguiente cámara.
+// clip, 1 a 4 el personaje, C la siguiente cámara, S la siguiente skin (Skulley; Oscar, 2026-12-02:
+// "que nos sirva para ver las skins": el shader y las piezas de cada una, como en el sitio, ?skin=cyborg).
 
 const tinta = { current: null, scale: 1 }
 const VELOCIDADES = [[0.25, '¼×'], [0.5, '½×'], [1, '1×']]
@@ -26,7 +28,10 @@ const suave = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 function leerUrl() {
   const q = new URLSearchParams(window.location.search)
   const cuadro = q.get('cuadro')
-  return { p: q.get('p'), clip: q.get('clip'), cuadro: cuadro == null ? null : Number(cuadro), toma: q.get('toma'), vel: Number(q.get('vel')) || 1 }
+  return {
+    p: q.get('p'), clip: q.get('clip'), cuadro: cuadro == null ? null : Number(cuadro), toma: q.get('toma'), vel: Number(q.get('vel')) || 1,
+    skin: getSkin(q.get('skin')).id,
+  }
 }
 
 // El reloj corre antes que los modelos (prioridad -1): lo que se ve es el cuadro del rótulo.
@@ -96,14 +101,14 @@ function Camara({ datosRef, tomaRef, personaje }) {
   return null
 }
 
-function Personaje({ personaje, reloj, alListo }) {
+function Personaje({ personaje, reloj, alListo, skin }) {
   const grupoRef = useRef(null)
   const Modelo = personaje.Modelo
   return (
     <>
       <group ref={grupoRef}>
         <Suspense fallback={null}>
-          <Modelo reloj={reloj} alListo={alListo} />
+          <Modelo reloj={reloj} alListo={alListo} skin={skin} />
         </Suspense>
       </group>
       <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale allMeshes={personaje.tinta === 'todo'} />
@@ -164,6 +169,7 @@ export default function VisorAnimaciones() {
   const [reproduce, setReproduce] = useState(inicio.cuadro == null)
   const [vel, setVel] = useState(inicio.vel)
   const [repite, setRepite] = useState(true)
+  const [skin, setSkin] = useState(inicio.skin)
   const [info, setInfo] = useState({ cuadro: 0, cuadros: 1 })
   const reloj = useRef({
     clip: inicio.clip, t: 0, libre: inicio.cuadro == null ? 0 : inicio.cuadro / FPS, vel: inicio.vel,
@@ -216,8 +222,16 @@ export default function VisorAnimaciones() {
     if (!reproduce) q.set('cuadro', String(info.cuadro))
     q.set('toma', toma)
     if (vel !== 1) q.set('vel', String(vel))
+    if (pid === 'skulley' && skin !== 'base') q.set('skin', skin)
     window.history.replaceState(null, '', `${window.location.pathname}?${q}`)
-  }, [pid, clip, toma, vel, reproduce, info.cuadro, clips])
+  }, [pid, clip, toma, vel, reproduce, info.cuadro, clips, skin])
+
+  // los clips de una skin (`skin` en personajes.jsx) solo salen con ella escogida
+  const visibles = useMemo(() => clips?.filter((c) => !c.skin || c.skin === skin) || null, [clips, skin])
+  useEffect(() => {
+    if (visibles?.length && !visibles.some((c) => c.id === reloj.current.clip)) elegirClip(visibles[0].id)
+  }, [visibles]) // eslint-disable-line react-hooks/exhaustive-deps
+  const elegirSkin = (id) => setSkin(getSkin(id).id)
 
   const elegirPersonaje = (id) => {
     if (id === pid) return
@@ -263,11 +277,15 @@ export default function VisorAnimaciones() {
       else if (e.key === 'ArrowLeft') { e.preventDefault(); paso(e.shiftKey ? -10 : -1) }
       else if (e.key === 'Home') { e.preventDefault(); irA(0) }
       else if (e.key === 'End') { e.preventDefault(); irA(Infinity) }
-      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && clips?.length) {
+      else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && visibles?.length) {
         e.preventDefault()
-        const i = clips.findIndex((c) => c.id === reloj.current.clip) + (e.key === 'ArrowDown' ? 1 : -1)
-        elegirClip(clips[(i + clips.length) % clips.length].id)
+        const i = visibles.findIndex((c) => c.id === reloj.current.clip) + (e.key === 'ArrowDown' ? 1 : -1)
+        elegirClip(visibles[(i + visibles.length) % visibles.length].id)
       } else if (/^[1-9]$/.test(e.key) && PERSONAJES[Number(e.key) - 1]) elegirPersonaje(PERSONAJES[Number(e.key) - 1].id)
+      else if ((e.key === 's' || e.key === 'S') && pid === 'skulley') {
+        const i = SKINS.findIndex((x) => x.id === skin) + (e.shiftKey ? -1 : 1)
+        elegirSkin(SKINS[(i + SKINS.length) % SKINS.length].id)
+      }
       else if (e.key === 'c' || e.key === 'C') {
         const ids = Object.keys(personaje.tomas)
         elegirToma(ids[(ids.indexOf(tomaRef.current.toma) + (e.shiftKey ? -1 : 1) + ids.length) % ids.length])
@@ -278,7 +296,7 @@ export default function VisorAnimaciones() {
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    window.__visor = { reloj: reloj.current, irA, elegirClip, elegirToma, elegirPersonaje, datos: () => datosRef.current }
+    window.__visor = { reloj: reloj.current, irA, elegirClip, elegirToma, elegirPersonaje, elegirSkin, datos: () => datosRef.current }
   })
 
   const actual = clips?.find((c) => c.id === clip)
@@ -298,7 +316,7 @@ export default function VisorAnimaciones() {
         </mesh>
         <gridHelper args={[40, 80, '#3d52c8', '#2a3db8']} />
         <Reloj reloj={reloj} datosRef={datosRef} />
-        <Personaje key={pid} personaje={personaje} reloj={reloj} alListo={alListo} />
+        <Personaje key={pid} personaje={personaje} reloj={reloj} alListo={alListo} skin={skin} />
         <Camara datosRef={datosRef} tomaRef={tomaRef} personaje={personaje} />
         <OrbitControls makeDefault enablePan={false} minDistance={0.1} maxDistance={60} />
         <EffectComposer multisampling={0}>
@@ -315,7 +333,7 @@ export default function VisorAnimaciones() {
         </h1>
         {actual && (
           <p>
-            {personaje.nombre} · acción <b>{actual.accion}</b> · {info.cuadros} cuadros · {bucle ? 'en bucle' : 'una vez'} · {nombreToma} · {velTexto}
+            {personaje.nombre}{pid === 'skulley' && skin !== 'base' ? ` · skin ${localizeSkin(getSkin(skin), 'es').label}` : ''} · acción <b>{actual.accion}</b> · {info.cuadros} cuadros · {bucle ? 'en bucle' : 'una vez'} · {nombreToma} · {velTexto}
           </p>
         )}
       </header>
@@ -338,9 +356,32 @@ export default function VisorAnimaciones() {
         </div>
       </nav>
 
+      {pid === 'skulley' && (
+        <nav className="visor-skins" aria-label="Skin">
+          <div className="nav-tinta__placa">
+            {SKINS.map((s) => {
+              const nombre = localizeSkin(s, 'es').label
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`visor-skin${s.id === skin ? ' es-activa' : ''}`}
+                  aria-pressed={s.id === skin}
+                  aria-label={nombre}
+                  data-tip={`${nombre} (S)`}
+                  data-tip-side="bottom"
+                  style={{ '--muestra': s.swatch }}
+                  onClick={() => elegirSkin(s.id)}
+                />
+              )
+            })}
+          </div>
+        </nav>
+      )}
+
       <aside className="visor-panel visor-panel--clips" aria-label="Clips">
         <div className="nav-tinta__placa visor-lista" key={pid}>
-          {clips ? clips.map((c, i) => (
+          {visibles ? visibles.map((c, i) => (
             <button
               key={c.id}
               type="button"
@@ -428,7 +469,7 @@ export default function VisorAnimaciones() {
           <IconoTinta nombre="reiniciar" tam={28} />
         </button>
       </footer>
-      <p className="visor-atajos">Espacio reproduce · ← → cuadro (Shift: diez) · ↑ ↓ clip · 1–4 personaje · C cámara</p>
+      <p className="visor-atajos">Espacio reproduce · ← → cuadro (Shift: diez) · ↑ ↓ clip · 1–4 personaje · C cámara{pid === 'skulley' ? ' · S skin' : ''}</p>
     </div>
   )
 }

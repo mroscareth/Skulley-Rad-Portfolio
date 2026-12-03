@@ -48,10 +48,32 @@
 /* Personajes: la placa de la barra de secciones */
 .visor-personajes { position: fixed; top: 22px; right: 24px; }
 
+/* Las skins de Skulley, debajo de los personajes: la muestra de cada una (la misma del Inventario) como tecla redonda;
+   la escogida se levanta con el filo amarillo */
+.visor-skins { position: fixed; top: 84px; right: 24px; z-index: 2; }
+.visor-skins .nav-tinta__placa { align-items: center; gap: 6px; padding: 7px 9px; }
+.visor-skin {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: 2px solid #0a0510;
+  border-radius: 50%;
+  background: var(--muestra);
+  box-shadow: 0 2px 0 #0a0510;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-spring), box-shadow 160ms ease;
+}
+.visor-skin:hover { transform: translateY(-2px); }
+.visor-skin.es-activa {
+  transform: translateY(-3px) scale(1.12);
+  box-shadow: 0 0 0 3px var(--amarillo), 0 4px 0 #0a0510;
+}
+.visor-skin:focus-visible { outline: 3px solid var(--amarillo); outline-offset: 2px; }
+
 /* Los paneles de los lados: clips a la izquierda, cámaras a la derecha */
 .visor-panel {
   position: fixed;
-  top: 118px;
+  top: 140px;
   bottom: 136px;
   display: flex;
   flex-direction: column;

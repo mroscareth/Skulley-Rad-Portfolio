@@ -41,12 +41,13 @@ exec(compile(open(_idles, encoding="utf-8").read(), _idles, "exec"), globals())
 REPO_P = os.path.dirname(os.path.dirname(_AQUI))
 SALIDA_PROPUESTAS = os.path.join(REPO_P, "public", "animaciones", "propuestas")
 SALIDA_SIESTA = os.path.join(REPO_P, "public", "animaciones")
-CARPETA = {"Propuesta_DormirEntra": SALIDA_SIESTA, "Propuesta_DormirSale": SALIDA_SIESTA}
+CARPETA = {"Propuesta_DormirEntra": SALIDA_SIESTA, "Propuesta_DormirSale": SALIDA_SIESTA,
+           **{f"Propuesta_Solo{n}": os.path.join(SALIDA_SIESTA, "solos") for n in range(1, 6)}}
 # las que van en el juego (2026-12-02): el idle funky 2, la caminata borracha y la carrera funky en
 # public/animaciones/propuestas/, y se duerme y despierta en public/animaciones/ (los archivos de antes de la
 # siesta, CLIP_IDLE en lib/siestaSkulley.js). Las descartadas (idle cansado, pavoneo funky, el idle funky 1) ya no
 # se exportan ni salen en el visor; sus funciones se quedan aquí.
-ACCIONES = {"Propuesta_IdleFunky2": "idle_funky2", "Propuesta_DormirEntra": "dormir_entra", "Propuesta_DormirSale": "dormir_sale",
+ACCIONES = {**{f"Propuesta_Solo{n}": f"solo_{n}" for n in range(1, 6)}, "Propuesta_IdleFunky2": "idle_funky2", "Propuesta_DormirEntra": "dormir_entra", "Propuesta_DormirSale": "dormir_sale",
             "Propuesta_CaminarBorracho": "caminar_borracho", "Propuesta_Correr": "correr"}
 MTIME = os.path.getmtime(bpy.data.filepath)
 
@@ -1193,6 +1194,424 @@ def dormir_sale_toon(fin=212):
         poner_toon(poses, fin)
         return act
     return _con_retrasos(hacer)
+
+
+# ================================================================ los cinco solos de guitarra
+# Oscar, 2026-12-02: el solo "más al estilo rubber hose, pero considerando el trabajo que ya hicimos con la posición de
+# las manos", y luego que emule tocar cinco pistas suyas (riffs de guitarra eléctrica, public/fx/solo/solo-N.mp3): una
+# versión por pista y el juego toca una al azar con su pista. Los golpes de cada pista se midieron del audio (flujo
+# espectral; cuadros a 30 fps desde que empieza el archivo): cuatro son un acorde fuerte que suena y se apaga, la 3 un
+# riff de chugs con un acorde al final.
+# Por pista, en cuadros de su audio: el primer golpe, hasta dónde suena fuerte el acorde, cuándo ya casi se apagó (ahí
+# suelta la guitarra), y lo propio de cada una (los chugs de la 3, los cambios de la 4 y la 5).
+SOLOS = {
+    1: {"golpe": 3.4, "sostiene": 62, "apaga": 85},
+    2: {"golpe": 3.5, "sostiene": 75, "apaga": 101},
+    3: {"golpe": 2.3, "chugs": [2.3, 9.1, 11.3, 17.4, 19.7, 23.9, 27.9], "acorde": 45.5, "sostiene": 57, "apaga": 76},
+    4: {"golpe": 3.4, "repiques": [13.0, 25.0], "sube": 30, "arriba_hasta": 54, "bajan": [57.6, 62.6], "corta": 66, "sostiene": 66,
+        "apaga": 88},
+    5: {"golpe": 2.8, "sostiene": 110, "apaga": 145, "cambio": 110},
+}
+
+
+def solos_guitarra(cuales=(1, 2, 3, 4, 5)):
+    """Las acciones Propuesta_Solo1 a Propuesta_Solo5. Todas empiezan igual (voltea, algo silba, se estira y cacha la
+    guitarra que cae en el cuadro 36, como en el sitio) y acaban igual (la suelta, se quema, se le deshace y ve la
+    ceniza); en medio, cada una toca su pista con el golpe de púa en el golpe del audio. Las manos son las de siempre:
+    la de la púa (MANO_PUA, CORRE_PUA y sus alturas medidas) y la de los acordes (MANO_TRASTE) se calculan en los ejes
+    de la guitarra en cada llave, así siguen pegadas a ella aunque el cuerpo rebote o se eche atrás. El cuerpo, en
+    rubber hose y a velocidad natural (memoria timing-animaciones-natural): anticipación, golpe que lo aplasta, la
+    cabeza latiguea después, y mientras suena el acorde una pose de rockstar que se mueve despacio.
+    Regresa {n: (acción, cuadro del audio, cuadro de soltar)}."""
+    I = capturar(IDLE, 1)
+    Id = I["dedos"]
+    R = relajado(I)
+    g = _g()
+    pies_abiertos = {"l": {"mueve": (6, -2, 0)}, "r": {"mueve": (-6, 2, 0)}}
+    rod = {"l": (30, -60, 40), "r": (-30, -60, 40)}
+    # agachado va con la espalda casi derecha y las rodillas normales: encorvado al frente el muslo derecho entraba en el
+    # ala de abajo de la guitarra, y con las rodillas abiertas, más (medido con piernas_test: limpio hasta 11 cm abajo)
+    rod_ancho = rod
+    codos_tocar = {"l": (45, 10, 50), "r": (-50, -55, 72)}
+
+    def cuerpo_tocar(cad=0.0, bang=0.0, quij=6, tap=0.0, columna=((4, 0, 4), (2, 0, 2), (0, 0, 0)), rodillas=None, pies=None,
+                     sway=0.0, roll=0.0, giro=0.0, hombros=(0.0, 0.0), cuello=None, pelo=None, gira_cabeza=0.0):
+        pp = pies or dict(pies_abiertos)
+        if tap:
+            pp = {"l": pp["l"], "r": {"mueve": (-6, 2, 0), "gira": (tap, 0, 0)}}
+        c = variar(R, cadera_mueve=(sway, 0, -6 + cad), cadera_gira=(0, roll, giro) if (roll or giro) else None,
+                   columna=[tuple(x) for x in columna], cuello=cuello or (bang * 0.4, 0, 0), cabeza=(bang, gira_cabeza, 0),
+                   quijada=quij, pies=pp, rodillas=rodillas or rod, codos=codos_tocar, pelo=pelo)
+        return con_hombros(c, (hombros[0], 0.0), (hombros[1], 0.0)) if any(hombros) else c
+
+    base = cuerpo_tocar()
+    g["modelar"]()
+    g["pua_modelar"]()
+    colgar_guitarra(base)
+    Gb = marco_en(base)
+    MANO_T = Matrix(MANO_TRASTE["mano"])
+    X5 = g["traste_x"](5)
+    CODO_TRASTE = Vector(MANO_TRASTE["codo"])
+    codos_tocar["l"] = tuple(Gb @ CODO_TRASTE)
+
+    def M_traste(G, n):
+        return G @ (Matrix.Translation((g["traste_x"](n) - X5, 0, 0)) @ MANO_T)
+
+    CORRE_PUA = {"arriba": 0.0, "abajo": -9.2, "bajo": -10.5}
+    CODO_MAS = {"bajo": Vector((0, 4, 2))}
+    MANO_P = Matrix(MANO_PUA["mano"])
+    CODO_PUA = Vector(MANO_PUA["codo"])
+
+    def M_pua0(G, muneca, gira=0.0):
+        M = (Matrix.Rotation(math.radians(gira), 3, "X") @ MANO_P.to_3x3()).to_4x4()
+        M.translation = muneca
+        return G @ M
+
+    def con_pose(pose, que):
+        ad = ARM.animation_data
+        antes = ad.action
+        ad.action = None
+        aplicar(pose)
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        r = que(ARM.evaluated_get(dg).pose.bones, dg)
+        ad.action = antes
+        if antes is not None and len(antes.slots):
+            ad.action_slot = antes.slots[0]
+        return r
+
+    pose_pua = lambda w: variar(base, codos={"l": codos_tocar["l"], "r": Gb @ CODO_PUA}, manos={"r": {"mat": M_pua0(Gb, w)}},
+                                dedos_=dedos(Id, "relajada", "pua"))
+    PUA_EN_PULGAR = Matrix(MANO_PUA["pua_en_pulgar"])
+    aleja = {}
+    for donde in CORRE_PUA:
+        w = MANO_P.translation + Vector((0, CORRE_PUA[donde], 0))
+        z_oscar = w.z
+
+        def mete_en(z):
+            v = w.copy()
+            v.z = z
+            return mete_mano(pose_pua(v), "r", Gb, True)
+        lo, hi = z_oscar - 6.0, z_oscar + 14.0
+        if mete_en(lo) <= 0:
+            z0 = lo
+        else:
+            for _ in range(11):
+                m = (lo + hi) / 2
+                if mete_en(m) > 0:
+                    lo = m
+                else:
+                    hi = m
+            z0 = hi
+        w.z = max(z_oscar, z0 + HOLGURA_PUA)
+        aleja[("r", donde)] = w.copy()
+
+    def M_pua(G, donde, gira=0.0, mas=(0, 0, 0)):
+        return M_pua0(G, aleja[("r", donde)] + Vector(mas), gira)
+
+    def M_pua_entre(G, d1, d2, t):
+        return M_pua0(G, aleja[("r", d1)].lerp(aleja[("r", d2)], t))
+
+    DEF = dict(cad=0.0, bang=0.0, quij=6, tap=0.0, columna=((4, 0, 4), (2, 0, 2), (0, 0, 0)), rodillas=rod, pies=pies_abiertos,
+               sway=0.0, roll=0.0, giro=0.0, hombros=(0.0, 0.0), cuello=None, pelo=None, gira_cabeza=0.0)
+
+    def completo(k):
+        c = dict(DEF)
+        c.update(k)
+        if c["cuello"] is None:
+            c["cuello"] = (c["bang"] * 0.4, 0, 0)
+        if c["pelo"] is None:
+            c["pelo"] = pelo_(0)
+        return c
+
+    def toca_m(f, mano_r, acorde, traste, donde=None, dedos_r="pua", codo_r=None, **cuerpo_k):
+        c = cuerpo_tocar(**cuerpo_k)
+        G = marco_en(c)
+        cr = codo_r if codo_r is not None else G @ (CODO_PUA + CODO_MAS.get(donde, Vector()))
+        datos = dict(mano=mano_r, acorde=acorde, traste=traste, donde=donde, dedos_r=dedos_r, codo_r=codo_r, cuerpo=completo(cuerpo_k))
+        return (f, variar(c, codos={"l": tuple(G @ CODO_TRASTE), "r": cr},
+                          manos={"l": {"mat": M_traste(G, traste)}, "r": {"mat": mano_r(G)}},
+                          dedos_=dedos(Id, acorde, dedos_r)), True, datos)
+
+    def mezcla_(a, b, t):
+        if isinstance(a, dict):
+            return {k: mezcla_(a[k], b[k], t) for k in a}
+        if isinstance(a, (tuple, list)):
+            return tuple(mezcla_(x, y, t) for x, y in zip(a, b))
+        return a + (b - a) * t
+
+    def entre_llaves(f, A, B, t):
+        c = cuerpo_tocar(**mezcla_(A["cuerpo"], B["cuerpo"], t))
+        G = marco_en(c)
+        codo = lambda D: Vector(D["codo_r"]) if D["codo_r"] is not None else G @ (CODO_PUA + CODO_MAS.get(D["donde"], Vector()))
+        D = B if t >= 0.5 else A
+        return (f, variar(c, codos={"l": tuple(G @ CODO_TRASTE), "r": tuple(codo(A).lerp(codo(B), t))},
+                          manos={"l": {"mat": M_traste(G, A["traste"] + (B["traste"] - A["traste"]) * t)},
+                                 "r": {"mat": A["mano"](G).lerp(B["mano"](G), t)}},
+                          dedos_=dedos(Id, D["acorde"], D["dedos_r"])), True)
+
+    def toca(f, donde, acorde="acorde_a", traste=5, gira=0.0, mas=(0, 0, 0), **cuerpo_k):
+        return toca_m(f, lambda G: M_pua(G, donde, gira, mas), acorde, traste, donde=donde, **cuerpo_k)
+
+    con_pose(pose_pua(aleja[("r", "arriba")]), lambda ev, dg: g["pua_colocar"](ARM, ev[g["PUA_HUESO"]].matrix @ PUA_EN_PULGAR))
+
+    # ---------------------------------------------------------------- las poses de tocar
+    # la mano derecha arriba y atrás, lejos del cráneo (la del ¡zas! de idles.py, medida contra la guitarra)
+    MANO_ARRIBA = mano_mat((-62, -44, 116), (-0.5, -0.2, 1), (-0.1, 1, 0.1))
+    CODO_ARRIBA = (-62, -60, 100)
+
+    def despega(f, **k):
+        """Se despega de las cuerdas para tomar vuelo."""
+        return toca(f, "abajo", mas=(0, 2, 14), codo_r=(-62, -80, 82), cad=1, bang=-4, quij=10, **k)
+
+    def vuelo(f, k=1.0, acorde="acorde_a", traste=5):
+        """Echado atrás con la mano arriba: lo que toma de vuelo antes del golpe."""
+        return toca_m(f, lambda G: MANO_ARRIBA, acorde, traste, dedos_r="abierta", codo_r=CODO_ARRIBA,
+                      cad=4 * k, bang=-14 * k, quij=24, columna=((-7 * k, 0, 6), (-6 * k, 0, 4), (-3 * k, 0, 0)),
+                      hombros=(4, 12), pelo=pelo_(8), cuello=(-3.6 * k - 8, 0, 0))
+
+    def golpe(f, acorde="acorde_a", traste=5, hondo=1.0):
+        """¡El golpe!: la púa hasta abajo de las cuerdas y el cuerpo aplastado; la cabeza todavía arriba."""
+        return toca(f, "bajo", acorde, traste, quij=30, cad=-10 * hondo, bang=0, columna=((2, 0, 4), (1, 0, 2), (0, 0, 0)),
+                    rodillas=rod_ancho, hombros=(-4, -6), pelo=pelo_(-14))
+
+    def latigo(f, acorde="acorde_a", traste=5):
+        """La cabeza llega después del golpe y el cuerpo rebota."""
+        return toca(f, "bajo", acorde, traste, quij=22, cad=-3, bang=20, columna=((2, 0, 2), (1, 0, 1), (0, 0, 0)), pelo=pelo_(18))
+
+    def rockstar(f, k=1.0, vib=0.0, acorde="acorde_a", traste=5, cuernos=True, gira_cabeza=0.0, lado=0.0):
+        """Mientras suena el acorde: echado atrás, la mano arriba (con los cuernos), la boca abierta; `vib` corre la
+        mano de los acordes a lo largo del mástil (vibrato) y `lado` menea la cadera."""
+        return toca_m(f, lambda G: Matrix.Translation((2 * lado, 0, 2 * k - 2)) @ MANO_ARRIBA, acorde, traste + vib,
+                      dedos_r="cuernos" if cuernos else "abierta", codo_r=CODO_ARRIBA,
+                      cad=2.5 * k, bang=-10 * k, quij=20 + 12 * k, columna=((-6 * k, 0, 5), (-5 * k, 0, 3), (-3 * k, 0, 0)),
+                      hombros=(3, 10), pelo=pelo_(4 + 4 * k, -3 * lado), cuello=(-6 * k, 0, 0), sway=2 * lado,
+                      roll=-4 * lado, gira_cabeza=gira_cabeza)
+
+    def mutea(f, bang=6.0, cad=-1.5):
+        """El acorde se apaga: la mano de la púa regresa a las cuerdas (las mutea) y asiente."""
+        return toca(f, "abajo", quij=6, cad=cad, bang=bang, pelo=pelo_(4 + 0.5 * bang))
+
+    def chug(f, w):
+        """Un chug muteado: la púa baja poquito junto al puente y el cuerpo rebota (la cabeza llega después)."""
+        return toca_m(f, lambda G: M_pua_entre(G, "arriba", "abajo", 0.7), "acorde_a", 5, quij=8 + 6 * w, cad=-3.5 * w, bang=-2,
+                      columna=((2 + 2 * w, 0, 4), (1 + w, 0, 2), (0, 0, 0)),
+                      pelo=pelo_(-6 * w))
+
+    def repique(f, w):
+        return toca(f, "abajo", quij=10 + 8 * w, cad=-4 * w, bang=-2, columna=((2 + 2 * w, 0, 4), (1 + w, 0, 2), (0, 0, 0)), pelo=pelo_(-6 * w))
+
+    def suelta_chug(f, w):
+        return toca(f, "arriba", quij=6, cad=0.8, bang=14 * w, columna=((3, 0, 4), (1, 0, 2), (0, 0, 0)), pelo=pelo_(12 * w))
+
+    # ---------------------------------------------------------------- el principio, igual en las cinco
+    def principio():
+        ps = [(1, R)]
+        ps.append((10, variar(R, cadera_mueve=(1.5, 0, -1), cabeza=(0, 24, 0), cuello=(0, 8, 0))))
+        ps.append((16, variar(R, cadera_mueve=(-1, 0, -1.5), cabeza=(2, -18, 0), cuello=(0, -6, 0))))
+        ps.append((21, variar(R, cadera_mueve=(0, 0, -3), columna=[(3, 0, 0)] * 3, cuello=(-12, -2, 0), cabeza=(-24, -4, 0),
+                              quijada=16, dedos_=dedos(Id, "relajada", "relajada"),
+                              manos={"l": {"mueve": (3, -5, 1)}, "r": {"mueve": (-3, -5, 1)}})))
+        cachar = lambda lado: {"mat": mano_mat(((26 if lado == "l" else -26), -30, 92), ((0.3 if lado == "l" else -0.3), -0.85, 0.4), (0, 0.3, -1))}
+        ps.append((30, variar(R, cadera_mueve=(0, 0, 0.5), columna=[(-3, 0, 0)] * 3, cuello=(-8, 0, 0), cabeza=(-14, 0, 0), quijada=20,
+                              manos={"l": cachar("l"), "r": cachar("r")}, codos={"l": (45, 10, 70), "r": (-45, 10, 70)},
+                              dedos_=dedos(Id, "abierta", "abierta"))))
+        ps.append(toca(36, "arriba", quij=18, cad=-4, bang=-6))
+        ps.append(toca(40, "arriba", quij=10, cad=-9, bang=4, columna=((2, 0, 4), (1, 0, 2), (0, 0, 0)), pelo=pelo_(-8)))
+        ps.append(toca(42, "arriba", quij=6, cad=-1, bang=12, pelo=pelo_(16)))
+        return ps
+
+    # ---------------------------------------------------------------- el final, igual en las cinco desde Q (suelta)
+    def final(Q):
+        ps = [mutea(Q - 2, bang=4, cad=0.5)]
+        c = cuerpo_tocar(cad=1, bang=0, quij=18, columna=((0, 0, 2), (-2, 0, 1), (-2, 0, 0)))
+        G = marco_en(c)
+        izq = M_traste(G, 5)
+        izq.translation = izq.translation + G.to_3x3() @ Vector((0, -11, 1))
+        ps.append((Q, variar(c, codos={"l": tuple(G @ CODO_TRASTE), "r": (-62, -80, 82)},
+                             manos={"l": {"mat": izq}, "r": {"mat": M_pua(G, "abajo", mas=(0, 2, 10))}},
+                             dedos_=dedos(Id, "abierta", "abierta")), True))
+        suelta = lambda lado, y=-40, z=126: {"mat": mano_mat(((38 if lado == "l" else -38), y, z), ((0.35 if lado == "l" else -0.35), -0.2, 0.92), ((0.1 if lado == "l" else -0.1), 1, 0.15))}
+        codo_alto = {"l": (62, -40, 108), "r": (-62, -40, 108)}
+        atras = dict(cadera_mueve=(0, 3, -2), columna=[(-3, 0, 0)] * 3, cuello=(-6, 0, 0), cabeza=(-8, 0, 0))
+        abajo_izq = lambda z=54: {"mat": mano_mat((34, -26, z), (0.15, -0.3, -0.95), (0.95, 0.1, 0.1))}
+        ps.append((Q + 2, variar(R, **atras, quijada=28, manos={"l": abajo_izq(), "r": suelta("r")}, codos={"l": (45, 10, 40), "r": codo_alto["r"]},
+                                 dedos_=dedos(Id, "estirada", "estirada"))))
+        abanico = lambda dz, gira: {"mat": Matrix.Translation((0, 0, dz)) @ mano_mat((-40, -40, 122), (-0.35, -0.25, 0.9), (-0.1, 1, 0.1)) @ Matrix.Rotation(math.radians(gira), 4, "Y")}
+        for d, dz, gira, quij in ((6, 4, 30, 20), (9, -3, -30, 16), (12, 3, 25, 18)):
+            ps.append((Q + d, variar(R, cabeza=(6, -10, 0), quijada=quij, manos={"l": abajo_izq(56), "r": abanico(dz, gira)},
+                                     codos={"l": (45, 10, 40), "r": codo_alto["r"]}, dedos_=dedos(Id, "abierta", "abierta"))))
+        ps.append((Q + 16, variar(R, columna=[(4, 0, 0)] * 3, cuello=(8, 0, 0), cabeza=(14, 0, 0), quijada=8,
+                                  manos={"l": {"mueve": (6, -14, 22)}, "r": {"mueve": (-6, -14, 22)}})))
+        ps.append((Q + 19, R))
+        return ps
+
+    def sostiene(desde, hasta, cada=12, lado0=1.0, extra=None):
+        """El acorde sonando de `desde` a `hasta`: la pose de rockstar que se mueve despacio (se echa más atrás, menea la
+        cadera de un lado al otro y hace vibrato), una llave cada `cada` cuadros."""
+        ps = []
+        f, i = desde, 0
+        while f <= hasta:
+            k = 0.75 + 0.3 * min(1.0, i / 2)
+            lado = lado0 if i % 2 == 0 else -lado0
+            vib = 0.06 if i % 2 else -0.06
+            gc = (extra or {}).get(f, 0.0)
+            ps.append(rockstar(f, k=k, vib=vib, lado=lado * 0.8, gira_cabeza=gc))
+            f += cada
+            i += 1
+        return ps
+
+    def rnd(x):
+        return int(round(x))
+
+    hechas = {}
+    for n in cuales:
+        S = SOLOS[n]
+        ps = principio()
+        if n == 3:
+            # el riff de chugs: el audio empieza para que su primer chug caiga en el 48
+            audio = 48 - S["golpe"]
+            chugs = [rnd(audio + c) for c in S["chugs"]]
+            pesos = [1.0, 0.7, 0.9, 0.7, 0.9, 0.8, 1.0]
+            for j, (f, w) in enumerate(zip(chugs, pesos)):
+                ps.append(chug(f, w))
+                sig = chugs[j + 1] if j + 1 < len(chugs) else f + 6
+                if sig - f >= 3:
+                    ps.append(suelta_chug(f + max(1, (sig - f) // 2), w))
+            H = rnd(audio + S["acorde"])
+            ps.append(toca(chugs[-1] + 6, "arriba", quij=8, cad=0, bang=8, pelo=pelo_(8)))
+            ps.append(despega(H - 11))
+            ps.append(vuelo(H - 5))
+        else:
+            # un acorde fuerte: toma vuelo y lo pega en H (con el salto, la 2 aterriza en el golpe)
+            H = 58 if n == 2 else 54
+            audio = H - S["golpe"]
+            if n == 2:
+                # se agacha, salta con la mano arriba y aterriza pegando el acorde
+                ps.append(toca(48, "arriba", quij=10, cad=-8, bang=10, columna=((3, 0, 0), (1, 0, 0), (0, 0, 0)),
+                               mas=(0, 2, 8), pelo=pelo_(8)))
+                aire = dict(cad=24, bang=-14, quij=32, columna=((-8, 0, 0), (-6, 0, 0), (-4, 0, 0)),
+                            pies={"l": {"mueve": (8, 8, 16)}, "r": {"mueve": (-8, 10, 16)}},
+                            rodillas={"l": (30, -60, 70), "r": (-30, -60, 70)}, pelo=pelo_(-14))
+                ps.append(toca(50, "abajo", mas=(0, 2, 18), codo_r=(-62, -80, 82), quij=14, cad=-3, bang=4,
+                               columna=((2, 0, 0), (1, 0, 0), (0, 0, 0)), pelo=pelo_(2)))
+                ps.append(toca_m(53, lambda G: MANO_ARRIBA, "acorde_a", 6, dedos_r="puno", codo_r=CODO_ARRIBA, **aire))
+                ps.append(toca(56, "abajo", mas=(0, 2, 18), codo_r=(-62, -80, 82), quij=26, cad=5, bang=-8,
+                               columna=((-2, 0, 0), (-1, 0, 0), (0, 0, 0)), pies={"l": {"mueve": (7, 3, 4)}, "r": {"mueve": (-7, 4, 4)}},
+                               pelo=pelo_(-6)))
+            elif n == 4:
+                # se encoge sobre la guitarra para tomar vuelo
+                ps.append(despega(46))
+                ps.append(toca(50, "abajo", mas=(0, 2, 16), codo_r=(-62, -80, 82), quij=4, cad=-6, bang=16,
+                               columna=((4, 0, 2), (2, 0, 1), (0, 0, 0)), pelo=pelo_(12)))
+            else:
+                ps.append(despega(46))
+                ps.append(vuelo(H - 5))
+        # el golpe y la cabeza que llega después
+        ps.append(golpe(H))
+        ps.append(latigo(H + 4))
+        fin_suena = rnd(audio + S["sostiene"])
+        Q = rnd(audio + S["apaga"])
+        if n == 5:
+            # el acorde largo: headbang lento con el puño arriba, luego echado atrás con vibrato; en el cambio del
+            # audio se deja caer de rodillas tantito y regresa
+            f = H + 10
+            k = 0
+            while f <= H + 64:
+                abajo = k % 2 == 0
+                ps.append(toca_m(f, lambda G: MANO_ARRIBA, "acorde_a", 5, dedos_r="puno", codo_r=CODO_ARRIBA,
+                                 cad=-4 if abajo else 1.5, bang=16 if abajo else -6, quij=20 if abajo else 10,
+                                 columna=((3, 0, 4), (1, 0, 2), (0, 0, 0)) if abajo else ((-2, 0, 4), (-2, 0, 2), (-1, 0, 0)),
+                                 pelo=pelo_(-6 if abajo else 14), hombros=(2, 8)))
+                f += 9
+                k += 1
+            ps += sostiene(H + 76, fin_suena - 10, cada=12)
+            cambio = rnd(audio + S["cambio"])
+            ps.append(rockstar(cambio - 4, k=1.15, lado=0.0))
+            ps.append(toca(cambio + 3, "bajo", quij=24, cad=-9, bang=9, columna=((2, 0, 3), (1, 0, 2), (0, 0, 0)), pelo=pelo_(-10)))
+            ps.append(toca(cambio + 10, "abajo", quij=14, cad=-2, bang=4, pelo=pelo_(10)))
+        elif n == 4:
+            for r in [rnd(audio + x) for x in S["repiques"]]:
+                ps.append(toca(r - 3, "arriba", quij=8, cad=0.5, bang=10, pelo=pelo_(10)))
+                ps.append(repique(r, 0.8))
+                ps.append(toca(r + 3, "abajo", quij=10, cad=-2, bang=14, pelo=pelo_(12)))
+            sube, hasta = rnd(audio + S["sube"]), rnd(audio + S["arriba_hasta"])
+            ps.append(rockstar(sube, k=1.25, lado=0.0, cuernos=False))
+            f, i = sube + 6, 0
+            while f <= hasta - 3:
+                ps.append(rockstar(f, k=1.3 + 0.05 * (i % 2), vib=0.08 if i % 2 else -0.08, lado=0.3 if i % 2 else -0.3, cuernos=False))
+                f += 6
+                i += 1
+            b1, b2 = [rnd(audio + x) for x in S["bajan"]]
+            ps.append(despega(b1 - 4))
+            ps.append(repique(b1, 0.9))
+            ps.append(toca(b1 + max(1, (b2 - b1) // 2), "arriba", quij=8, cad=0, bang=10, pelo=pelo_(10)))
+            ps.append(repique(b2, 1.0))
+            corta = rnd(audio + S["corta"])
+            ps.append(toca(corta, "abajo", quij=4, cad=-5, bang=16, pelo=pelo_(16)))
+            fin_suena = corta
+        else:
+            ps += sostiene(H + 10, fin_suena - 4, cada=12 if n != 3 else 10)
+        # el acorde se apaga: regresa a las cuerdas y asiente hasta soltarla (en la 5, después de su cambio)
+        m0 = fin_suena + 6 if n != 5 else rnd(audio + S["cambio"]) + 18
+        if n in (1, 2):
+            ps.append(toca(m0 - 5, "abajo", mas=(0, 2, 20), codo_r=(-62, -80, 82), cad=1, bang=-4, quij=10))
+        ps.append(mutea(m0))
+        if Q - 2 - m0 >= 14:
+            ps.append(mutea(m0 + (Q - 2 - m0) // 2, bang=12, cad=-2.5))
+        ps += final(Q)
+        ps.sort(key=lambda x: x[0])
+        # dos llaves en el mismo cuadro: se queda la última
+        limpio = []
+        for item in ps:
+            if limpio and limpio[-1][0] == item[0]:
+                limpio[-1] = item
+            else:
+                limpio.append(item)
+        # entre dos llaves de tocar a 5 cuadros o más, una o dos a la mitad, calculadas sobre la guitarra
+        con_medias = []
+        for a, b in zip(limpio, limpio[1:] + [None]):
+            con_medias.append(a)
+            if b is None or len(a) < 4 or len(b) < 4 or not a[3] or not b[3]:
+                continue
+            gap = b[0] - a[0]
+            partes = 3 if gap >= 10 else 2 if gap >= 5 else 1
+            for j in range(1, partes):
+                con_medias.append(entre_llaves(a[0] + round(gap * j / partes), a[3], b[3], j / partes))
+        limpio = con_medias
+        fin = Q + 19
+        nombre = f"Propuesta_Solo{n}"
+
+        def hacer(nombre=nombre, limpio=limpio, fin=fin):
+            act = nueva_accion(nombre, fin)
+            poner_toon(limpio, fin)
+            return act
+        _con_retrasos(hacer)
+        hechas[n] = (nombre, round(audio, 2), Q, fin)
+        print("SOLO", n, nombre, "audio en el cuadro", round(audio, 2), "golpe", H, "suelta", Q, "fin", fin, "llaves", len(limpio))
+    return hechas
+
+
+def guitarra_contra_piernas(cuadros):
+    """Cuadro por cuadro de la acción activa: lo más que se mete un vértice de las piernas y la pelvis en la guitarra
+    (cm; negativo, afuera). Con el rebote y el salto las rodillas suben hacia el ala de abajo."""
+    sc = bpy.context.scene
+    out = []
+    for f in cuadros:
+        sc.frame_set(f)
+        dg = bpy.context.evaluated_depsgraph_get()
+        k = escala_guitarra(f)
+        if k < 0.05:
+            out.append((f, -9.0))
+            continue
+        G = _g()["marco"](ARM)
+        Gi = G.inverted() @ ARM.matrix_world.inverted()
+        peor = -9.0
+        for pieza in ("Egg_Leg1_L", "Egg_Leg2_L", "Egg_Leg1_R", "Egg_Leg2_R", "Egg_Pelvis"):
+            vs, _ = _malla(bpy.data.objects[pieza], dg)
+            peor = max(peor, max(mete_guitarra(Gi @ v) for v in vs[::3]))
+        out.append((f, round(peor, 2)))
+    return out
 
 
 def todo():

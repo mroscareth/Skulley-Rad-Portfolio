@@ -5,10 +5,13 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
-import { URL_IDLES, URL_GUITARRA, URL_PUA, CLIP_IDLE } from '../../lib/siestaSkulley.js'
-import { URL_IDLE, IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO, conClipsDelBlend } from '../../lib/accesoriosEstado.js'
+import { URL_IDLES, URL_GUITARRA, URL_PUA, CLIP_IDLE, SOLOS_GUITARRA, tiemposSolo } from '../../lib/siestaSkulley.js'
+import { URL_IDLE, URL_CYBORG, IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO, conClipsDelBlend, tapadoPorProp } from '../../lib/accesoriosEstado.js'
 import { crearGuitarraSolo } from '../../lib/guitarraSolo.js'
-import { ponerGuitarra } from '../../lib/accesorios.js'
+import { ponerGuitarra, ponerCyborg, ponerReposoSkin } from '../../lib/accesorios.js'
+import { activateSkinShader, applySkinColorsToScene } from '../../lib/characterSkin.js'
+import { applyCharacterSkinShader, materialTakesSkin } from '../../lib/skinShaders.js'
+import { getSkin } from '../../lib/skinRegistry.js'
 import LlamaMano from '../fx/LlamaMano.jsx'
 import { ZoidianModel } from '../ZoidianNPC.jsx'
 import DroneModel from '../drone/DroneModel.jsx'
@@ -62,31 +65,89 @@ function useAvisarListo(alListo, datos) {
 // Lo que usa el sitio hoy (2026-12-02, Oscar: "depura el visor con lo que vamos descartando"): el idle y la caminata
 // de Oscar (retrato, preloader y teléfono), los del juego (lib/accesoriosEstado.js) y la siesta (lib/siestaSkulley.js).
 // Las propuestas descartadas (idle cansado, pavoneo funky, idle funky 1) y las versiones viejas de la siesta y del
-// correr ya no salen; una propuesta nueva se agrega aquí con su archivo.
+// correr ya no salen; una propuesta nueva se agrega aquí con su archivo. Un clip de una skin (Oscar, 2026-12-02: "la de
+// cyborg va a tener su animación custom") lleva `skin: 'cyborg'` y solo sale en la lista con esa skin escogida.
 const CLIPS_SKULLEY = [
   { id: 'Idle', clip: 'root|root|Iddle', nombre: 'Idle de Oscar', bucle: true },
   { id: 'Caminar', clip: 'root|root|Walking', nombre: 'Caminar de Oscar', bucle: true },
   IDLE_DEL_JUEGO && { id: 'IdleJuego', clip: IDLE_DEL_JUEGO.clip, nombre: 'Idle del juego', bucle: true },
   CAMINAR_DEL_JUEGO && { id: 'CaminarJuego', clip: CAMINAR_DEL_JUEGO.clip, nombre: 'Caminar del juego', bucle: true },
   CORRER_DEL_JUEGO && { id: 'CorrerJuego', clip: CORRER_DEL_JUEGO.clip, nombre: 'Correr del juego', bucle: true },
-  { id: 'Guitarra', clip: CLIP_IDLE.guitarra, nombre: 'Solo de guitarra' },
+  // los cinco solos del juego (SOLOS_GUITARRA), cada uno con su pista, que el visor toca sincronizada
+  ...SOLOS_GUITARRA.map((S) => ({
+    id: `Solo${S.n}`, clip: S.clip, nombre: `Solo de guitarra ${S.n}`, guitarra: true, suelta: S.suelta, audio: { url: S.audio, en: S.en },
+  })),
   { id: 'Dormir_entra', clip: CLIP_IDLE.entra, nombre: 'Se duerme' },
   { id: 'Dormir', clip: CLIP_IDLE.dormido, nombre: 'Dormido', bucle: true },
   { id: 'Dormir_sale', clip: CLIP_IDLE.sale, nombre: 'Despierta' },
 ].filter(Boolean)
 const URL_JUEGO = [IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO].filter(Boolean).map((c) => c.url)
+// propuestas pendientes de ver (scripts/skulley-anim/propuestas.py): ninguna por ahora
+const URL_PROPUESTAS = []
+const AUDIO_DE = Object.fromEntries(CLIPS_SKULLEY.filter((c) => c.audio).map((c) => [c.id, c.audio]))
+
+// La pista de un clip, sincronizada con su reloj: suena desde `en` mientras el clip corre, sigue la velocidad, se
+// pausa y se acomoda si el reloj brinca (más de 80 ms de diferencia).
+function useAudioDelClip(reloj) {
+  const ref = useRef(null)
+  useEffect(() => () => { ref.current?.pause() }, [])
+  useFrame(() => {
+    const R = reloj.current
+    const def = AUDIO_DE[R.clip]
+    let el = ref.current
+    if (!def) { if (el && !el.paused) el.pause(); return }
+    if (!el || el.dataset.url !== def.url) {
+      el?.pause()
+      el = new Audio(def.url)
+      el.dataset.url = def.url
+      el.preload = 'auto'
+      el.volume = 0.7
+      ref.current = el
+    }
+    const t = R.t - def.en / FPS
+    const dur = Number.isFinite(el.duration) ? el.duration : Infinity
+    el.playbackRate = R.vel
+    el.preservesPitch = false
+    if (R.reproduce && t >= 0 && t < dur - 0.02) {
+      if (el.paused) { el.currentTime = t; el.play().catch(() => { }) } else if (Math.abs(el.currentTime - t) > 0.08) el.currentTime = t
+    } else if (!el.paused) el.pause()
+  })
+}
+// los clips que llevan la guitarra del solo (cae, la cacha, se quema)
+const CON_GUITARRA = new Set(CLIPS_SKULLEY.filter((c) => c.guitarra).map((c) => c.id))
+// y cuándo la suelta cada solo con pista (la caída es la misma; el final, corrido)
+const TIEMPOS_DE = Object.fromEntries(CLIPS_SKULLEY.filter((c) => c.suelta).map((c) => [c.id, tiemposSolo(c.suelta)]))
 const ESCALA_SKULLEY = 1.5
 const HUESOS_SKULLEY = { cuerpo: 'rootx', cara: 'headx', manoL: 'handl', manoR: 'handr', pua: 'thumb3r' }
 
-function ModeloSkulley({ reloj, alListo }) {
+// Las propuestas que ya existen: una que todavía no se exporta (Vite contesta con la página, no con un GLB) no tumba el
+// visor; se ve en cuanto existe al recargar.
+let propuestasListas = null
+function usePropuestasQueExisten() {
+  if (!propuestasListas) {
+    propuestasListas = Promise.all(URL_PROPUESTAS.map((u) => fetch(u, { method: 'HEAD' })
+      .then((r) => (r.ok && !/text\/html/.test(r.headers.get('content-type') || '') ? u : null)).catch(() => null)))
+      .then((us) => { propuestasListas.valor = us.filter(Boolean) })
+  }
+  if (!propuestasListas.valor) throw propuestasListas
+  return propuestasListas.valor
+}
+
+function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
   const base = useGLTF(`${import.meta.env.BASE_URL}character.glb`, true, true, extendGLTFLoaderKTX2)
-  const extra = useGLTF([URL_IDLE, URL_IDLES.guitarra, URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale, ...URL_JUEGO], true)
+  const propuestas = usePropuestasQueExisten()
+  const extra = useGLTF([URL_IDLE, URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale, ...SOLOS_GUITARRA.map((S) => S.url), ...URL_JUEGO, ...propuestas], true)
   const guitarraGltf = useGLTF(URL_GUITARRA, true)
   const puaGltf = useGLTF(URL_PUA, true)
+  const cyborgGltf = useGLTF(URL_CYBORG, true)
   const armado = useMemo(() => {
     const escena = SkeletonUtils.clone(base.scene)
     // la guitarra del solo, como en el sitio: cae, la cacha, se quema y se deshace
     ponerGuitarra(escena, guitarraGltf, puaGltf)
+    // las piezas de la skin Cyborg (salen solo con ella, ver el efecto de la skin) y el reposo de cada vértice para
+    // su óxido, como en el sitio
+    try { ponerReposoSkin(escena) } catch (e) { console.warn('[visor reposo]', e) }
+    try { ponerCyborg(escena, cyborgGltf) } catch (e) { console.warn('[visor cyborg]', e) }
     escena.traverse((o) => {
       if (!o.isMesh) return
       o.frustumCulled = false
@@ -97,6 +158,9 @@ function ModeloSkulley({ reloj, alListo }) {
           name: x.name, color: x.color.clone(), map: x.map, emissive: x.emissive.clone(), emissiveMap: x.emissiveMap,
           emissiveIntensity: x.emissiveIntensity, roughness: Math.max(0.6, x.roughness), metalness: 0, side: x.side,
         })
+        // la skin (cuerpo, pelo y el metal de la Cyborg), antes del banding como en Player; con todas sus variantes,
+        // así cambiar de skin en el visor no recompila
+        if (materialTakesSkin(s)) try { applyCharacterSkinShader(s) } catch (e) { console.warn('[visor skin]', e) }
         applyToonBanding(s, { steps: 3, minBand: 0.04, bandIndirect: true, especularDuro: true })
         return s
       }
@@ -113,12 +177,27 @@ function ModeloSkulley({ reloj, alListo }) {
       const a = mixer.clipAction(clip, escena)
       a.setLoop(THREE.LoopRepeat, Infinity)
       acciones[def.id] = a
-      lista.push({ id: def.id, nombre: def.nombre, accion: def.clip.replace('root|root|', ''), dur: clip.duration, bucle: Boolean(def.bucle) })
+      lista.push({ id: def.id, nombre: def.nombre, accion: def.clip.replace('root|root|', ''), dur: clip.duration, bucle: Boolean(def.bucle), skin: def.skin || null })
     }
     escena.updateMatrixWorld(true)
     const caja = new THREE.Box3().setFromObject(escena)
     return { escena, mixer, acciones, lista, activa: null, solo: crearGuitarraSolo(escena), alto: Math.max(0.5, caja.max.y - caja.min.y) * ESCALA_SKULLEY }
-  }, [base, extra, guitarraGltf, puaGltf])
+  }, [base, extra, guitarraGltf, puaGltf, cyborgGltf])
+
+  // la skin escogida: su shader (uniforms compartidos), sus colores y, si trae piezas (la Cyborg), esas piezas en
+  // lugar de lo que reemplazan
+  useEffect(() => {
+    activateSkinShader(skin)
+    const piezas = getSkin(skin)?.props === 'cyborg'
+    const puestos = { cyborg: piezas, cyborgPicos: piezas }
+    armado.escena.traverse((o) => {
+      const acc = o.userData?.accesorio
+      if (acc === 'cyborg' || acc === 'cyborgPicos') o.visible = piezas
+      else if (o.userData?.ocultaCon) o.visible = !tapadoPorProp(o, puestos)
+    })
+    try { applySkinColorsToScene(armado.escena) } catch { }
+    return () => activateSkinShader('base')
+  }, [skin, armado])
 
   const datos = useMemo(() => ({
     clips: armado.lista,
@@ -127,20 +206,22 @@ function ModeloSkulley({ reloj, alListo }) {
   }), [armado])
   useAvisarListo(alListo, datos)
 
+  useAudioDelClip(reloj)
   const eje = useMemo(() => new THREE.Vector3(), [])
   useFrame(({ camera }) => {
     const a = posar(armado, reloj.current)
     if (!a) return
     camera.getWorldDirection(eje)
     armado.escena.updateMatrixWorld(true)
-    armado.solo?.aplicar(reloj.current.clip === 'Guitarra' ? a.time * FPS : null, 1, eje)
+    armado.solo?.aplicar(CON_GUITARRA.has(reloj.current.clip) ? a.time * FPS : null, 1, eje, TIEMPOS_DE[reloj.current.clip])
   })
 
   return (
     <group scale={ESCALA_SKULLEY}>
       <primitive object={armado.escena} />
-      {/* la flama de la mano, como en el sitio (esconde la esfera y la sigue) */}
+      {/* la flama de la mano, como en el sitio (esconde la esfera y la sigue), y el mohawk en llamas de Inferno */}
       <LlamaMano raiz={armado.escena} />
+      <LlamaMano raiz={armado.escena} fuente="pelo" />
     </group>
   )
 }

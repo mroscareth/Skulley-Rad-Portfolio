@@ -29,7 +29,7 @@ export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 export const URL_IDLE = `${import.meta.env.BASE_URL}animaciones/idle.glb`
 // Las propuestas de animación (scripts/skulley-anim/propuestas.py, public/animaciones/propuestas/); subirla al
 // re-exportarlas, si no el navegador sigue dando las de antes
-export const VERSION_PROPUESTAS = 12
+export const VERSION_PROPUESTAS = 13
 // Prueba de Oscar (2026-12-01: "me gustó más la de caminar borracho, ponla como la predeterminada, quiero probar
 // cómo se siente"): la caminata del juego es la propuesta "borracho". Para regresar a la suya, CAMINAR_DEL_JUEGO = null.
 export const CAMINAR_DEL_JUEGO = {

@@ -4,7 +4,7 @@
 //   - cae sobre él: un "fuf" de tela suave;
 //   - la avienta al despertar: un zumbido de aire que sube;
 //   - se va: un "puf" de polvo;
-//   - el solo de guitarra: cada rasgueo de la Flying V (sonarRasgueo, con los cuadros de GUITARRA.rasgueos);
+//   - el solo de guitarra: la pista de cada solo (tocarSolo; el rasgueo sintetizado, sonarRasgueo, ya no se usa);
 //   - dormido ronca (un ronquido de caricatura al inhalar y un silbidito al soltar el aire),
 //     al nivel de la música: es continuo y no debe llamar la atención como los golpes.
 // Nada por debajo de ~250 Hz (las bocinas de laptop y celular no dan graves).
@@ -291,3 +291,52 @@ export const sonarCobijaTirada = () => suena(tirada, 'tirada', 900)
 export const sonarPuf = () => suena(puf, 'puf', 800)
 export const sonarRonquido = () => suena(ronca, 'ronca', 1400)
 export const sonarSilbido = () => suena(silba, 'silba', 1100)
+
+// Las pistas de los cinco solos (SOLOS_GUITARRA en lib/siestaSkulley.js: riffs de Oscar en public/fx/solo/): se piden y
+// se decodifican una vez y suenan por el bus de efectos desde el cuadro en que empiezan, así cada golpe de púa del clip
+// cae en su golpe del audio. NIVEL_SOLO sale de lo que miden (~-11 LUFS) contra la música (~-23.6 LUFS en la mezcla) y
+// el refuerzo del bus (+6 dB): queda ~4 dB encima de la música, como los demás efectos.
+const NIVEL_SOLO = 0.19
+const pistas = new Map()
+
+export function precargarSolo(ruta) {
+  const b = getSfxBus()
+  if (!b || pistas.has(ruta)) return
+  pistas.set(ruta, fetch(ruta).then((r) => r.arrayBuffer()).then((x) => b.ctx.decodeAudioData(x)).catch(() => null))
+}
+
+/** Toca la pista desde `desde` segundos; regresa { parar(fundido) } para cortarla si cortan el solo. */
+export function tocarSolo(ruta, desde = 0) {
+  const b = bus()
+  if (!b) return null
+  precargarSolo(ruta)
+  const { ctx, out } = b
+  const t0 = ctx.currentTime
+  let fuente = null
+  let g = null
+  let parado = false
+  pistas.get(ruta)?.then((buf) => {
+    if (!buf || parado) return
+    const desdeYa = desde + (ctx.currentTime - t0)
+    if (desdeYa >= buf.duration) return
+    g = ctx.createGain()
+    g.gain.value = NIVEL_SOLO
+    g.connect(out)
+    fuente = ctx.createBufferSource()
+    fuente.buffer = buf
+    fuente.connect(g)
+    fuente.onended = () => { try { g.disconnect() } catch { } }
+    fuente.start(0, desdeYa)
+  })
+  return {
+    parar(fundido = 0.25) {
+      parado = true
+      if (!fuente || !g) return
+      const t = ctx.currentTime
+      try {
+        g.gain.setTargetAtTime(0, t, fundido / 3)
+        fuente.stop(t + fundido + 0.05)
+      } catch { }
+    },
+  }
+}
