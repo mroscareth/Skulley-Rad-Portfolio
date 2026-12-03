@@ -37,6 +37,19 @@ const URL_TIERRA = `${import.meta.env.BASE_URL}textures/piso-tierra.webp`
 const VERSION_CLARO = 2
 const URL_CLARO_GRIS = `${import.meta.env.BASE_URL}textures/piso-claro-gris.webp?v=${VERSION_CLARO}`
 const URL_CLARO_ALFA = `${import.meta.env.BASE_URL}textures/piso-claro-alfa.webp?v=${VERSION_CLARO}`
+// Lo hondo de las lozas del claro (Oscar, 2026-12-02: que las juntas y las grietas se
+// vean hondas y no solo pintadas, sin malla): 0 la tapa de la loza, al ras del piso,
+// y 1 lo más hondo (pintar_piedras.py --claro-hondo, sobre el mismo lienzo que el
+// gris). El shader lo lee con parallax (ver pisoHondo en GLSL_COMUN). Oscar lo
+// quiso "solo un poco" elevado y toon: 5 cm de relieve y sombreado en bandas.
+const VERSION_HONDO = 2
+// La tierra y el pasto, abajo al nivel de las juntas (TIERRA_HONDO en pintar_piedras.py).
+const HONDO_TIERRA = 0.9
+const URL_CLARO_HONDO = `${import.meta.env.BASE_URL}textures/piso-claro-hondo.webp?v=${VERSION_HONDO}`
+// Los de la plaza del glifo y del camino (pintar_piedras.py --hondo con la semilla 23
+// y pintar_camino.py --hondo).
+const URL_GLIFO_HONDO = `${import.meta.env.BASE_URL}textures/piso-piedras-glifo-hondo.webp?v=${VERSION_HONDO}`
+const URL_CAMINO_HONDO = `${import.meta.env.BASE_URL}textures/piso-camino-hondo.webp?v=${VERSION_HONDO}`
 const URL_CAMINO = `${import.meta.env.BASE_URL}textures/piso-camino.webp`
 const URL_PIEDRAS_GLIFO = `${import.meta.env.BASE_URL}textures/piso-piedras-glifo.webp`
 // El área de lozas bajo el portal de SKULLEYGLYPH (x, z, lo que mide en el mundo).
@@ -91,12 +104,27 @@ export const uniformsPiso = {
   uPisoPlaza: { value: new THREE.Vector3(...PLAZA) },
   // Las piedras llevan su propio contraste: con el de la tierra casi no leían.
   uPisoPiedrasContraste: { value: 1.9 },
+  // Lo hondo de las juntas: cuánto mide el fondo en unidades del mundo (0 lo apaga),
+  // desde qué distancia de la cámara ya no se calcula, de dónde viene la luz (la de
+  // la pintura: arriba a la derecha en pantalla) y cuánto pesan la cara que le da
+  // la espalda a la luz, la sombra que echa la orilla y lo oscuro del fondo.
+  uPisoHondo: { value: null },
+  uPisoHondoGlifo: { value: null },
+  uPisoHondoCamino: { value: null },
+  uPisoHondoEscala: { value: 0.05 },
+  uPisoHondoLejos: { value: 34 },
+  uPisoHondoLuz: { value: new THREE.Vector3(-0.5, 0.75, 0.7).normalize() },
+  uPisoHondoCara: { value: 0.08 },
+  uPisoHondoSombra: { value: 0.08 },
+  uPisoHondoFondo: { value: 0.04 },
   uPisoPiedrasGlifo: { value: null },
   uPisoPlazaGlifo: { value: new THREE.Vector3(...PLAZA_GLIFO) },
   uPisoCamino: { value: null },
   uPisoCaminoCampo: { value: null },
   uPisoCaminoCaja: { value: new THREE.Vector4() },
   uPisoCaminoTam: { value: new THREE.Vector2(...CAMINO_TAM) },
+  // Hacia dónde corre el camino (x, z): los ejes de la tira para lo hondo.
+  uPisoCaminoDir: { value: new THREE.Vector2(0, -1) },
   uPisoCaminoTramos: { value: Array.from({ length: 6 }, (_, i) => new THREE.Vector2(...(CAMINO_TRAMOS[i] || [0, 0]))) },
 }
 
@@ -151,6 +179,10 @@ function armarCamino() {
     Math.max(...pts.map((p) => p[0])) + m, Math.max(...pts.map((p) => p[1])) + m,
   ]
   uniformsPiso.uPisoCaminoCaja.value.set(...caja)
+  // El camino es recto (Oscar): sus ejes son los de punta a punta. Si un día se curva,
+  // lo hondo tendría que tomar los de cada tramo.
+  const fin = pts[pts.length - 1]
+  uniformsPiso.uPisoCaminoDir.value.set(fin[0] - pts[0][0], fin[1] - pts[0][1]).normalize()
   const w = Math.ceil((caja[2] - caja[0]) * CAMPO_RES)
   const h = Math.ceil((caja[3] - caja[1]) * CAMPO_RES)
   const datos = new Uint16Array(w * h * 4)
@@ -294,6 +326,17 @@ export function ponerPortalesPiso(portales) {
 
 const GLSL_COMUN = /* glsl */ `
 varying vec2 vPisoP;
+varying vec3 vPisoMundo;
+uniform sampler2D uPisoHondo;
+uniform sampler2D uPisoHondoGlifo;
+uniform sampler2D uPisoHondoCamino;
+uniform vec2 uPisoCaminoDir;
+uniform float uPisoHondoEscala;
+uniform float uPisoHondoLejos;
+uniform vec3 uPisoHondoLuz;
+uniform float uPisoHondoCara;
+uniform float uPisoHondoSombra;
+uniform float uPisoHondoFondo;
 uniform float uPisoFuerza;
 uniform float uPisoTam;
 uniform sampler2D uPisoTierra;
@@ -345,6 +388,71 @@ float pisoTierra(vec2 uv, float semilla) {
   w = w * w;
   return dot(vec3(c1, c2, c3), w) / dot(w, vec3(1.0));
 }
+
+// Parallax de las lozas: la tapa de la loza está al ras de la malla y lo hondo se
+// recorre hacia adentro en capas desde el ojo, hasta topar con el mapa. Devuelve
+// dónde cae de verdad lo que se ve (para leer ahí la pintura) y en tono lo que
+// se le suma al gris. corre: lo que se corre el uv al bajar todo lo hondo; luzUv:
+// lo que se corre hacia la luz al subir lo mismo. Las tapas salen en la primera
+// lectura y la tierra pareja (abajo, al nivel de las juntas) en la segunda: una
+// lectura borrosa del mapa que, si sale igual a la tierra, dice que no hay loza
+// en todo lo que el rayo recorre. Todo con textureGrad y las derivadas del uv sin
+// correr: el corrido brinca en las paredes y el mipmap saltaría en líneas.
+// El sombreado va en bandas planas, toon (Oscar: "que siga conservando el toon
+// feeling"): la pared que le da la espalda a la luz, la que la ve, la sombra que
+// echa la orilla (de filo duro) y el fondo de la junta, cada uno de un tono.
+// Va igual en las tres áreas de lozas: cada una pasa su mapa y su marco (corre,
+// luzUv y luz en los ejes de su uv; k, lo que mide su uv en el mundo) y mezcla, qué
+// tanto se ven sus lozas (en el camino, lo que no tapa la tierra): sin mezcla todo
+// queda al nivel de la tierra.
+const float PISO_TIERRA = ${HONDO_TIERRA.toFixed(3)};
+float pisoLeerHondo(sampler2D mapa, vec2 uv, vec2 dx, vec2 dy, float mezcla) {
+  return mix(PISO_TIERRA, textureGrad(mapa, uv, dx, dy).r, mezcla);
+}
+vec2 pisoHondo(sampler2D mapa, vec2 uv, vec2 dx, vec2 dy, vec2 corre, vec2 luzUv, vec3 luz, vec2 k, float mezcla, out float tono) {
+  tono = 0.0;
+  float crudo = textureGrad(mapa, uv, dx, dy).r;
+  float h = mix(PISO_TIERRA, crudo, mezcla);
+  if (h < 0.012) return uv;
+  vec2 tam = vec2(textureSize(mapa, 0));
+  if (abs(crudo - PISO_TIERRA) < 0.012) {
+    float lod = log2(max(length(corre * tam) * 2.0, 1.0)) + 1.0;
+    if (abs(textureLod(mapa, uv + corre * 0.5, lod).r - PISO_TIERRA) < 0.012) return uv;
+  }
+  const int CAPAS = 8;
+  float tAnt = 0.0, hAnt = h, t = 0.0;
+  for (int i = 1; i <= CAPAS; i++) {
+    t = float(i) / float(CAPAS);
+    h = pisoLeerHondo(mapa, uv + corre * t, dx, dy, mezcla);
+    if (t >= h) break;
+    tAnt = t;
+    hAnt = h;
+  }
+  // Entre la última capa arriba del mapa y la primera abajo, donde se cruzan.
+  float arriba = hAnt - tAnt;
+  float tHit = mix(tAnt, t, arriba / max(arriba + (t - h), 1e-5));
+  vec2 uvHit = uv + corre * tHit;
+  // La normal, de la pendiente del mapa (k pasa de texels a unidades del mundo).
+  vec2 e = vec2(1.5) / tam;
+  float hx = pisoLeerHondo(mapa, uvHit + vec2(e.x, 0.0), dx, dy, mezcla) - pisoLeerHondo(mapa, uvHit - vec2(e.x, 0.0), dx, dy, mezcla);
+  float hz = pisoLeerHondo(mapa, uvHit + vec2(0.0, e.y), dx, dy, mezcla) - pisoLeerHondo(mapa, uvHit - vec2(0.0, e.y), dx, dy, mezcla);
+  vec3 n = normalize(vec3(hx * k.x / e.x, 1.0, hz * k.y / e.y));
+  float cara = max(dot(n, luz), 0.0) - luz.y;
+  float espalda = smoothstep(0.13, 0.17, -cara);
+  float frente = smoothstep(0.1, 0.14, cara);
+  // Hacia la luz: si en el camino hay algo más alto que el rayo que sube, está en sombra.
+  float sombra = 0.0;
+  if (tHit > 0.02) {
+    for (int j = 1; j <= 6; j++) {
+      float f = float(j) / 6.0;
+      float hs = pisoLeerHondo(mapa, uvHit + luzUv * (tHit * f), dx, dy, mezcla);
+      sombra = max(sombra, clamp((tHit * (1.0 - f) - hs) * 30.0, 0.0, 1.0));
+    }
+  }
+  float oscuro = max(espalda, sombra);
+  tono = frente * (1.0 - oscuro) * uPisoHondoCara * 0.5 - oscuro * uPisoHondoSombra - smoothstep(0.45, 0.55, tHit) * uPisoHondoFondo;
+  return uvHit;
+}
 `
 
 const GLSL_PISO = /* glsl */ `
@@ -359,11 +467,40 @@ const GLSL_PISO = /* glsl */ `
   // Las piedras del centro tapan la tierra. Fuera de la calcomanía se lee su
   // orilla (sin piedra, alfa 0): no hace falta preguntar si está adentro.
   vec2 uvPlaza = (p - uPisoPlaza.xy) / uPisoPlaza.z + 0.5;
-  float piedra = texture2D(uPisoPiedras, uvPlaza).r;
-  float piedraA = texture2D(uPisoPiedrasAlfa, uvPlaza).r;
-  g = mix(g, 0.5 + (piedra - 0.5) * uPisoPiedrasContraste, piedraA);
-  vec4 piedraGlifo = texture2D(uPisoPiedrasGlifo, (p - uPisoPlazaGlifo.xy) / uPisoPlazaGlifo.z + 0.5);
-  g = mix(g, 0.5 + (piedraGlifo.r - 0.5) * uPisoPiedrasContraste, piedraGlifo.a);
+  vec2 dPlazaX = dFdx(uvPlaza);
+  vec2 dPlazaY = dFdy(uvPlaza);
+  // Lo hondo de las juntas y las grietas (parallax): se lee la pintura donde cae
+  // de verdad lo que se ve. Lejos de la cámara se apaga: ahí ya no mide ni un pixel.
+  vec3 aCam = cameraPosition - vPisoMundo;
+  float distCam = length(aCam);
+  float hondoVa = 1.0 - smoothstep(uPisoHondoLejos * 0.55, uPisoHondoLejos, distCam);
+  float escala = uPisoHondoEscala * hondoVa;
+  vec3 V = aCam / distCam;
+  // En el mundo: lo que se corre al bajar todo lo hondo (muy de lado no tiene fin:
+  // se topa como si se viera a ~76°) y lo que se corre hacia la luz al subirlo.
+  vec2 corre = -V.xz / max(V.y, 0.25) * escala;
+  vec2 haciaLuz = uPisoHondoLuz.xz / uPisoHondoLuz.y * escala;
+  float hondoTono = 0.0;
+  vec2 uvClaro = uvPlaza;
+  if (escala > 0.0 && all(greaterThan(uvPlaza, vec2(0.0))) && all(lessThan(uvPlaza, vec2(1.0)))) {
+    uvClaro = pisoHondo(uPisoHondo, uvPlaza, dPlazaX, dPlazaY, corre / uPisoPlaza.z, haciaLuz / uPisoPlaza.z, uPisoHondoLuz, vec2(escala / (2.0 * uPisoPlaza.z)), 1.0, hondoTono);
+    hondoTono *= hondoVa;
+  }
+  float piedra = textureGrad(uPisoPiedras, uvClaro, dPlazaX, dPlazaY).r;
+  float piedraA = textureGrad(uPisoPiedrasAlfa, uvClaro, dPlazaX, dPlazaY).r;
+  g = mix(g, 0.5 + (piedra - 0.5) * uPisoPiedrasContraste + hondoTono, piedraA);
+  // La plaza del portal de SKULLEYGLYPH, igual.
+  vec2 uvGlifo = (p - uPisoPlazaGlifo.xy) / uPisoPlazaGlifo.z + 0.5;
+  vec2 dGlifoX = dFdx(uvGlifo);
+  vec2 dGlifoY = dFdy(uvGlifo);
+  float tonoGlifo = 0.0;
+  vec2 uvGlifoP = uvGlifo;
+  if (escala > 0.0 && all(greaterThan(uvGlifo, vec2(0.0))) && all(lessThan(uvGlifo, vec2(1.0)))) {
+    uvGlifoP = pisoHondo(uPisoHondoGlifo, uvGlifo, dGlifoX, dGlifoY, corre / uPisoPlazaGlifo.z, haciaLuz / uPisoPlazaGlifo.z, uPisoHondoLuz, vec2(escala / (2.0 * uPisoPlazaGlifo.z)), 1.0, tonoGlifo);
+    tonoGlifo *= hondoVa;
+  }
+  vec4 piedraGlifo = textureGrad(uPisoPiedrasGlifo, uvGlifoP, dGlifoX, dGlifoY);
+  g = mix(g, 0.5 + (piedraGlifo.r - 0.5) * uPisoPiedrasContraste + tonoGlifo, piedraGlifo.a);
   // El camino escondido: el campo da de qué lado y a qué distancia de la curva
   // cae el pixel y a qué altura de la tira. Solo dentro de su caja.
   // Qué tan cerca está de algo que se pisa mucho (1 encima, 0 lejos): da el desgaste.
@@ -376,7 +513,6 @@ const GLSL_PISO = /* glsl */ `
     vec2 dLoza = vec2(1.0 / uPisoCaminoTam.x, 1.0 / uPisoCaminoTam.y);
     vec2 gx = vec2(dFdx(campo.r), dFdx(aLoLargo)) * dLoza;
     vec2 gy = vec2(dFdy(campo.r), dFdy(aLoLargo)) * dLoza;
-    vec4 loza = textureGrad(uPisoCamino, uvLoza, gx, gy);
     // Los tramos que tapa la tierra, con la orilla rota por un ruido.
     // Los extremos se deshacen en lozas sueltas: transición larga y dos ruidos que
     // la muerden (con orillas derechas los tramos se veían como rectángulos).
@@ -393,7 +529,19 @@ const GLSL_PISO = /* glsl */ `
     // El camino se gasta donde se ve (en los tramos tapados no, o se notaría la línea).
     pisado = max(pisado, (1.0 - abs(campo.r) / (medio + 2.5)) * tramo);
     tramo *= 1.0 - smoothstep(medio - 0.35, medio + 0.35, abs(campo.r) + (rotosLado - 0.5) * 1.1);
-    g = mix(g, 0.5 + (loza.r - 0.5) * uPisoPiedrasContraste, loza.a * tramo);
+    // Lo hondo en los ejes de la tira: a lo ancho (su uv x) y a lo largo (su uv y).
+    // Lo que tapa la tierra se hunde hasta ella (la mezcla es el tramo).
+    float tonoCamino = 0.0;
+    if (escala > 0.0 && tramo > 0.01) {
+      vec2 aLoAncho = vec2(-uPisoCaminoDir.y, uPisoCaminoDir.x);
+      vec2 correC = vec2(dot(corre, aLoAncho), dot(corre, uPisoCaminoDir)) / uPisoCaminoTam;
+      vec2 luzC = vec2(dot(haciaLuz, aLoAncho), dot(haciaLuz, uPisoCaminoDir)) / uPisoCaminoTam;
+      vec3 luz3 = vec3(dot(uPisoHondoLuz.xz, aLoAncho), uPisoHondoLuz.y, dot(uPisoHondoLuz.xz, uPisoCaminoDir));
+      uvLoza = pisoHondo(uPisoHondoCamino, uvLoza, gx, gy, correC, luzC, luz3, escala / (2.0 * uPisoCaminoTam), tramo, tonoCamino);
+      tonoCamino *= hondoVa;
+    }
+    vec4 loza = textureGrad(uPisoCamino, uvLoza, gx, gy);
+    g = mix(g, 0.5 + (loza.r - 0.5) * uPisoPiedrasContraste + tonoCamino, loza.a * tramo);
   }
   // Desgaste alrededor y adentro de los portales y de las áreas de lozas, más
   // fuerte en medio.
@@ -444,6 +592,14 @@ export function aplicarPisoPintado(material, gl) {
   if (!uniformsPiso.uPisoTierra.value) uniformsPiso.uPisoTierra.value = cargarTextura(gl, URL_TIERRA, THREE.RepeatWrapping)
   if (!uniformsPiso.uPisoPiedras.value) uniformsPiso.uPisoPiedras.value = cargarTextura(gl, URL_CLARO_GRIS, THREE.ClampToEdgeWrapping, THREE.RedFormat)
   if (!uniformsPiso.uPisoPiedrasAlfa.value) uniformsPiso.uPisoPiedrasAlfa.value = cargarTextura(gl, URL_CLARO_ALFA, THREE.ClampToEdgeWrapping, THREE.RedFormat)
+  if (!uniformsPiso.uPisoHondo.value) uniformsPiso.uPisoHondo.value = cargarTextura(gl, URL_CLARO_HONDO, THREE.ClampToEdgeWrapping, THREE.RedFormat)
+  if (!uniformsPiso.uPisoHondoGlifo.value) uniformsPiso.uPisoHondoGlifo.value = cargarTextura(gl, URL_GLIFO_HONDO, THREE.ClampToEdgeWrapping, THREE.RedFormat)
+  if (!uniformsPiso.uPisoHondoCamino.value) {
+    // Como la tira: a lo ancho no se repite, a lo largo sí.
+    const t = cargarTextura(gl, URL_CAMINO_HONDO, THREE.RepeatWrapping, THREE.RedFormat)
+    t.wrapS = THREE.ClampToEdgeWrapping
+    uniformsPiso.uPisoHondoCamino.value = t
+  }
   if (!uniformsPiso.uPisoPiedrasGlifo.value) uniformsPiso.uPisoPiedrasGlifo.value = cargarTextura(gl, URL_PIEDRAS_GLIFO, THREE.ClampToEdgeWrapping)
   if (!uniformsPiso.uPisoCaminoCampo.value) armarCamino()
   if (!uniformsPiso.uPisoCamino.value) {
@@ -458,15 +614,15 @@ export function aplicarPisoPintado(material, gl) {
     previo?.call(this, shader, renderer)
     for (const k of Object.keys(uniformsPiso)) shader.uniforms[k] = uniformsPiso[k]
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vPisoP;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPisoP = (modelMatrix * vec4(transformed, 1.0)).xz;')
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPisoP;\nvarying vec3 vPisoMundo;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPisoMundo = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvPisoP = vPisoMundo.xz;')
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${GLSL_COMUN}`)
       .replace('#include <opaque_fragment>', `${GLSL_PISO}\n#include <opaque_fragment>`)
   }
   const llavePrevia = material.customProgramCacheKey
   material.customProgramCacheKey = function () {
-    return `piso-pintado-3|${llavePrevia.call(this)}`
+    return `piso-pintado-5|${llavePrevia.call(this)}`
   }
   material.userData.pisoPintado = true
   material.needsUpdate = true

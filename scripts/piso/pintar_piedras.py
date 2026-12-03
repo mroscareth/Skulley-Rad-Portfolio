@@ -59,10 +59,11 @@ CENTRO_GRANDE = 1.25
 ORILLA_CHICA = 0.75
 
 
-def pintar(semilla=11, radio=0.4, onda=(0.04, 0.12), suelta=0.45, desvanece=None):
+def pintar(semilla=11, radio=0.4, onda=(0.04, 0.12), suelta=0.45, desvanece=None, con_hondo=False):
     """radio: el de la mancha, en fracción del lienzo; onda: qué tanto ondula su
     orilla; suelta: en qué fracción del radio se empiezan a soltar las piedras;
-    desvanece: en qué fracción se desvanecen (DESVANECE si no se da)."""
+    desvanece: en qué fracción se desvanecen (DESVANECE si no se da).
+    con_hondo: regresa además la profundidad (ver hondo_de_lozas)."""
     rng = np.random.default_rng(semilla)
     cx = cy = S / 2
     radio_mancha = radio * S
@@ -92,14 +93,40 @@ def pintar(semilla=11, radio=0.4, onda=(0.04, 0.12), suelta=0.45, desvanece=None
                 continue
             semillas.append((px, py, rad, rng.uniform(-0.035, 0.035)))
 
-    gris, alfa = pintar_lozas(rng, semillas, (S, S), junta)
-    return desvanecer_mancha(rng, gris, alfa, cx, cy, radio_mancha, armonicos, desvanece or DESVANECE), len(semillas)
+    capas = pintar_lozas(rng, semillas, (S, S), junta, con_hondo=con_hondo)
+    gris, alfa = capas[:2]
+    gris, alfa = desvanecer_mancha(rng, gris, alfa, cx, cy, radio_mancha, armonicos, desvanece or DESVANECE)
+    if con_hondo:
+        return (gris, alfa, hondo_de_lozas(capas[2], alfa)), len(semillas)
+    return (gris, alfa), len(semillas)
 
 
-def pintar_lozas(rng, semillas, forma, junta, envolver_y=False):
+# La profundidad de las lozas (Oscar, 2026-12-02: que en las juntas y las grietas se
+# vea hondo, no solo pintado). El sitio la lee con parallax en el shader del piso
+# (pisoPintado.js): 0 es la tapa de la loza, al ras del piso, y 1 lo más hondo.
+# La tapa es plana y se redondea en la orilla (BISEL_HONDO de bajada en BISEL_PX);
+# de ahí cae a pique al fondo de la junta, que no es parejo (JUNTA_FONDO, más hondo
+# donde la junta abre). Las grietas cortan la loza hasta GRIETA_HONDO. La tierra y
+# el pasto van abajo, al nivel de la junta (TIERRA_HONDO; Oscar: "las partes con
+# pasto no van elevadas"): las lozas son las que suben un poco sobre ella.
+BISEL_PX = 5.0
+BISEL_HONDO = 0.3
+JUNTA_FONDO = (0.85, 0.95)
+GRIETA_HONDO = 0.75
+TIERRA_HONDO = 0.9
+
+
+def hondo_de_lozas(crudo, alfa):
+    """La profundidad cruda (en el lienzo, sin alfa) contra la tierra según el alfa
+    ya desvanecido: donde la loza se pierde en la tierra, se hunde hasta ella."""
+    return np.clip(TIERRA_HONDO + (crudo - TIERRA_HONDO) * alfa, 0, 1)
+
+
+def pintar_lozas(rng, semillas, forma, junta, envolver_y=False, con_hondo=False):
     """Pinta lozas desde semillas [(x, y, radio, tono)] en un lienzo `forma` (alto,
     ancho). Con `envolver_y` cierra de arriba a abajo (la tira del camino).
-    Devuelve (gris, alfa) sin desvanecer."""
+    Devuelve (gris, alfa) sin desvanecer; con `con_hondo`, (gris, alfa, hondo) con
+    la profundidad cruda (sin multiplicar por el alfa). Calcularla no gasta azar."""
     H, W = forma
     n = len(semillas)
     sem = np.array(semillas, np.float32)
@@ -309,7 +336,17 @@ def pintar_lozas(rng, semillas, forma, junta, envolver_y=False):
 
     gris = np.clip(difuminar(c, BLUR * E), 0, 1)
     alfa = np.clip(difuminar(alfa, BLUR * 0.8 * E), 0, 1)
-    return gris, alfa
+    if not con_hondo:
+        return gris, alfa
+    # La tapa: 0 adentro y, en los últimos BISEL_PX hacia la orilla, una bajada
+    # redonda hasta BISEL_HONDO; afuera de la loza, el fondo de la junta.
+    t = np.clip(dentro / BISEL_PX, 0, 1)
+    tapa = BISEL_HONDO * (1 - t) ** 2
+    fondo = JUNTA_FONDO[0] + (JUNTA_FONDO[1] - JUNTA_FONDO[0]) * abre
+    hondo = np.where(piedra, np.maximum(tapa, grieta * GRIETA_HONDO), fondo).astype(np.float32)
+    # Lo mismo de suave que la pintura, para que la orilla honda caiga donde la pintada.
+    hondo = np.clip(difuminar(hondo, BLUR * 0.6 * E), 0, 1)
+    return gris, alfa, hondo
 
 
 def desvanecer_mancha(rng, gris, alfa, cx, cy, radio_mancha, armonicos, desvanece=DESVANECE):
@@ -346,12 +383,35 @@ def guardar(gris, alfa, ruta):
 CLARO = dict(lienzo=4096, mundo=54, radio=25.0, onda=(0.012, 0.035), suelta=0.2, desvanece=0.17)
 
 
-def pintar_claro(semilla=31):
+def pintar_claro(semilla=31, con_hondo=False):
     global S, MUNDO, E
     S, MUNDO = CLARO['lienzo'], CLARO['mundo']
     E = (S / MUNDO) / (2048 / 11)
     return pintar(semilla, radio=CLARO['radio'] / MUNDO, onda=CLARO['onda'],
-                  suelta=CLARO['suelta'], desvanece=CLARO['desvanece'])
+                  suelta=CLARO['suelta'], desvanece=CLARO['desvanece'], con_hondo=con_hondo)
+
+
+def guardar_hondo(hondo, ruta):
+    """La profundidad a lienzo completo, en un canal. Con pérdida a calidad 95:
+    sin pérdida pesaba 1.3 MB y así 0.7; las tapas siguen en 0 (de cada mil
+    pixeles de tapa, uno sale en 1/255) y lo que mueve la compresión cae en las
+    paredes y el fondo de las juntas, donde no se nota. Menos calidad ya mueve las
+    orillas hasta 15/255."""
+    from PIL import Image
+    im = Image.fromarray(np.round(np.clip(hondo, 0, 1) * 255).astype(np.uint8), 'L')
+    if ruta.lower().endswith('.webp'):
+        im.save(ruta, quality=95, method=6)
+    else:
+        im.save(ruta)
+
+
+def revisar_contra_maestro(gris, ruta):
+    """Que el gris que se volvió a pintar sea el del PNG maestro (su rojo): si no,
+    lo hondo no caería sobre lo pintado."""
+    from PIL import Image
+    maestro = np.asarray(Image.open(ruta).convert('RGBA'), np.float32)[..., 0] / 255
+    dif = np.abs(maestro - np.round(np.clip(gris, 0, 1) * 255) / 255)
+    print('contra el maestro: diferencia máxima', float(dif.max()), 'media', float(dif.mean()))
 
 
 def guardar_claro(gris, alfa, ruta_gris, ruta_alfa):
@@ -369,6 +429,27 @@ def guardar_claro(gris, alfa, ruta_gris, ruta_alfa):
 
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    if args and args[0] == '--hondo':
+        # La profundidad de una mancha de 26 unidades (la plaza del glifo es la semilla 23).
+        # python scripts/piso/pintar_piedras.py --hondo hondo.webp [maestro.png] [semilla]
+        semilla = int(args[3]) if len(args) > 3 else 11
+        (gris, alfa, hondo), n = pintar(semilla, con_hondo=True)
+        if len(args) > 2:
+            revisar_contra_maestro(gris, args[2])
+        guardar_hondo(hondo, args[1])
+        print('listo', args[1], n, 'piedras')
+        sys.exit(0)
+    if args and args[0] == '--claro-hondo':
+        # Solo la profundidad, sin tocar el gris ni el alfa publicados; revisa que
+        # el gris salga igual que el maestro para que caiga sobre lo pintado.
+        # python scripts/piso/pintar_piedras.py --claro-hondo hondo.webp [gris-maestro.png] [semilla]
+        semilla = int(args[3]) if len(args) > 3 else 31
+        (gris, alfa, hondo), n = pintar_claro(semilla, con_hondo=True)
+        if len(args) > 2:
+            revisar_contra_maestro(gris, args[2])
+        guardar_hondo(hondo, args[1])
+        print('listo', args[1], n, 'piedras')
+        sys.exit(0)
     if args and args[0] == '--claro':
         # python scripts/piso/pintar_piedras.py --claro gris.webp alfa.webp [semilla]
         semilla = int(args[3]) if len(args) > 3 else 31

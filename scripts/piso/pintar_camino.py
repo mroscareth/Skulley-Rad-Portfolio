@@ -8,6 +8,9 @@ grueso variable, grietas), a la misma escala, pero más chicas para un camino de
 hasta unas 5.5 unidades de ancho. Gris = valor, alfa = dónde hay loza o junta.
 
     python scripts/piso/pintar_camino.py public/textures/piso-camino.webp [semilla]
+
+Su profundidad (la lee el parallax del piso; ver hondo_de_lozas en pintar_piedras.py):
+    python scripts/piso/pintar_camino.py --hondo public/textures/piso-camino-hondo.webp [maestro.png] [semilla]
 """
 import math
 import os
@@ -16,7 +19,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from pintar_piedras import E, JUNTA, guardar, pintar_lozas  # noqa: E402
+from pintar_piedras import E, JUNTA, guardar, guardar_hondo, hondo_de_lozas, pintar_lozas, revisar_contra_maestro  # noqa: E402
 from pintar_tierra import ruido_periodico  # noqa: E402
 
 # Pixeles por unidad del mundo: los mismos que la mancha del centro.
@@ -30,7 +33,7 @@ TAMANOS = ((260, 50, 72), (900, 30, 46))
 SEPARA = 0.72
 
 
-def pintar(semilla=5):
+def pintar(semilla=5, con_hondo=False):
     rng = np.random.default_rng(semilla)
     junta = max(JUNTA * E, 3.0)
     semillas = []
@@ -48,7 +51,8 @@ def pintar(semilla=5):
                 continue
             semillas.append((x, y, rad, rng.uniform(-0.035, 0.035)))
 
-    gris, alfa = pintar_lozas(rng, semillas, (LARGO, ANCHO), junta, envolver_y=True)
+    capas = pintar_lozas(rng, semillas, (LARGO, ANCHO), junta, envolver_y=True, con_hondo=con_hondo)
+    gris, alfa = capas[:2]
     # La orilla del camino: un medio ancho que cambia a lo largo y un ruido que la
     # rompe, para que se deshaga en lozas sueltas y no en una línea.
     # (Los tramos que tapa la tierra los pone el sitio; aquí la tira es continua.)
@@ -57,11 +61,21 @@ def pintar(semilla=5):
     llega = (medio - np.abs(xx - ANCHO / 2)) / (MEDIO * 0.3) + ruido_periodico(rng, 18, forma=(LARGO, ANCHO)) * 0.22
     llega = np.clip(llega, 0, 1)
     alfa = alfa * llega * llega * (3 - 2 * llega)
+    if con_hondo:
+        return gris, alfa, hondo_de_lozas(capas[2], alfa), len(semillas)
     return gris, alfa, len(semillas)
 
 
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    if args and args[0] == '--hondo':
+        semilla = int(args[3]) if len(args) > 3 else 5
+        gris, alfa, hondo, n = pintar(semilla, con_hondo=True)
+        if len(args) > 2:
+            revisar_contra_maestro(gris, args[2])
+        guardar_hondo(hondo, args[1])
+        print('listo', args[1], n, 'lozas')
+        sys.exit(0)
     ruta = args[0] if args else 'piso-camino.png'
     semilla = int(args[1]) if len(args) > 1 else 5
     gris, alfa, n = pintar(semilla)
