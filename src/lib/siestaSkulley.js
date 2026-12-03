@@ -7,7 +7,7 @@
 const BASE = import.meta.env.BASE_URL
 // va en la URL de cada archivo de los idles: con el mismo nombre, el navegador seguía dando el de antes (en producción
 // se veía la cobija vieja después del deploy). Si se vuelve a exportar algo de aquí, subirla.
-const VERSION = '2026-11-24'
+const VERSION = '2026-12-02'
 const url = (ruta) => `${BASE}${ruta}?v=${VERSION}`
 export const URL_IDLES = {
   guitarra: url('animaciones/guitarra.glb'),
@@ -73,8 +73,9 @@ function rasgueosDelSolo() {
   r.push({ f: 195, acorde: 'a', abajo: true, fuerza: 1.15, largo: 1.8 })
   return r
 }
-// nombre de cada clip (el de su acción en el .blend)
-export const CLIP_IDLE = { guitarra: 'Guitarra', entra: 'Dormir_entra', dormido: 'Dormir', sale: 'Dormir_sale' }
+// nombre de cada clip (el de su acción en el .blend): se duerme y despierta son las de scripts/skulley-anim/propuestas.py
+// (2026-12-02), que se exportan a los mismos archivos de antes
+export const CLIP_IDLE = { guitarra: 'Guitarra', entra: 'Propuesta_DormirEntra', dormido: 'Dormir', sale: 'Propuesta_DormirSale' }
 
 export const SIESTA = {
   guitarraTras: 22,       // segundos quieto antes del solo de guitarra
@@ -84,19 +85,21 @@ export const SIESTA = {
   entraFundido: 0.5,      // mezcla de la locomoción a una animación
   saleFundido: 0.5,       // y de regreso
   cortaFundido: 0.3,      // si lo mueves a media guitarra (o antes de agacharse) se corta así de rápido
-  despiertaVel: 1.3,      // Dormir_sale más rápida: lo despertaste y quieres jugar
-  // fracciones de los clips: hasta aquí de Dormir_entra sigue de pie (moverlo lo corta con un
-  // fundido; después, despierta), y desde aquí de Dormir_sale ya puede caminar
-  entraDePie: 90 / 142,
-  saleLibre: 56 / 82,
-  // la llama de la mano se apaga al acostarse (cuadro 122 de Dormir_entra) y se vuelve a prender
-  // cuando se sienta al despertar (cuadro 26 de Dormir_sale); `llamaVel`: qué tan rápido (1/s)
-  llamaApaga: 122 / 142,
-  llamaPrende: 26 / 82,
+  // a velocidad real (Oscar, 2026-12-02: las aceleradas "se ven speed up"; antes iba a 1.3)
+  despiertaVel: 1,
+  // fracciones de los clips (los de 2026-12-02, se duerme de 218 cuadros y despierta de 212): hasta aquí
+  // del que se duerme sigue de pie (cuadro 108, mirando el piso: moverlo lo corta con un fundido;
+  // después, despierta), y desde aquí del que despierta ya puede caminar (cuadro 192, ya parado)
+  entraDePie: 108 / 218,
+  saleLibre: 192 / 212,
+  // la llama de la mano se apaga al acostarse (cuadro 164 del que se duerme) y se vuelve a prender
+  // cuando se sienta al despertar (cuadro 64 del que despierta); `llamaVel`: qué tan rápido (1/s)
+  llamaApaga: 164 / 218,
+  llamaPrende: 64 / 212,
   llamaVel: 7,
-  // los ojos se apagan del todo ya acostado (cuadro 128 de Dormir_entra) en `ojosFundido` s, y al
+  // los ojos se apagan del todo ya acostado (cuadro 176 del que se duerme) en `ojosFundido` s, y al
   // despertar se prenden parpadeando como foco: [segundos, brillo] uno tras otro (Oscar, 2026-11-23)
-  ojosApaga: 128 / 142,
+  ojosApaga: 176 / 218,
   ojosFundido: 0.6,
   ojosParpadeo: [[0.06, 1], [0.11, 0], [0.05, 0.55], [0.24, 0], [0.08, 1], [0.09, 0.12], [0.05, 0.8], [0.07, 0]],
   // respiración dormido (cuadros de Dormir a 30 fps): sube de 1 a 32, baja hasta 58

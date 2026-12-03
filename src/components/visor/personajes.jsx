@@ -5,8 +5,8 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
-import { URL_IDLES, URL_GUITARRA, URL_PUA } from '../../lib/siestaSkulley.js'
-import { URL_CORRER, URL_IDLE, VERSION_PROPUESTAS, conClipsDelBlend } from '../../lib/accesoriosEstado.js'
+import { URL_IDLES, URL_GUITARRA, URL_PUA, CLIP_IDLE } from '../../lib/siestaSkulley.js'
+import { URL_IDLE, IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO, conClipsDelBlend } from '../../lib/accesoriosEstado.js'
 import { crearGuitarraSolo } from '../../lib/guitarraSolo.js'
 import { ponerGuitarra } from '../../lib/accesorios.js'
 import LlamaMano from '../fx/LlamaMano.jsx'
@@ -59,31 +59,28 @@ function useAvisarListo(alListo, datos) {
 
 // ---------------------------------------------------------------- Skulley
 
+// Lo que usa el sitio hoy (2026-12-02, Oscar: "depura el visor con lo que vamos descartando"): el idle y la caminata
+// de Oscar (retrato, preloader y teléfono), los del juego (lib/accesoriosEstado.js) y la siesta (lib/siestaSkulley.js).
+// Las propuestas descartadas (idle cansado, pavoneo funky, idle funky 1) y las versiones viejas de la siesta y del
+// correr ya no salen; una propuesta nueva se agrega aquí con su archivo.
 const CLIPS_SKULLEY = [
-  { id: 'Idle', clip: 'root|root|Iddle', nombre: 'Idle', bucle: true },
-  { id: 'Caminar', clip: 'root|root|Walking', nombre: 'Caminar', bucle: true },
-  { id: 'Correr', clip: 'Correr', nombre: 'Correr', bucle: true },
-  { id: 'Guitarra', clip: 'Guitarra', nombre: 'Solo de guitarra' },
-  { id: 'Dormir_entra', clip: 'Dormir_entra', nombre: 'Se duerme' },
-  { id: 'Dormir', clip: 'Dormir', nombre: 'Dormido', bucle: true },
-  { id: 'Dormir_sale', clip: 'Dormir_sale', nombre: 'Despierta' },
-  // propuestas (scripts/skulley-anim/propuestas.py): no reemplazan a las de Oscar; solo las enseña el visor
-  { id: 'PropIdle', clip: 'Propuesta_IdleCansado', nombre: 'Propuesta: idle cansado', bucle: true },
-  { id: 'PropIdleFunky', clip: 'Propuesta_IdleFunky', nombre: 'Propuesta: idle funky', bucle: true },
-  { id: 'PropDormirEntra', clip: 'Propuesta_DormirEntra', nombre: 'Propuesta: se duerme' },
-  { id: 'PropDormirSale', clip: 'Propuesta_DormirSale', nombre: 'Propuesta: despierta' },
-  { id: 'PropCaminar', clip: 'Propuesta_Caminar', nombre: 'Propuesta: pavoneo funky', bucle: true },
-  { id: 'PropBorracho', clip: 'Propuesta_CaminarBorracho', nombre: 'Propuesta: caminar borracho', bucle: true },
-  { id: 'PropCorrer', clip: 'Propuesta_Correr', nombre: 'Propuesta: correr funky', bucle: true },
-]
-const URL_PROPUESTAS = ['idle_cansado', 'idle_funky', 'dormir_entra', 'dormir_sale', 'caminar', 'caminar_borracho', 'correr']
-  .map((n) => `${import.meta.env.BASE_URL}animaciones/propuestas/${n}.glb?v=${VERSION_PROPUESTAS}`)
+  { id: 'Idle', clip: 'root|root|Iddle', nombre: 'Idle de Oscar', bucle: true },
+  { id: 'Caminar', clip: 'root|root|Walking', nombre: 'Caminar de Oscar', bucle: true },
+  IDLE_DEL_JUEGO && { id: 'IdleJuego', clip: IDLE_DEL_JUEGO.clip, nombre: 'Idle del juego', bucle: true },
+  CAMINAR_DEL_JUEGO && { id: 'CaminarJuego', clip: CAMINAR_DEL_JUEGO.clip, nombre: 'Caminar del juego', bucle: true },
+  CORRER_DEL_JUEGO && { id: 'CorrerJuego', clip: CORRER_DEL_JUEGO.clip, nombre: 'Correr del juego', bucle: true },
+  { id: 'Guitarra', clip: CLIP_IDLE.guitarra, nombre: 'Solo de guitarra' },
+  { id: 'Dormir_entra', clip: CLIP_IDLE.entra, nombre: 'Se duerme' },
+  { id: 'Dormir', clip: CLIP_IDLE.dormido, nombre: 'Dormido', bucle: true },
+  { id: 'Dormir_sale', clip: CLIP_IDLE.sale, nombre: 'Despierta' },
+].filter(Boolean)
+const URL_JUEGO = [IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO].filter(Boolean).map((c) => c.url)
 const ESCALA_SKULLEY = 1.5
 const HUESOS_SKULLEY = { cuerpo: 'rootx', cara: 'headx', manoL: 'handl', manoR: 'handr', pua: 'thumb3r' }
 
 function ModeloSkulley({ reloj, alListo }) {
   const base = useGLTF(`${import.meta.env.BASE_URL}character.glb`, true, true, extendGLTFLoaderKTX2)
-  const extra = useGLTF([URL_IDLE, URL_CORRER, URL_IDLES.guitarra, URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale, ...URL_PROPUESTAS], true)
+  const extra = useGLTF([URL_IDLE, URL_IDLES.guitarra, URL_IDLES.entra, URL_IDLES.dormido, URL_IDLES.sale, ...URL_JUEGO], true)
   const guitarraGltf = useGLTF(URL_GUITARRA, true)
   const puaGltf = useGLTF(URL_PUA, true)
   const armado = useMemo(() => {

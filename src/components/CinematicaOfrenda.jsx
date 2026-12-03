@@ -137,7 +137,8 @@ export default function CinematicaOfrenda({ lang = 'es', onPortal, onFin, onTran
     ;(async () => {
       await pausa(1200)
       const t0 = performance.now()
-      while (siesta.estado !== 'nada' && performance.now() - t0 < 6000) await pausa(100)
+      // tope holgado: la que despierta dura 7 s (2026-12-02)
+      while (siesta.estado !== 'nada' && performance.now() - t0 < 10000) await pausa(100)
       await pausa(250)
       try { await transformaRef.current?.() } catch { }
       try { window.dispatchEvent(new CustomEvent('speech-bubble-override', { detail: { text: G.despierta } })) } catch { }
@@ -170,7 +171,8 @@ export default function CinematicaOfrenda({ lang = 'es', onPortal, onFin, onTran
       cine.fase = 'duerme'
       cine.dormir = { yaw: CAMA_YAW, x: RAIZ.x, z: RAIZ.z }
       toma(TOMAS.duerme)
-      await esperarQue(() => siesta.estado === 'dormido', 6000)
+      // tope holgado: la que se duerme dura 7.3 s (2026-12-02)
+      await esperarQue(() => siesta.estado === 'dormido', 10000)
       // la almohada se aplasta con el cráneo
       const t0 = performance.now()
       await esperarQue(() => { cine.aplasta = Math.min(1, (performance.now() - t0) / 350); return cine.aplasta >= 1 }, 1000)

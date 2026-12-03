@@ -40,8 +40,13 @@ exec(compile(open(_idles, encoding="utf-8").read(), _idles, "exec"), globals())
 
 REPO_P = os.path.dirname(os.path.dirname(_AQUI))
 SALIDA_PROPUESTAS = os.path.join(REPO_P, "public", "animaciones", "propuestas")
-ACCIONES = {"Propuesta_IdleCansado": "idle_cansado", "Propuesta_IdleFunky": "idle_funky",
-            "Propuesta_DormirEntra": "dormir_entra", "Propuesta_DormirSale": "dormir_sale", "Propuesta_Caminar": "caminar",
+SALIDA_SIESTA = os.path.join(REPO_P, "public", "animaciones")
+CARPETA = {"Propuesta_DormirEntra": SALIDA_SIESTA, "Propuesta_DormirSale": SALIDA_SIESTA}
+# las que van en el juego (2026-12-02): el idle funky 2, la caminata borracha y la carrera funky en
+# public/animaciones/propuestas/, y se duerme y despierta en public/animaciones/ (los archivos de antes de la
+# siesta, CLIP_IDLE en lib/siestaSkulley.js). Las descartadas (idle cansado, pavoneo funky, el idle funky 1) ya no
+# se exportan ni salen en el visor; sus funciones se quedan aquí.
+ACCIONES = {"Propuesta_IdleFunky2": "idle_funky2", "Propuesta_DormirEntra": "dormir_entra", "Propuesta_DormirSale": "dormir_sale",
             "Propuesta_CaminarBorracho": "caminar_borracho", "Propuesta_Correr": "correr"}
 MTIME = os.path.getmtime(bpy.data.filepath)
 
@@ -71,9 +76,10 @@ def _herm(p0, p1, m0, m1, h, s):
     return (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + s) * h * m0 + (-2 * s3 + 3 * s2) * p1 + (s3 - s2) * h * m1
 
 
-def curva(claves, n=None):
+def curva(claves, n=None, fluida=False):
     """Curva por claves [(t, valor)] (número o tupla): Hermite con la tangente de los vecinos y plana donde la
-    clave es un extremo (como auto-clamped). Con `n` es cíclica de periodo n; sin él, abierta."""
+    clave es un extremo (como auto-clamped). Con `n` es cíclica de periodo n; sin él, abierta. Con `fluida` la
+    tangente de los vecinos va también en los extremos: no se frena en ellos, pasa con velocidad y se pasa tantito."""
     ks = sorted(claves, key=lambda k: k[0])
     escalar = not isinstance(ks[0][1], (tuple, list, Vector))
     ts = [float(k[0]) for k in ks]
@@ -90,7 +96,7 @@ def curva(claves, n=None):
         fila = []
         for d in range(dim):
             a, b, c = V[i - 1][d], V[i][d], V[i + 1][d]
-            fila.append(0.0 if (b - a) * (c - b) <= 0 else (c - a) / (T[i + 1] - T[i - 1]))
+            fila.append((c - a) / (T[i + 1] - T[i - 1]) if fluida or (b - a) * (c - b) > 0 else 0.0)
         M.append(fila)
 
     def ev(t):
@@ -744,43 +750,177 @@ def idle_funky(n=160):
     return poner_ciclo("Propuesta_IdleFunky", n, pose)
 
 
+def idle_funky2(n=160):
+    """El idle funky menos robot (Oscar, 2026-12-02: "me gusta mucho, pero siento que se ve robotizado"; escogió
+    tres de mis ideas). Es el mismo baile que idle_funky, con:
+      1. acentos y swing: el 1 y el 3 de cada cuatro tiempos pesan más que el 2 y el 4 (rebote, pecho, cabeceo y
+         talón; `ACENTO`) y el contratiempo cae tarde (cuadro 12-13 de 20, no 10)
+      2. nada se frena en los extremos: las curvas van fluidas (`curva(..., fluida=True)`): baja de golpe en el
+         tiempo y sube fluyendo, pasándose tantito; la cadera además dibuja un ocho lento que nunca para
+      4. la cabeza sin metrónomo: cabecea más tarde que el cuerpo y cada vez de distinto tamaño, y en los tiempos 5
+         y 6 deja de seguir el ritmo y voltea a su izquierda, como si viera algo, y regresa al groove en el 7
+    La mano de la flama, el chasquido y el shimmy, como en el otro."""
+    I = capturar(IDLE, 1)
+    Id = I["dedos"]
+    R = relajado(I)
+    h0 = R["cadera_mat"].to_translation()
+    T = 20
+    w2 = 2 * math.pi / (2 * T)
+    pies = {lado: Pie(R, lado, abre=14.0, x=13.0) for lado in ("l", "r")}
+    y_pie = {lado: R[f"pie_{lado}"]["mat"].translation.y for lado in ("l", "r")}
+    F = dict(fluida=True)
+    sway = curva([(2, 3.6), (18, 3.0), (36, 2.2), (42, -3.6), (58, -3.0), (76, -2.2)], 4 * T, **F)
+    roll = curva([(2, -8.5), (18, -7.0), (36, -4.5), (42, 8.5), (58, 7.0), (76, 4.5)], 4 * T, **F)
+    giro = curva([(2, -5.0), (42, 5.0)], 4 * T, **F)
+    # swing: el rebote chico del contratiempo cae tarde (13) y más chico
+    zc = curva([(0, 51.0), (2, 48.6), (8, 51.7), (13, 50.6), (17, 51.3)], T, **F)
+    pecho_afuera = curva([(0, -1.0), (2, -4.2), (7, -0.8), (12, -2.4), (16, -0.6)], T, **F)
+    pica = curva([(1, 0.0), (4, 9.0), (8, 1.0), (13, 4.0), (16, -3.5), (18, -1.5)], T, **F)
+    golpe = curva([(0, 0.0), (2, -12.0), (6, 0.0), (19, 0.0)], T)
+    sube = curva([(2, 12.0), (8, 2.0), (22, 0.0), (38, 0.0)], 2 * T, **F)
+    trona = curva([(10, 0.0), (17, 1.0), (24, 1.0), (32, 0.0)], 2 * T)
+    prepara = curva([(14, 0.0), (18, 1.0), (19.5, 1.0), (20.5, 0.0), (30, 0.0)], 2 * T)
+    truena = curva([(19.5, 0.0), (21, 1.0), (25, 0.3), (30, 0.0)], 2 * T)
+    shimmy = curva([(0, 0.0), (119, 0.0), (122, 1.0), (137, 1.0), (140, 0.0)], n)
+    # acentos por tiempo (de cuatro en cuatro: fuerte, débil, medio, débil) y de cuánto cabecea cada uno
+    ACENTO = (1.2, 0.6, 0.95, 0.55, 1.2, 0.65, 1.0, 0.7)
+    CABECEO = (1.0, 0.35, 0.8, 0.25, 0.3, 0.15, 1.1, 0.5)
+    # en los tiempos 5 y 6 voltea a su izquierda (+y, medido como en la caminata) y regresa en el 7
+    mira = curva([(0, 0.0), (78, 0.0), (90, 1.0), (112, 0.9), (124, 0.0)], n)
+
+    def por_tiempo(tabla, t):
+        u = t % n
+        b = int(u // T) % 8
+        s = (u % T) / T
+        k = max(0.0, min(1.0, (s - 0.8) / 0.2))      # cambia al final del tiempo, cuando todo está en reposo
+        k = k * k * (3 - 2 * k)
+        return tabla[b] + (tabla[(b + 1) % 8] - tabla[b]) * k
+
+    def zc_a(t):
+        return 51.0 + (zc(t) - 51.0) * por_tiempo(ACENTO, t)
+
+    def pecho_a(t):
+        return -1.0 + (pecho_afuera(t) + 1.0) * por_tiempo(ACENTO, t)
+
+    def pica_a(t):
+        return pica(t) * por_tiempo(CABECEO, t)
+
+    def pose(t):
+        col = [(pecho_a(t - i - 1), -2.6 * giro(t - i - 2) * fr, 1.5 * roll(t - i - 1) / 3)
+               for i, fr in enumerate((0.3, 0.33, 0.37))]
+        lean = sum(c[0] for c in col)
+        m = mira(t - 3)
+        cuello = (-0.4 * lean + 0.4 * pica_a(t - 3), 7.0 * m, 0.0)
+        cabeza = (-0.35 * lean - 4.0 + 0.8 * pica_a(t - 5) - 3.0 * m, 18.0 * m,
+                  0.9 * roll(t - 8) * (1 - 0.6 * m) + 2.0 * math.sin(w2 * (t - 6)) + 5.0 * m)
+        quijada = 2.0 + 0.6 * max(0.0, pica_a(t - 3))
+        pelo = [(3.0 + 1.6 * (51 - zc_a(t - 3 - 0.7 * k)) + 0.5 * pica_a(t - 5 - 0.7 * k), 0.0,
+                 -1.4 * sway(t - 5 - 0.7 * k) - 3.0 * m) for k in range(8)]
+        e = trona(t)
+        brazos = {
+            "r": dict(alfa=6.0 + 6.0 * math.sin(2 * math.pi * (t - 8) / (4 * T)) + 12.0 * e,
+                      codo=26.0 + 44.0 * e + 6.0 * (51 - zc_a(t - 2)) / 2.2,
+                      muneca=entre(-10.0 + 14.0 * e - 2.0 * (51 - zc_a(t - 4)), -30, 30),
+                      abre=13.0 + 6.0 * entre(-sway(t - 2) / 3.6, 0.0, 1.0), palma=("suelta", 30.0)),
+            "l": dict(alfa=18.0 + 3.0 * math.sin(2 * math.pi * (t - 10) / (4 * T)), codo=62.0 - 2.0 * (51 - zc_a(t - 3)),
+                      muneca=entre(-1.2 * (51 - zc_a(t - 5)), -18, 18), abre=13.0, palma=("arriba", 78.0)),
+        }
+        pies_m, dp, rod = {}, {}, {}
+        for lado in ("l", "r"):
+            libre = entre((sway(t) if lado == "r" else -sway(t)) / 3.0, 0.0, 1.0)
+            th = golpe(t) * libre * por_tiempo(ACENTO, t)
+            A = pies[lado].apoyo(y_pie[lado], th)
+            pies_m[lado] = {"mat": pies[lado].mat(A, th)}
+            dp[lado] = -1.1 * th
+            rod[lado] = (pies[lado].s * 17.0, -45.0, 40.0)
+        dd = dedos_chasquido(Id, t, n, prepara(t), truena(t), amp_l=2.0, amp_r=4.0)
+        p = variar(R, columna=col, cuello=cuello, cabeza=cabeza, quijada=quijada, pies=pies_m, rodillas=rod,
+                   dedos_=dd, pelo=pelo)
+        # la cadera dibuja un ocho lento encima del baile: nunca se queda quieta
+        ocho_x = 0.5 * math.sin(2 * math.pi * t / (2 * T))
+        ocho_y = 0.4 * math.sin(4 * math.pi * t / (2 * T))
+        p["cadera_mat"] = cadera_en(R, (sway(t) + ocho_x, ocho_y, zc_a(t) - h0.z), (0.0, roll(t), giro(t)))
+        p["_brazos"] = brazos
+        sh = 10.0 * shimmy(t) * math.sin(2 * math.pi * (t - 120) / 5)
+        p = con_hombros(p, (sube(t) * por_tiempo(ACENTO, t) + sh, 0.0), (sube(t - T) * por_tiempo(ACENTO, t - T) - sh, 0.0))
+        return con_dedos_pie(p, dp["l"], dp["r"])
+
+    return poner_ciclo("Propuesta_IdleFunky2", n, pose)
+
+
 # ================================================================ se duerme / despierta (rubber hose)
 def pelo_(rx, rz=0.0):
     """El pelo doblado rx (+ = las puntas al frente) y rz (+ = hacia su derecha), más en los picos de atrás."""
     return [(rx * (0.6 + 0.08 * k), 0.0, rz * (0.6 + 0.08 * k)) for k in range(8)]
 
 
-def reescalar(poses, fin, escala):
-    """Las mismas poses en `escala` del tiempo (el cuadro 1 se queda): regresa (poses, fin)."""
-    a = lambda f: max(1, int(round(1 + (f - 1) * escala)))
-    out, usados = [], set()
-    for item in poses:
-        f = a(item[0])
-        while f in usados:
-            f += 1
-        usados.add(f)
-        out.append((f,) + tuple(item[1:]))
-    return out, max(a(fin), out[-1][0])
-
-
-def _con_retrasos(fn, lento=False):
-    """Corre fn con retrasos: la cabeza y las manos detrás del cuerpo, los dedos más y el pelo, aparte de la
-    cabeza, todavía más (así sigue al movimiento). Con `lento` (una animación con sueño) los retrasos son más
-    largos y suaves."""
+def _con_retrasos(fn):
+    """Corre fn con retrasos de caricatura: la cabeza 3 cuadros detrás del cuerpo, la mano derecha 2 y la de la
+    flama 4 (los brazos no se mueven en espejo), los dedos y los hombros 4 y el pelo, aparte de la cabeza, 5."""
     viejo_r, viejo_g = dict(RETRASO), {k: list(v) for k, v in GRUPOS.items()}
     try:
-        if lento:
-            RETRASO.update({"cabeza": 4, "manos": 3, "dedos": 5, "pelo": 6})
-        else:
-            RETRASO.update({"cabeza": 3, "manos": 3, "dedos": 4, "pelo": 5})
+        RETRASO.update({"cabeza": 3, "manos": 2, "mano_l": 4, "dedos": 4, "pelo": 5})
         GRUPOS["cabeza"] = [n for n in GRUPOS["cabeza"] if n not in PELO]
         GRUPOS["pelo"] = list(PELO)
+        GRUPOS["manos"] = ["ctl_mano_ik.r"]
+        GRUPOS["mano_l"] = ["ctl_mano_ik.l"]
         return fn()
     finally:
         RETRASO.clear()
         RETRASO.update(viejo_r)
         GRUPOS.clear()
         GRUPOS.update(viejo_g)
+
+
+def poner_toon(poses, fin):
+    """Como poner_animado, pero el retraso de cada grupo nunca pasa de la mitad del tramo a la pose siguiente: con
+    retraso, la llave de una mano podía caer después de la llave exacta que seguía y la mano cruzaba el cuerpo (la
+    de despertar de ayer, cuadros 19 a 30); recortado a un cuadro antes, el grupo atrasado brincaba en un cuadro."""
+    for i, item in enumerate(poses):
+        f, pose = item[0], item[1]
+        aplicar(pose)
+        exacto = i == 0 or f >= fin or (len(item) > 2 and item[2])
+        viejo = dict(RETRASO)
+        if exacto:
+            for k in RETRASO:
+                RETRASO[k] = 0
+        elif i + 1 < len(poses):
+            sig = poses[i + 1][0]
+            for k in RETRASO:
+                RETRASO[k] = max(0, min(RETRASO[k], (sig - f) // 2))
+        llave_grupos(f, fin=fin)
+        RETRASO.update(viejo)
+
+
+def caja_de(pose, pieza):
+    """(mínimo, máximo) en cm de la pieza con la pose puesta."""
+    ad = ARM.animation_data
+    antes, antes_slot = ad.action, ad.action_slot
+    ad.action = None
+    aplicar(pose)
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    vs, _ = _malla(bpy.data.objects[pieza], dg)
+    ad.action = antes
+    if antes is not None:
+        ad.action_slot = antes_slot
+    lo = Vector([min(v[i] for v in vs) * 100 for i in range(3)])
+    hi = Vector([max(v[i] for v in vs) * 100 for i in range(3)])
+    return lo, hi
+
+
+def cabeza_de(pose, hueso):
+    """La cabeza del hueso (cm, armature) con la pose puesta."""
+    ad = ARM.animation_data
+    antes, antes_slot = ad.action, ad.action_slot
+    ad.action = None
+    aplicar(pose)
+    bpy.context.view_layer.update()
+    h = PB[hueso].head.copy()
+    ad.action = antes
+    if antes is not None:
+        ad.action_slot = antes_slot
+    return h
 
 
 def palma_flama_al_frente(R):
@@ -791,12 +931,41 @@ def palma_flama_al_frente(R):
     return p
 
 
-def dormir_entra_rh(fin=300, escala=0.5):
-    """Se duerme, con sueño (Oscar, 2026-12-01: la versión rápida "no me gusta nada… se duerme debe ser lento, el
-    personaje tiene sueño y se va a dormir", parecía drogado; a 300 cuadros "se percibe lenta"). Las poses van
-    contadas sobre 300 cuadros y `escala` las aprieta al rango de las demás (0.5: 150 cuadros, 5 s; la suya, 142): se le va cayendo la cabeza, bosteza
-    estirándose y suelta los brazos; mira el piso, baja con calma hasta sentarse, se recarga en los codos y se
-    acuesta; sube las manos a la panza, cruza los pies y se acomoda.
+PIERNAS = ("Egg_Leg1_L", "Egg_Leg2_L", "Egg_Leg1_R", "Egg_Leg2_R", "Egg_Pelvis")
+
+
+def brazos_en_v(pose, largo=45.0):
+    """Los brazos arriba en V para estirarse, como la referencia de Oscar (2026-12-02): el derecho casi derecho hacia
+    arriba con la muñeca doblada y la palma al cielo, el de la flama más abierto con la palma al frente (la flama
+    queda delante de la mano, lejos de la cabeza). Se miden desde los hombros de esa pose: con la cabeza tan grande y
+    los brazos de 54 cm, las manos quedan a los lados de la cabeza, no encima. Estirarse es con los brazos rectos
+    (Oscar, 2026-12-02: "¡que estire los brazos!"): la mano va más lejos de lo que alcanza el brazo (`largo` > 54) y
+    el codo queda derecho."""
+    hl, hr = cabeza_de(pose, "arm_stretch.l"), cabeza_de(pose, "arm_stretch.r")
+    dr = Vector((-0.44, 0.16, 0.88)).normalized()
+    dl = Vector((0.66, 0.16, 0.73)).normalized()
+    manos = {"r": {"mat": mano_mat(hr + dr * largo, (dr + Vector((0, 0.45, 0))).normalized(), (-1, 0, 0.4))},
+             "l": {"mat": mano_mat(hl + dl * (largo - 3), (dl + Vector((0, 0.35, 0))).normalized(), (0, 1, -0.2))}}
+    p = variar(pose, manos=manos)
+    for lado, afuera in (("r", Vector((-1, 0, 0.2))), ("l", Vector((1, 0, 0.2)))):
+        for _ in range(8):
+            piezas = ("Egg_Arm1_L", "Egg_Arm2_L") if lado == "l" else ("Egg_Arm1_R", "Egg_Arm2_R")
+            if max(_hondura(p, pz, ("Egg_Head", "Egg_Jaw")) for pz in piezas) < -1.0:
+                break
+            M = p[f"mano_{lado}"]["mat"]
+            p = variar(p, manos={lado: {"mat": Matrix.Translation(afuera.normalized() * 2.0) @ M}})
+    return {"r": p["mano_r"], "l": p["mano_l"]}
+
+
+def dormir_entra_toon(fin=218):
+    """Se duerme (Oscar, 2026-12-02: la anterior "se ve speed up": demasiadas acciones y movimientos grandes en 3 a 5
+    cuadros). Pocas acciones a velocidad natural, los movimientos grandes en 10 a 16 cuadros:
+      1-40    le pesa el cuerpo: caen los hombros y se le va la cabeza
+      40-106  el bostezo: toma aire encogiéndose, se estira con los brazos en V (como la referencia de Oscar), se
+              queda estirado, suelta los brazos y se le columpian
+      106-146 mira el piso, las rodillas se le doblan, busca el piso con las manos y cae sentado con un rebote
+      146-179 se recarga en los codos y se tira de espaldas con un rebotito
+      179-218 sube las manos a la panza, cruza los pies y suspira
     Acaba en la pose de dormido de las del sitio (la cobija se calculó sobre ella)."""
     I = capturar(IDLE, 1)
     Id = I["dedos"]
@@ -804,45 +973,42 @@ def dormir_entra_rh(fin=300, escala=0.5):
     S = pose_dormido(I)
     Sm = a_matrices(S)
     Rf = palma_flama_al_frente(R)
-    rel = lambda **k: dedos(Id, "relajada", "relajada", **k)
+    H = con_hombros
+    rel = lambda ajuste=None: dedos(Id, "relajada", "relajada", ajuste)
     poses = [(1, Rf)]
-    # se le va cayendo la cabeza
-    poses.append((22, variar(Rf, cadera_mueve=(0, 0, -1.5), columna=[(4, 0, 0)] * 3, cuello=(3, 0, 0), cabeza=(8, 0, 0),
-                             quijada=3, dedos_=rel(), pelo=pelo_(3))))
-    poses.append((46, variar(Rf, cadera_mueve=(0.8, 0, -2.5), columna=[(6, 0, 1)] * 3, cuello=(7, 0, 0), cabeza=(16, 0, 5),
-                             quijada=5, manos={"l": {"mueve": (0, -1, -1)}, "r": {"mueve": (0, -1, -1)}}, dedos_=rel(),
-                             pelo=pelo_(6, 3))))
-    # bosteza estirándose despacio
-    estira = lambda x, y, z, sube: {"l": {"mat": M_estira("l", x, y, z, sube)}, "r": {"mat": M_estira("r", x, y, z, sube)}}
-    poses.append((98, variar(Rf, cadera_mueve=(0, 0, 1.5), columna=[(-4, 0, 0), (-5, 0, 0), (-4, 0, 0)], cuello=(-10, 0, 0),
-                             cabeza=(-12, 0, 0), quijada=30, manos=estira(56, 6, 100, 0.5),
-                             codos={"l": (42, 40, 88), "r": (-42, 40, 88)}, dedos_=dedos(Id, "estirada", "estirada"),
-                             pelo=pelo_(-6))))
-    poses.append((122, variar(Rf, cadera_mueve=(0, 0, 2), columna=[(-5, 0, 0), (-6, 0, 0), (-5, 0, 0)], cuello=(-12, 0, 0),
-                              cabeza=(-15, 0, 0), quijada=34, manos=estira(60, 9, 104, 0.55),
-                              codos={"l": (42, 44, 90), "r": (-42, 44, 90)}, dedos_=dedos(Id, "estirada", "estirada"),
-                              pelo=pelo_(-8))))
-    # suelta los brazos con un "mmm"
-    poses.append((144, variar(Rf, cadera_mueve=(0, 0, -1.5), columna=[(6, 0, 0)] * 3, cabeza=(8, 0, 0), quijada=5,
-                              dedos_=rel(), pelo=pelo_(6))))
-    poses.append((158, variar(Rf, cadera_mueve=(0, 0, -2), columna=[(7, 0, 0)] * 3, cabeza=(10, 0, -4), quijada=3,
-                              dedos_=rel(), pelo=pelo_(5, -2))))
-    # mira el piso y baja con calma hasta sentarse
-    poses.append((172, variar(Rf, cadera_mueve=(0, 0, -3), columna=[(9, 0, 0)] * 3, cuello=(8, 0, 0), cabeza=(16, 0, 0),
-                              quijada=2, manos={"l": {"mueve": (4, -2, 2)}, "r": {"mueve": (-4, -2, 2)}}, dedos_=rel(),
-                              pelo=pelo_(6))))
-    baja = lambda lado: {"mat": mano_mat(((32 if lado == "l" else -32), 30, 30), ((0.2 if lado == "l" else -0.2), 0.4, -1),
-                                         ((0.3 if lado == "l" else -0.3), 1, 0.2))}
-    poses.append((194, variar(Rf, cadera_mueve=(0, 14, -24), columna=[(4, 0, 0), (2, 0, 0), (1, 0, 0)],
-                              cuello=(8, 0, 0), cabeza=(8, 0, 0), manos={"l": baja("l"), "r": baja("r")},
-                              codos={"l": (45, 40, 50), "r": (-45, 40, 50)},
-                              rodillas={"l": (46, -50, 40), "r": (-46, -50, 40)}, dedos_=dedos(Id, "abierta", "abierta"))))
-    bajando = cuerpo(R, (0, 16, 24), (-12, 0, 0), columna=[(4, 0, 0)] * 3, cuello=(8, 0, 0), cabeza=(4, 0, 0), quijada=3,
-                     manos={"l": M_piso_atras("l", 32), "r": M_piso_atras("r", 32)},
-                     pies={"l": ((16, -22, 5), (0, 8, 0)), "r": ((-16, -22, 5), (0, -8, 0))},
-                     codos={"l": (45, 50, 40), "r": (-45, 50, 40)}, rodillas={"l": (50, -40, 50), "r": (-50, -40, 50)},
-                     dedos_=dedos(Id, "abierta", "abierta"))
-    poses.append((212, mover_pies(apoyar_partes(bajando, partes=("pie_l", "pie_r")), 0.8)))
+    # le pesa el cuerpo: caen los hombros y se le va la cabeza
+    poses.append((16, H(variar(Rf, cadera_mueve=(0, 0, -2), columna=[(4, 0, 1), (5, 0, 1), (4, 0, 1)], cuello=(4, 0, 0),
+                               cabeza=(12, 0, 5), quijada=4, manos={"l": {"mueve": (1, -1, -2)}, "r": {"mueve": (-1, -2, -3)}},
+                               dedos_=rel({("l", "index"): (6, 4, 0), ("r", "pinky"): (4, 0, 0)}), pelo=pelo_(5, 2)),
+                        (-8, 0), (-10, 0))))
+    poses.append((30, H(variar(Rf, cadera_mueve=(0, 0, -3), columna=[(6, 0, 1)] * 3, cuello=(8, 0, 0), cabeza=(22, 0, 7),
+                               quijada=8, manos={"l": {"mueve": (1, -2, -3)}, "r": {"mueve": (-1, -3, -4)}}, dedos_=rel(),
+                               pelo=pelo_(9, 3)), (-11, 0), (-12, 0))))
+    # toma aire encogiéndose (la cabeza sube con el aire)...
+    poses.append((40, H(variar(Rf, cadera_mueve=(0, 1, -5), columna=[(9, 0, 0), (9, 0, 0), (7, 0, 0)], cuello=(2, 0, 0),
+                               cabeza=(6, 0, 0), quijada=6, manos={"l": {"mueve": (0, 5, -1)}, "r": {"mueve": (0, 6, -1)}},
+                               dedos_=dedos(Id, "puno", "puno"), pelo=pelo_(8)), (8, -4), (8, -4))))
+    # ...y se estira con los brazos en V: el pecho abierto, la cabeza ladeada y la boca abierta
+    def estiron(f, k):
+        base = H(variar(Rf, cadera_mueve=(0, 0, 2.5 + 1.0 * k), columna=[(-6 - k, 0, -1), (-7 - k, 0, -1), (-5 - k, 0, -1)],
+                        cuello=(-6, 0, -4), cabeza=(-10 - 2 * k, 0, -12 - 2 * k), quijada=30 + 3 * k, pelo=pelo_(-10, -4)),
+                 (20 + k, 2), (20 + k, 2))
+        return (f, variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 110), "r": (-60, 30, 130)},
+                          dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)})))
+    poses.append(estiron(56, 0))
+    poses.append(estiron(68, 1.5))
+    poses.append(estiron(78, 1))
+    # suelta los brazos: caen y se columpian una vez
+    poses.append((88, H(variar(Rf, cadera_mueve=(0, 0, -3), columna=[(8, 0, 0), (9, 0, 0), (8, 0, 0)], cuello=(6, 0, 0),
+                               cabeza=(12, 0, 0), quijada=8, manos={"l": {"mueve": (4, 5, 2)}, "r": {"mueve": (-4, 6, 2)}},
+                               dedos_=rel(), pelo=pelo_(12)), (-12, 0), (-12, 0))))
+    poses.append((96, H(variar(Rf, cadera_mueve=(0, 0, -2), columna=[(7, 0, 0)] * 3, cuello=(4, 0, 0), cabeza=(12, 0, 0), quijada=4,
+                               manos={"l": {"mueve": (0, -6, 2)}, "r": {"mueve": (0, -7, 2)}}, dedos_=rel(), pelo=pelo_(8)),
+                        (-10, 0), (-10, 0))))
+    # mira el piso
+    poses.append((106, H(variar(Rf, cadera_mueve=(0, 0, -2.5), columna=[(9, 2, 0)] * 3, cuello=(8, 0, 0), cabeza=(22, 6, 6),
+                                quijada=2, dedos_=rel(), pelo=pelo_(8, 3)), (-8, 0), (-8, 0)), True))
+    # las rodillas se le doblan y busca el piso con las manos un poco arriba de donde se apoyan sentado
     sentado = cuerpo(R, (0, 18, 11), (-15, 0, 0), columna=[(4, 0, 0)] * 3, cuello=(6, 0, 0), cabeza=(4, 0, 0), quijada=4,
                      manos={"l": M_piso_atras("l"), "r": M_piso_atras("r")},
                      pies={"l": ((12, -42, 5), (10, 8, 0)), "r": ((-12, -42, 5), (10, -8, 0))},
@@ -850,84 +1016,147 @@ def dormir_entra_rh(fin=300, escala=0.5):
                      dedos_=dedos(Id, "apoyada", "apoyada"))
     sentado = mover_pies(apoyar_partes(sentado), 0.6)
     sm = a_matrices(sentado)
-    poses.append((228, sentado, True))
-    # se recarga en los codos y se acuesta
-    codos = cuerpo(R, (0, 14, 11), (-45, 0, 0), cuello=(14, 0, 0), cabeza=(10, 0, 0), quijada=8,
+    arriba = lambda lado: Matrix.Translation((0, 4, 5)) @ sm[f"mano_{lado}"]["mat"]
+    bajando = cuerpo(R, (0, 16, 24), (-12, 0, 0), columna=[(4, 0, 0)] * 3, cuello=(8, 0, 0), cabeza=(4, 0, 0), quijada=8,
+                     manos={"l": arriba("l"), "r": arriba("r")},
+                     pies={"l": ((16, -22, 5), (0, 8, 0)), "r": ((-16, -22, 5), (0, -8, 0))},
+                     codos={"l": (45, 50, 40), "r": (-45, 50, 40)}, rodillas={"l": (50, -40, 50), "r": (-50, -40, 50)},
+                     dedos_=dedos(Id, "abierta", "abierta"), pelo=pelo_(-6))
+    poses.append((113, H(variar(Rf, cadera_mueve=(0, 4, -9), columna=[(7, 0, 0)] * 3, cuello=(6, 0, 0), cabeza=(14, 3, 3),
+                                quijada=6, manos={"l": {"mueve": (8, 12, 4)}, "r": {"mueve": (-8, 12, 4)}},
+                                rodillas={"l": (40, -50, 36), "r": (-40, -50, 36)}, dedos_=dedos(Id, "abierta", "abierta"),
+                                pelo=pelo_(4)), (-4, 0), (-4, 0)), True))
+    poses.append((121, mover_pies(apoyar_partes(bajando, partes=("pie_l", "pie_r")), 0.8)))
+    # cae sentado: el tronco se sigue de largo, regresa y se queda ladeado
+    poses.append((126, sentado, True))
+    poses.append((131, variar(sm, columna=[(10, 0, 0)] * 3, cabeza=(12, 0, 0), quijada=8, pelo=pelo_(14)), True))
+    poses.append((138, variar(sm, columna=[(-4, 0, 0)] * 3, cabeza=(-5, 0, 0), quijada=4, pelo=pelo_(-6)), True))
+    poses.append((146, variar(sm, columna=[(2, 0, 0)] * 3, cabeza=(7, 0, 8), quijada=6, pelo=pelo_(4, 4)), True))
+    # se recarga en los codos y se tira de espaldas con un rebotito
+    codos = cuerpo(R, (0, 14, 11), (-45, 0, 0), cuello=(14, 0, 0), cabeza=(10, 0, 0), quijada=10,
                    manos={"l": M_piso_atras("l", 46, 26), "r": M_piso_atras("r", 46, 26)},
-                   pies={"l": ((12, -55, 5), (25, 8, 0)), "r": ((-12, -55, 5), (25, -8, 0))},
+                   pies={"l": ((12, -49, 5), (25, 8, 0)), "r": ((-12, -49, 5), (25, -8, 0))},
                    codos={"l": (50, 75, 45), "r": (-50, 75, 45)}, rodillas={"l": (16, -30, 60), "r": (-16, -30, 60)},
                    dedos_=dedos(Id, "apoyada", "apoyada"))
-    poses.append((262, mover_pies(apoyar_partes(codos, holgura_manos=2.4), 1.5), True))
+    codos = mover_pies(apoyar_partes(codos, holgura_manos=2.4), 1.0)
+    poses.append((160, codos, True))
     acost = cuerpo(R, (0, -6, 11), (-80, 0, 0), cuello=(10, 0, 0), cabeza=(10, 0, 0), quijada=10,
                    manos={"l": M_piso_lado("l", 2, 30), "r": M_piso_lado("r", 2, 30)},
                    pies={"l": ((12, -64, 5), (30, 10, 0)), "r": ((-12, -64, 5), (30, -10, 0))},
                    codos={"l": (55, 25, 35), "r": (-55, 25, 35)}, rodillas={"l": (16, -40, 50), "r": (-16, -40, 50)},
                    dedos_=dedos(Id, "relajada", "relajada"))
-    acost = apoyar_partes(acost, holgura_manos=2.4)
+    acost = mover_pies(apoyar_partes(acost, holgura_manos=2.4), 2.0)
     acostm = a_matrices(acost)
-    poses.append((280, acost, True))
-    # las manos a la panza, cruza los pies y se acomoda con un suspiro
-    panza = dedos(Id, "panza", "panza")
-    poses.append((288, variar(acostm, manos={"l": {"mueve": (4, 0, 14)}, "r": {"mueve": (-4, 0, 16)}}, dedos_=panza)))
-    poses.append((292, variar(Sm, quijada=12, manos={"l": {"mueve": (6, -2, 6)}, "r": {"mueve": (-6, 2, 8)}},
-                              pies={"r": {"mueve": (-5, 0, 8)}}, dedos_=panza)))
-    poses.append((297, variar(respira(Sm, Id), quijada=16), True))
+    poses.append((169, acost, True))
+    poses.append((174, variar(acostm, cadera_mueve=(0, 0, 1.5), cabeza=(3, 0, 0),
+                              manos={"l": {"mueve": (1, 0, 4)}, "r": {"mueve": (-1, 0, 4)}},
+                              pies={"l": {"mueve": (0, 0, 5)}, "r": {"mueve": (0, 0, 4)}})))
+    poses.append((179, acost, True))
+    # sube las manos a la panza, cruza los pies y suspira
+    poses.append((189, variar(acostm, manos={"l": {"mueve": (4, 0, 18)}, "r": {"mueve": (-4, 0, 20)}}, dedos_=rel())))
+    poses.append((197, variar(Sm, quijada=12, manos={"l": {"mueve": (7, 0, 9)}, "r": {"mueve": (-7, 0, 12)}},
+                              pies={"r": {"mueve": (-6, 0, 12)}}, dedos_=dedos(Id, "panza", "panza"))))
+    poses.append((204, variar(Sm, quijada=12), True))
+    poses.append((212, variar(respira(Sm, Id), quijada=18), True))
     poses.append((fin, S))
-
-    poses, fin = reescalar(poses, fin, escala)
 
     def hacer():
         act = nueva_accion("Propuesta_DormirEntra", fin)
-        poner_animado(poses, fin)
+        poner_toon(poses, fin)
         return act
     return _con_retrasos(hacer)
 
 
-def dormir_sale_rh(fin=260, escala=0.4):
-    """Despierta, lento (Oscar, 2026-12-01: "cuando se despierta también debe ser lento, que se despierte, se
-    estire un poco"). Contada sobre 260 cuadros y apretada con `escala` al rango de la suya (0.4: 105 cuadros; la
-    suya, 82, y el sitio la pasa a 1.3×): se mueve tantito y voltea, baja las manos de la panza a los lados, se sienta (primero a
-    los codos), se estira sentado con los brazos arriba y un bostezo, recoge los pies y se para con calma. Sale de la pose de dormido y acaba de pie
-    y suelto. (Un estirón acostado con los brazos arriba de la cabeza metía la cabeza y los brazos en el piso.)"""
+def dormir_sale_toon(fin=212):
+    """Despierta (Oscar, 2026-12-02: "cuando se estira más bien parece que está haciendo otra cosa", con su
+    referencia de alguien sentado en la cama con los brazos arriba en V; y "se ve speed up"). Pocas acciones a
+    velocidad natural, los movimientos grandes en 10 a 16 cuadros:
+      1-40    mueve los dedos, voltea, respira hondo y baja las manos a los lados
+      40-72   se sienta: se recarga en los codos y sube hasta quedar sentado con las manos en las piernas
+      72-138  se estira sentado como la referencia: toma aire, sube los brazos en V con el pecho abierto, la cabeza
+              ladeada y un bostezo, se queda estirado y los suelta a las piernas con un suspiro
+      138-212 recoge los pies, se impulsa al frente, sube en cuclillas, se para y da dos pasitos
+    Sale de la pose de dormido y acaba de pie y suelto."""
     I = capturar(IDLE, 1)
     Id = I["dedos"]
     R = relajado(I)
     S = pose_dormido(I)
     Sm = a_matrices(S)
     Rf = palma_flama_al_frente(R)
+    H = con_hombros
+    rel = lambda ajuste=None: dedos(Id, "relajada", "relajada", ajuste)
     poses = [(1, Sm)]
-    # se mueve tantito: los dedos, la cabeza de un lado y del otro, respira hondo
-    poses.append((20, variar(Sm, cabeza=(2, 8, 0), quijada=8,
-                             dedos_=dedos(Id, "panza", "panza", {("r", "index"): (-10, -6, 0), ("l", "pinky"): (-8, 0, 0)})), True))
-    poses.append((40, variar(respira(Sm, Id), cabeza=(2, -8, 0), quijada=10), True))
-    # las manos bajan de la panza a los lados
-    poses.append((60, variar(Sm, quijada=4, manos={"l": {"mat": M_piso_lado("l", 4, 30)}, "r": {"mat": M_piso_lado("r", 4, 30)}},
-                             codos={"l": (55, 25, 35), "r": (-55, 25, 35)}, dedos_=dedos(Id, "relajada", "relajada"))))
-    # se sienta despacio: primero a los codos
+    # mueve los dedos y voltea, respira hondo
+    poses.append((12, variar(Sm, cabeza=(2, 10, 0), quijada=8,
+                             dedos_=dedos(Id, "panza", "panza", {("r", "index"): (-12, -6, 0), ("l", "pinky"): (-10, 0, 0)})), True))
+    poses.append((26, variar(respira(Sm, Id), cuello=(5, 0, 0), cabeza=(-6, -4, 0), quijada=18), True))
+    # las manos bajan a los lados por fuera y descruza los pies
+    Mpr = Sm["pie_r"]["mat"]
+    pies_d = {"l": {"mueve": (3, -3, 0)},
+              "r": {"mat": Matrix.Translation((-15 - Mpr.translation.x, -3, 5 - Mpr.translation.z)) @ Mpr}}
+    poses.append((30, variar(Sm, quijada=10, manos={"l": {"mueve": (2, 0, 9)}, "r": {"mueve": (-2, 0, 10)}}, pies=pies_d,
+                             dedos_=rel()), True))
+    poses.append((35, variar(Sm, quijada=6, manos={"l": {"mat": mano_mat((36, 16, 46), (0.6, -0.3, -0.7), (0, 0, 1))},
+                                                    "r": {"mat": mano_mat((-36, 18, 48), (-0.6, -0.3, -0.7), (0, 0, 1))}},
+                             codos={"l": (60, 30, 30), "r": (-60, 30, 30)}, pies=pies_d, dedos_=rel())))
+    tendido = variar(Sm, quijada=4, manos={"l": {"mat": M_piso_lado("l", 22, 36)}, "r": {"mat": M_piso_lado("r", 22, 36)}},
+                     codos={"l": (55, 70, 40), "r": (-55, 70, 40)}, pies=pies_d, dedos_=rel())
+    tendido = apoyar_partes(tendido, partes=("mano_l", "mano_r"), holgura_manos=2.4)
+    poses.append((41, tendido, True))
+    # se recarga en los codos...
     codos = cuerpo(R, (0, 14, 11), (-45, 0, 0), cuello=(14, 0, 0), cabeza=(10, 0, 0), quijada=4,
                    manos={"l": M_piso_atras("l", 46, 26), "r": M_piso_atras("r", 46, 26)},
-                   pies={"l": ((12, -55, 5), (25, 8, 0)), "r": ((-12, -55, 5), (25, -8, 0))},
+                   pies={"l": ((12, -49, 5), (25, 8, 0)), "r": ((-12, -49, 5), (25, -8, 0))},
                    codos={"l": (50, 75, 45), "r": (-50, 75, 45)}, rodillas={"l": (16, -30, 60), "r": (-16, -30, 60)},
                    dedos_=dedos(Id, "apoyada", "apoyada"))
-    poses.append((82, mover_pies(apoyar_partes(codos, holgura_manos=2.4), 1.5), True))
-    sentado = cuerpo(R, (0, 18, 11), (-15, 0, 0), columna=[(4, 0, 0)] * 3, cuello=(6, 0, 0), cabeza=(4, 0, 0), quijada=2,
-                     manos={"l": M_piso_atras("l"), "r": M_piso_atras("r")},
-                     pies={"l": ((12, -42, 5), (10, 8, 0)), "r": ((-12, -42, 5), (10, -8, 0))},
-                     codos={"l": (45, 50, 30), "r": (-45, 50, 30)}, rodillas={"l": (16, -20, 70), "r": (-16, -20, 70)},
-                     dedos_=dedos(Id, "apoyada", "apoyada"))
-    sentado = mover_pies(apoyar_partes(sentado), 0.6)
-    sm = a_matrices(sentado)
-    poses.append((104, sentado, True))
-    # se estira sentado: los brazos arriba y un bostezo
-    estira = lambda x, y, z, sube: {"l": {"mat": M_estira("l", x, y, z, sube)}, "r": {"mat": M_estira("r", x, y, z, sube)}}
-    poses.append((126, variar(sm, columna=[(-3, 0, 0)] * 3, cuello=(-8, 0, 0), cabeza=(-10, 0, 0), quijada=28,
-                              manos=estira(48, 22, 88, 0.6), codos={"l": (46, 50, 70), "r": (-46, 50, 70)},
-                              dedos_=dedos(Id, "estirada", "estirada"), pelo=pelo_(-6))))
-    poses.append((146, variar(sm, columna=[(-4, 0, 0)] * 3, cuello=(-10, 0, 0), cabeza=(-13, 0, 0), quijada=32,
-                              manos=estira(52, 24, 92, 0.65), codos={"l": (46, 52, 72), "r": (-46, 52, 72)},
-                              dedos_=dedos(Id, "estirada", "estirada"), pelo=pelo_(-8))))
-    poses.append((166, sentado, True))
-    # recoge los pies, abre las manos por fuera de las rodillas, se pone en cuclillas y se para con calma
+    codos = mover_pies(apoyar_partes(codos, holgura_manos=2.4), 0.6)
+    cm = a_matrices(codos)
+    tdm = a_matrices(tendido)
+    medio_mano = lambda lado: Matrix.Translation(((tdm[f"mano_{lado}"]["mat"].translation + cm[f"mano_{lado}"]["mat"].translation) / 2
+                                                   - cm[f"mano_{lado}"]["mat"].translation + Vector((0, 0, 9)))) @ cm[f"mano_{lado}"]["mat"]
+    poses.append((48, variar(cm, cadera_mueve=(0, -3, 1), columna=[(-6, 0, 0)] * 3,
+                             manos={"l": {"mat": medio_mano("l")}, "r": {"mat": medio_mano("r")}}, dedos_=rel()), True))
+    poses.append((55, codos, True))
+    # ...y sube hasta quedar sentado, las manos por fuera a las piernas (la de la flama sobre la rodilla, la palma
+    # hacia abajo y afuera: la flama queda al lado de la pierna)
+    sl = cuerpo(R, (0, 12, 11), (-6, 0, 0), columna=[(3, 0, 0)] * 3, cuello=(4, 0, 0), cabeza=(2, 0, 0), quijada=2,
+                manos={"l": mano_mat((19, -24, 30), (0.15, -1, -0.2), (-0.7, 0, 0.7)),
+                       "r": mano_mat((-17, -16, 30), (-0.15, -1, -0.35), (0, -0.3, 1))},
+                pies={"l": ((12, -46, 5), (10, 8, 0)), "r": ((-12, -46, 5), (10, -8, 0))},
+                codos={"l": (42, 20, 40), "r": (-42, 20, 40)}, rodillas={"l": (16, -20, 70), "r": (-16, -20, 70)},
+                dedos_=rel())
+    sl = mover_pies(apoyar_partes(sl, partes=("cadera", "pie_l", "pie_r")), 0.6)
+    for lado in ("l", "r"):
+        sl = tocar(sl, lado, PIERNAS, (0, 0, -1), lejos=16, holgura=0.6)
+    slm = a_matrices(sl)
+    poses.append((62, variar(slm, columna=[(-2, 0, 0)] * 3, manos={"l": {"mat": mano_mat((34, 4, 34), (0.5, -0.6, -0.5), (-0.7, 0, 0.7))},
+                                                                   "r": {"mat": mano_mat((-34, 4, 34), (-0.5, -0.6, -0.5), (0, 0, 1))}},
+                             dedos_=dedos(Id, "abierta", "abierta"))))
+    poses.append((68, variar(slm, columna=[(5, 0, 0)] * 3, cabeza=(5, 0, 0), pelo=pelo_(8)), True))
+    poses.append((74, slm, True))
+    # se estira como la referencia: toma aire...
+    poses.append((82, H(variar(slm, columna=[(5, 0, 0)] * 3, cabeza=(6, 0, 0), quijada=4, pelo=pelo_(6)), (6, -4), (6, -4))))
+    # ...sube los brazos en V con el pecho abierto, la cabeza ladeada y un bostezo, y se queda estirado
+    def estiron(f, k):
+        base = H(variar(slm, cadera_mueve=(0, 0, 0.5 * k), columna=[(-6 - k, 0, -1), (-7 - k, 0, -1), (-5 - k, 0, -1)],
+                        cuello=(-6, 0, -4), cabeza=(-10 - 2 * k, 0, -12 - 2 * k), quijada=28 + 3 * k, pelo=pelo_(-10, -4)),
+                 (20 + k, 2), (20 + k, 2))
+        return (f, variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 70), "r": (-60, 30, 90)},
+                          dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)})))
+    poses.append(estiron(98, 0))
+    poses.append(estiron(110, 1.5))
+    poses.append(estiron(120, 1))
+    # los suelta: bajan abiertos y caen a las piernas con un suspiro
+    poses.append((129, variar(slm, columna=[(1, 0, 0)] * 3, cabeza=(2, 0, 4), quijada=8,
+                              manos={"l": {"mat": mano_mat((40, 0, 40), (0.5, -0.5, -0.7), (-0.6, 0, 0.8))},
+                                     "r": {"mat": mano_mat((-40, 0, 42), (-0.5, -0.5, -0.7), (0, 0, 1))}},
+                              codos={"l": (60, 40, 50), "r": (-60, 40, 50)}, dedos_=rel(), pelo=pelo_(4, 2))))
+    poses.append((138, H(variar(slm, columna=[(6, 0, 0)] * 3, cabeza=(9, 0, 2), quijada=3, pelo=pelo_(8)), (-8, 0), (-8, 0)), True))
+    # recoge los pies: las manos se abren por fuera y se apoyan atrás
+    poses.append((146, variar(slm, cadera_gira=(-8, 0, 0), rodillas={"l": (40, -30, 60), "r": (-40, -30, 60)},
+                              manos={"l": {"mat": mano_mat((36, 8, 30), (0.85, 0.2, -0.3), (0, 1, 0))},
+                                     "r": {"mat": mano_mat((-36, 8, 30), (-0.85, 0.2, -0.3), (0, 0, 1))}},
+                              pies={"l": {"mueve": (2, 8, 2)}, "r": {"mueve": (-2, 8, 2)}}, dedos_=dedos(Id, "abierta", "abierta")), True))
     recoge = cuerpo(R, (0, 10, 11), (-18, 0, 0), columna=[(2, 0, 0), (2, 0, 0), (0, 0, 0)], cuello=(10, 0, 0), cabeza=(6, 0, 0),
                     manos={"l": M_piso_atras("l", 32, 24), "r": M_piso_atras("r", 32, 24)},
                     pies={"l": ((18, -26, 5), (0, 10, 0)), "r": ((-18, -26, 5), (0, -10, 0))},
@@ -935,40 +1164,45 @@ def dormir_sale_rh(fin=260, escala=0.4):
                     dedos_=dedos(Id, "apoyada", "apoyada"))
     recoge = apoyar_partes(recoge, holgura_manos=2.4)
     rm = a_matrices(recoge)
-    poses.append((212, recoge, True))
+    poses.append((156, recoge, True))
     pies_recoge = {"l": {"mat": rm["pie_l"]["mat"]}, "r": {"mat": rm["pie_r"]["mat"]}}
-    poses.append((218, variar(rm, cadera_mueve=(0, -4, 2),
-                              manos={"l": {"mat": mano_mat((40, -6, 44), (0.5, -0.4, -0.75), (1, 0, 0.2))},
+    # se impulsa al frente con los brazos...
+    poses.append((166, variar(rm, cadera_mueve=(0, -4, 2), columna=[(6, 0, 0)] * 3, cabeza=(6, 0, 0),
+                              manos={"l": {"mat": mano_mat((40, -6, 44), (0.5, -0.4, -0.75), (-1, 0, 0))},
                                      "r": {"mat": mano_mat((-40, -6, 44), (-0.5, -0.4, -0.75), (-1, 0, 0.2))}},
-                              dedos_=dedos(Id, "abierta", "abierta")), True))
+                              dedos_=dedos(Id, "abierta", "abierta"), pelo=pelo_(6)), True))
+    # ...sube en cuclillas sobre los pies, con los brazos al frente para no irse de espaldas...
     al_frente = lambda lado: {"mat": mano_mat(((20 if lado == "l" else -20), -40, 64), ((0.15 if lado == "l" else -0.15), -1, 0.05), (0, 0, 1))}
-    poses.append((226, variar(Rf, cadera_mueve=(0, -16, -14), columna=[(2, 0, 0), (0, 0, 0), (0, 0, 0)], cabeza=(-2, 0, 0),
+    poses.append((177, variar(Rf, cadera_mueve=(0, -16, -14), columna=[(4, 0, 0), (2, 0, 0), (0, 0, 0)], cabeza=(2, 0, 0),
                               manos={"l": al_frente("l"), "r": al_frente("r")}, pies=pies_recoge,
-                              rodillas={"l": (62, -50, 40), "r": (-62, -50, 40)}, dedos_=dedos(Id, "abierta", "abierta")), True))
-    poses.append((234, variar(Rf, cadera_mueve=(0, -8, -6), columna=[(4, 0, 0)] * 3, cabeza=(-2, 0, 0),
-                              pies={"l": {"mat": paso_a(rm, Rf, "l", alto=5, t=0.6)}, "r": pies_recoge["r"]},
-                              dedos_=dedos(Id, "relajada", "abierta"))))
-    poses.append((240, variar(Rf, cadera_mueve=(0, -3, -2), columna=[(1, 0, 0)] * 3, cabeza=(-2, 0, 0),
-                              pies={"r": {"mat": paso_a(rm, Rf, "r", alto=4, t=0.6)}}, dedos_=dedos(Id, "relajada", "relajada"))))
+                              rodillas={"l": (62, -50, 40), "r": (-62, -50, 40)}, dedos_=dedos(Id, "abierta", "abierta"),
+                              pelo=pelo_(4)), True))
+    # ...se para sobre los pies, los brazos bajando...
+    parado = mover_todo(Rf, (0, -18, 0))
+    poses.append((190, variar(parado, cadera_mueve=(0, 0, 1), columna=[(-2, 0, 0)] * 3, cabeza=(-3, 0, 0), pies=pies_recoge,
+                              manos={"l": {"mueve": (4, -3, 3)}, "r": {"mueve": (-4, -3, 3)}}, dedos_=rel(), pelo=pelo_(-4))))
+    # ...y da dos pasitos para quedar donde pisa de pie
+    poses.append((198, variar(mover_todo(Rf, (0, -10, 0)), pies={"l": {"mat": paso_a(rm, Rf, "l", alto=5, t=0.6)}, "r": pies_recoge["r"]},
+                              dedos_=rel())))
+    poses.append((205, variar(mover_todo(Rf, (0, -3, 0)), pies={"l": {"mat": Rf["pie_l"]["mat"]}, "r": {"mat": paso_a(rm, Rf, "r", alto=4, t=0.6)}},
+                              dedos_=rel())))
     poses.append((fin, Rf))
-
-    poses, fin = reescalar(poses, fin, escala)
 
     def hacer():
         act = nueva_accion("Propuesta_DormirSale", fin)
-        poner_animado(poses, fin)
+        poner_toon(poses, fin)
         return act
     return _con_retrasos(hacer)
 
 
 def todo():
-    return [idle_cansado(), idle_funky(), dormir_entra_rh(), dormir_sale_rh(), caminar(), caminar_borracho(), correr()]
+    return [idle_funky2(), dormir_entra_toon(), dormir_sale_toon(), caminar_borracho(), correr()]
 
 
 # ================================================================ revisar
 OBSTACULOS = ("Egg_Leg1_L", "Egg_Leg2_L", "Egg_Leg1_R", "Egg_Leg2_R", "Egg_Pelvis", "Egg_Torax", "Egg_Head", "Egg_Jaw",
               "Egg_Arm1_R", "Egg_Arm2_R", "Egg_Arm2_L", "Egg_Foot_L", "Egg_Foot_R")
-VELOCIDAD = {"Propuesta_IdleFunky": 0.0, "Propuesta_Caminar": 3.4, "Propuesta_CaminarBorracho": 3.4, "Propuesta_Correr": 8.5, "Propuesta_IdleCansado": 0.0,
+VELOCIDAD = {"Propuesta_IdleFunky": 0.0, "Propuesta_IdleFunky2": 0.0, "Propuesta_Caminar": 3.4, "Propuesta_CaminarBorracho": 3.4, "Propuesta_Correr": 8.5, "Propuesta_IdleCansado": 0.0,
              "root|root|Walking": None, "Correr": None, "root|root|Iddle": 0.0}
 
 
@@ -1102,7 +1336,7 @@ def exportar_propuestas():
     exec(compile(open(p, encoding="utf-8").read(), p, "exec"), ns_exp)
     rutas = []
     for accion, archivo in ACCIONES.items():
-        r = ns_exp["exportar"](accion, archivo, carpeta=SALIDA_PROPUESTAS)
+        r = ns_exp["exportar"](accion, archivo, carpeta=CARPETA.get(accion, SALIDA_PROPUESTAS))
         rutas.append(ns_exp["comprimir"](ns_exp["aligerar"](r)))
     return rutas
 
