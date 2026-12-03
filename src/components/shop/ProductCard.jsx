@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useState } from 'react'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag, { textoPremio } from './PriceTag.jsx'
+import PriceTag, { textoPremio, precioFijo } from './PriceTag.jsx'
 import AddButton from './AddButton.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import { clicDeSpa, shopHref } from '../../lib/sectionRouting.js'
 import IconoTinta from '../ui/IconoTinta.jsx'
+import MediaProducto from './MediaProducto.jsx'
+import CintaProducto from './CintaProducto.jsx'
+import { AZUL_CYBORG } from './cyborgAzul.js'
+
+// Skulley Cyborg en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
+const SkulleyCyborg3D = lazy(() => import('./SkulleyCyborg3D.jsx'))
 
 const AUTOPLAY_MS = 2800       // autoplay continuo (en reposo)
 const HOVER_CYCLE_MS = 1400    // más rápido al hover (desktop)
@@ -107,11 +113,18 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
       <div className="shop-card__frame">
         {isSoldOut && <SoldOutTape label={soldOutLabel} />}
 
+        {product.modelo3d && (
+          <Suspense fallback={<div className="absolute inset-0" style={{ background: AZUL_CYBORG }} />}>
+            <SkulleyCyborg3D etiqueta={title} className="z-[1]" reserva={product.cinta ? 52 : 0} />
+          </Suspense>
+        )}
+        <CintaProducto product={product} lang={lang} />
+
         {/* Product images — slideshow apilado, fade por opacity. Todas en DOM
             para que el cambio sea instantáneo; lazy en todas menos la primera.
             `object-contain`, NO cover, y sin zoom al hover (§14.7, §14.2). */}
-        {gallery.map((img, i) => (
-          <img
+        {!product.modelo3d && gallery.map((img, i) => (
+          <MediaProducto
             key={img.url || i}
             src={img.url}
             alt={img.alt || title}
@@ -125,7 +138,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
 
         {/* Flechas del slideshow — visibles al hover. stopPropagation para no
             disparar el click del article (abrir modal). */}
-        {hasMultiple && (
+        {hasMultiple && !product.modelo3d && (
           <>
             <button
               type="button"
@@ -154,7 +167,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
 
         {/* Dots del slideshow — solo si hay > 1 imagen. stopPropagation para
             que no dispare el onClick del article (abrir modal). */}
-        {hasMultiple && (
+        {hasMultiple && !product.modelo3d && (
           <div className={`absolute bottom-3 left-1/2 -translate-x-1/2 z-[5] flex items-center gap-1.5 transition-opacity duration-300 ${hover ? 'opacity-100' : 'opacity-70'}`}>
             {gallery.map((_, i) => (
               <button
@@ -176,7 +189,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
       <footer className="flex items-center justify-between gap-3 mt-auto pt-4">
         <ProductCardPrice product={product} isEn={isEn} />
 
-        <AddButton product={product} lang={lang} onAdd={onAdd} className="shop-card__cta" />
+        <AddButton product={product} lang={lang} onAdd={onAdd} className="shop-card__cta shrink-0" />
       </footer>
     </article>
   )
@@ -190,9 +203,11 @@ function ProductCardPrice({ product, isEn = false }) {
     product.price,
     product.priceOriginal,
   )
-  if (product.premio) return <PriceTag amount={0} gratis={textoPremio(product, isEn ? 'en' : 'es')} />
+  if (product.premio) return <PriceTag className="flex-1" amount={0} gratis={textoPremio(product, isEn ? 'en' : 'es')} />
+  if (product.precioFijo != null) return <PriceTag className="flex-1" amount={0} fijo={precioFijo(product)} />
   return (
     <PriceTag
+      className="flex-1"
       amount={finalPrice}
       struck={hasDiscount ? originalPrice : product.priceOriginal}
       pct={hasDiscount ? pct : 0}

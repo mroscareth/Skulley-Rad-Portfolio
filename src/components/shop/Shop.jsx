@@ -34,6 +34,18 @@ export default function Shop({ initialSlug = null, onSlugChange }) {
     onSlugChange?.(null)
   }
 
+  // Otra parte del sitio abre una ficha (el pedido de la skin Cyborg con el ticket oxidado abre la de sus archivos):
+  // `shop-open-piece` con { slug } o { requires } (el producto que pide ese logro).
+  useEffect(() => {
+    const abrir = (e) => {
+      const d = e?.detail || {}
+      const pieza = products.find((p) => (d.slug && p.handle === d.slug) || (d.requires && p.requires === d.requires))
+      if (pieza) openPiece(pieza)
+    }
+    window.addEventListener('shop-open-piece', abrir)
+    return () => window.removeEventListener('shop-open-piece', abrir)
+  }, [products]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Deep link: la ficha se abre en cuanto llega el catálogo. Atrás/adelante
   // del navegador la cierran o la cambian.
   useEffect(() => {

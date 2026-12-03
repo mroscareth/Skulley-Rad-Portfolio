@@ -13,7 +13,7 @@ import { PANTALLA_MOCHILA } from './mochilaTraductor.js'
 // (CharacterNormalPass solo entinta SkinnedMesh), los fundidos de opacidad y
 // el despiece (Player despieza los nodos Egg_*: por eso se llama Egg_Lentes).
 // Estado (cuáles van puestos) y URLs, en un módulo sin three
-export { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
+export { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
 
 const MATERIALES_LENTES = {
   Lentes_Armazon: { color: 0x121212, roughness: 0.32, metalness: 0 },
@@ -844,7 +844,7 @@ const PIES = /^Egg_Foot_[LR]$/
 // veía el detalle (Oscar): no entran al buffer de normales (CharacterNormalPass).
 const SIN_TINTA_TENIS = ['Tenis_Agujetas', 'Tenis_Metal']
 
-/** Copia de una malla con solo los triángulos cuyo centro cumple `quedan(x, y, z)`. */
+/** Copia de una malla con solo los triángulos cuyo centro cumple `quedan(x, y, z, a)` (a: su primer vértice). */
 function partirMalla(g, quedan) {
   const pos = g.attributes.position
   const idx = g.index
@@ -859,7 +859,7 @@ function partirMalla(g, quedan) {
       const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3
       const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3
       const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3
-      if (!quedan(x, y, z)) continue
+      if (!quedan(x, y, z, a)) continue
       for (const v of [a, b, c]) {
         if (mapa[v] < 0) { mapa[v] = viejos.length; viejos.push(v) }
         nuevo.push(mapa[v])
@@ -1246,4 +1246,132 @@ export function ponerBeanie(escena, gltf) {
 /** Opciones de telaSuelta para el beanie despiezado: simula la copa; el dobladillo y la etiqueta la siguen como piel. */
 export function opcionesTelaBeanie(mesh) {
   return opcionesTela(mesh, 'Beanie_Tejido')
+}
+
+// ---------------------------------------------------------------------------
+// La skin Cyborg (Oscar, 2026-12-02: "tipo robot, inspirado en Terminator"; scripts/skulley-anim/cyborg.py): lo que
+// cambia de forma con ella. Un solo GLB con todo, partido aquí por hueso en cuatro piezas (el despiece tira una por
+// nodo Egg_*): los picos de metal del mohawk (head.x), el ojo robot con su foco rojo (los pesos del ojo izquierdo),
+// el antebrazo mecánico (forearm_stretch.r) y la pinza (hand.r). No son de Customize: se ven con la skin puesta
+// (accesoriosEstado.js, setPropsDeSkin) y esconden lo que reemplazan con `ocultaCon`, como los tenis a los pies: el
+// mohawk, el ojo izquierdo con su pupila y el antebrazo y la mano derechos (la flama va en la izquierda). Los picos
+// van aparte ('cyborgPicos') porque con el beanie se quitan: lo atravesarían. El plateado y el óxido de
+// Cyborg_Metal los pinta el shader de la skin (skinShaders.js, modo 9; materialTakesSkin), igual que en el cuerpo.
+// ---------------------------------------------------------------------------
+
+const MATERIALES_CYBORG = {
+  Cyborg_Metal: { color: 0xa9adb5, roughness: 0.35, metalness: 0 },
+  Cyborg_Oscuro: { color: 0x1c1e23, roughness: 0.5, metalness: 0 },
+  // cromo de caricatura (con metalness 1 y sin reflejo que tomar sale negro)
+  Cyborg_Cromo: { color: 0xd4d8de, roughness: 0.25, metalness: 0 },
+  // el foco del ojo: brilla muy por encima del umbral del bloom
+  Cyborg_Foco: { color: 0x300000, emissive: 0xff1608, emissiveIntensity: 6, roughness: 0.3, metalness: 0 },
+}
+const CYBORG = {
+  id: 'cyborg', malla: 'Egg_Cyborg', materiales: MATERIALES_CYBORG,
+  orden: ['Cyborg_Metal', 'Cyborg_Oscuro', 'Cyborg_Cromo', 'Cyborg_Foco'],
+}
+// En orden de prioridad: el ojo lleva un tercio en head.x (como el ojo de hueso) y va antes que los picos
+const PIEZAS_CYBORG = [
+  { nombre: 'Egg_CyborgOjo', accesorio: 'cyborg', huesos: ['c_eyel', 'c_eye_offsetl'] },
+  { nombre: 'Egg_CyborgPinza', accesorio: 'cyborg', huesos: ['handr'] },
+  { nombre: 'Egg_CyborgBrazo', accesorio: 'cyborg', huesos: ['forearm_stretchr'] },
+  { nombre: 'Egg_CyborgPicos', accesorio: 'cyborgPicos', huesos: ['headx'] },
+]
+// lo que reemplaza: el ojo izquierdo y su pupila, el antebrazo y la mano derechos (piezas de character.glb)
+const TAPA_CYBORG = /^Skull0(44|02)(_1)?$/
+
+/** Las piezas de la skin Cyborg como Egg_CyborgOjo, Egg_CyborgPinza, Egg_CyborgBrazo y Egg_CyborgPicos; lo que
+ *  reemplazan queda marcado para ocultarse con ellas. */
+export function ponerCyborg(escena, gltf) {
+  const llave = '__cyborgPiezas'
+  if (!escena) return []
+  if (escena.userData[llave]) return escena.userData[llave]
+  const [todo] = ponerPrenda(escena, gltf, CYBORG)
+  if (!todo) return []
+  const g = todo.geometry
+  const si = g.attributes.skinIndex, sw = g.attributes.skinWeight
+  const nombres = todo.skeleton.bones.map((b) => b.name)
+  const piezaDe = new Int8Array(si.count).fill(-1)
+  for (let i = 0; i < si.count; i++) {
+    for (let p = 0; p < PIEZAS_CYBORG.length && piezaDe[i] < 0; p++) {
+      for (let c = 0; c < 4; c++) {
+        if (sw.getComponent(i, c) > 1e-4 && PIEZAS_CYBORG[p].huesos.includes(nombres[si.getComponent(i, c)])) { piezaDe[i] = p; break }
+      }
+    }
+  }
+  // El shader de la skin mide el óxido en el espacio del cuerpo ya posado (cm del GLB, adentro de los nodos a
+  // 0.01); estas piezas cuelgan de la raíz de la escena, así que su escala es la inversa de la de una pieza.
+  let escala = 0
+  escena.traverse((o) => {
+    if (escala || !o.isSkinnedMesh || o.userData?.accesorio || !/^Skull/.test(o.name)) return
+    if (o.scale.x > 0) escala = 1 / o.scale.x
+  })
+  for (const m of todo.material) if (m.name === 'Cyborg_Metal') m.userData.skinCharEscala = escala || 100
+  // su reposo en el espacio del cuerpo (ver ponerReposoSkin): ya están en reposo, en el de la escena
+  {
+    const pos = g.attributes.position, n = pos.count, k = escala || 100, rest = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) { rest[i * 3] = pos.getX(i) * k; rest[i * 3 + 1] = pos.getY(i) * k; rest[i * 3 + 2] = pos.getZ(i) * k }
+    g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
+  }
+  const hechos = []
+  PIEZAS_CYBORG.forEach((pz, p) => {
+    const geo = partirMalla(g, (x, y, z, a) => piezaDe[a] === p)
+    if (!geo.index || !geo.index.count) return
+    const sm = new THREE.SkinnedMesh(geo, todo.material)
+    sm.name = pz.nombre
+    sm.userData.accesorio = pz.accesorio
+    sm.frustumCulled = false
+    escena.add(sm)
+    sm.updateMatrixWorld(true)
+    sm.bind(todo.skeleton, new THREE.Matrix4())
+    hechos.push(sm)
+  })
+  escena.remove(todo)
+  g.dispose()
+  escena.traverse((o) => {
+    if (!o.isMesh || o.userData?.accesorio) return
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    if (!TAPA_CYBORG.test(o.name) && !mats.some((m) => /^Hair$/i.test(m?.name || ''))) return
+    const antes = o.userData.ocultaCon
+    const ids = Array.isArray(antes) ? antes : antes ? [antes] : []
+    if (!ids.includes('cyborg')) o.userData.ocultaCon = [...ids, 'cyborg']
+  })
+  escena.userData.__cyborg = hechos
+  escena.userData[llave] = hechos
+  if (import.meta.env.DEV && typeof window !== 'undefined') (window.__cyborgPiezas ||= []).push({ escena, hechos })
+  return hechos
+}
+
+/**
+ * La posición de reposo de cada vértice del cuerpo en el espacio del cuerpo (cm del GLB) como atributo `aSkinRest`,
+ * para lo que la skin pinta pegado a la superficie (el óxido de la Cyborg, skinShaders.js): leído en el cuerpo ya
+ * posado, el patrón resbalaba sobre él al moverse (Oscar, 2026-12-02: "se mueve"). Las piezas de character.glb van
+ * cuantizadas y la escala de cada una viene en sus inverseBindMatrices, así que su reposo es una sola
+ * transformación afín de `position` por pieza: bindMatrixInverse · (hueso · inverso) · bindMatrix, con el esqueleto
+ * en reposo (igual para cualquier hueso de la pieza). Llamar con la escena recién clonada, antes de animarla. Una vez
+ * por geometría: los clones la comparten.
+ */
+export function ponerReposoSkin(escena) {
+  if (!escena) return
+  escena.updateMatrixWorld(true)
+  const R = new THREE.Matrix4()
+  const v = new THREE.Vector3()
+  escena.traverse((o) => {
+    if (!o.isSkinnedMesh || o.userData?.accesorio || !o.skeleton || !o.geometry?.attributes?.position) return
+    const g = o.geometry
+    if (g.attributes.aSkinRest) return
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    if (!mats.some((m) => /^(Head|Hair)$/i.test(m?.name || ''))) return
+    o.skeleton.update()
+    R.fromArray(o.skeleton.boneMatrices, 0).premultiply(o.bindMatrixInverse).multiply(o.bindMatrix)
+    const pos = g.attributes.position
+    const n = pos.count
+    const rest = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(R)
+      rest[i * 3] = v.x; rest[i * 3 + 1] = v.y; rest[i * 3 + 2] = v.z
+    }
+    g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
+  })
 }

@@ -262,6 +262,9 @@ PROPS = {
     "Pua": dict(archivo="pua", piel=False, imagenes=False),
     # la mochila de Argus (mochila.py): sin piel, colgada de spine_03.x; con UV para el shader de su pantalla
     "Mochila": dict(archivo="mochila", piel=False, imagenes=False, uv=True),
+    # las piezas de la skin Cyborg (cyborg.py): picos (head.x), ojo robot (pesos del ojo) y brazo con pinza
+    # (forearm_stretch.r y hand.r); el sitio las parte por hueso y pone el plateado con el shader de la skin
+    "Cyborg": dict(archivo="cyborg", piel=True, imagenes=False),
 }
 SALIDA_PROPS = os.path.join(REPO, "public", "props")
 

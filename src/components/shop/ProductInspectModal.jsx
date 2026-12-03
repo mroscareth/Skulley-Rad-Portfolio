@@ -1,14 +1,20 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import useFocoModal from '../../hooks/useFocoModal.js'
 import { createPortal } from 'react-dom'
-import { findVariantBySelection } from '../../lib/shopProduct.js'
+import { findVariantBySelection, formatAmount } from '../../lib/shopProduct.js'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag, { textoPremio } from './PriceTag.jsx'
+import PriceTag, { textoPremio, precioFijo } from './PriceTag.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import ProductDescription from './ProductDescription.jsx'
 import HelpLink from '../help/HelpLink.jsx'
 import IconoTinta from '../ui/IconoTinta.jsx'
+import MediaProducto from './MediaProducto.jsx'
+import CintaProducto from './CintaProducto.jsx'
+import { AZUL_CYBORG } from './cyborgAzul.js'
+
+// Skulley Cyborg en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
+const SkulleyCyborg3D = React.lazy(() => import('./SkulleyCyborg3D.jsx'))
 
 // Detalle de una pieza. Misma anatomía que la card (DESIGN.md §14.6), en
 // grande: nombre y línea de detalle arriba, descripción, opciones y ficha en
@@ -57,7 +63,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
   const gallery = product?.images?.length ? product.images : (product?.image ? [{ url: product.image, alt: '' }] : [])
   const safeIndex = Math.min(imageIndex, Math.max(0, gallery.length - 1))
   const displayImage = gallery[safeIndex]?.url || ''
-  const hasMultipleImages = gallery.length > 1
+  const hasMultipleImages = gallery.length > 1 && !product?.modelo3d
 
   // Unidades disponibles (stock − lo apartado por checkouts abiertos). null en
   // la variante = sin límite (digitales, impresión bajo demanda).
@@ -90,6 +96,15 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
     returnsLabel: isEn ? 'Returns' : 'Devoluciones',
     returnsPhysical: isEn ? '5 business days after delivery' : '5 días hábiles desde que lo recibes',
     returnsDigital: isEn ? 'Non-refundable' : 'Sin reembolso',
+    // La skin Cyborg: las dos formas de llevársela, cada una con lo que da (Oscar: con el ticket, solo la skin, y
+    // "queda muy confuso" entre los detalles: van aparte, antes de ellos)
+    formasTitulo: isEn ? 'Two ways to get it' : 'Dos formas de llevártela',
+    comprar: isEn ? 'Buy it' : 'Cómprala',
+    comprarV: isEn ? 'The skin in the game, the rigged Blender file with textures and an STL to 3D print Skulley.' : 'La skin en el juego, el archivo de Blender riggeado con texturas y un STL para imprimir a Skulley en 3D.',
+    cambiar: isEn ? 'Trade in an old ticket' : 'Cambia un ticket oxidado',
+    cambiarV: isEn ? 'Just the skin in the game. The files are not included.' : 'Solo la skin en el juego. No incluye los archivos.',
+    gratis: isEn ? 'Free' : 'Gratis',
+    tienesUno: isEn ? 'You have one' : 'Tienes uno',
     qtyLabel: isEn ? 'Quantity' : 'Cantidad',
     addCta: isEn ? 'Add to cart' : 'Agregar al carrito',
     soldOutCta: isEn ? 'Sold out' : 'Agotado',
@@ -197,11 +212,11 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
   const missingOption = product.hasOptions
     ? product.options.find(o => !selectedOptions[o.name])
     : null
-  const bloqueada = product.premio === 'candado' || product.premio === 'tuya'
+  const bloqueada = product.premio === 'candado' || product.premio === 'tuya' || product.premio === 'tuyaSkin'
   const addDisabled = isSoldOut || bloqueada || (product.hasOptions && !activeVariant)
   const ctaLabel = product.premio === 'candado'
     ? tr.candadoCta
-    : product.premio === 'tuya'
+    : product.premio === 'tuya' || product.premio === 'tuyaSkin'
       ? tr.tuyaCta
       : isSoldOut
     ? tr.soldOutCta
@@ -262,17 +277,25 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
         <div className="flex-1 min-h-0 overflow-y-auto modal-scroll grid grid-cols-1 lg:grid-cols-[1.1fr_1fr]">
           {/* Foto. En desktop se queda fija mientras la columna de la derecha
               scrollea, así la pieza no se pierde de vista al elegir. */}
-          <div className="shop-detail__media relative bg-[#150a1d] flex flex-col">
+          <div className="shop-detail__media relative bg-[#150a1d] flex flex-col" style={product.modelo3d ? { background: AZUL_CYBORG } : undefined}>
             <div className="relative h-[46vh] sm:h-[52vh] lg:h-auto lg:flex-1 lg:min-h-0 overflow-hidden">
+              {/* Skulley Cyborg en 3D sobre toda la columna, en su azul (Oscar: "para que toda la parte de la
+                  izquierda se vea con el fondo azul, no como un cuadro"); gira solo y se arrastra */}
+              {product.modelo3d && (
+                <React.Suspense fallback={null}>
+                  <SkulleyCyborg3D principal etiqueta={title} className="z-[1]" reserva={product.cinta ? 68 : 0} />
+                </React.Suspense>
+              )}
+              <CintaProducto product={product} lang={isEn ? 'en' : 'es'} tiles={5} seg={10.5} className="shop-cinta--lg" />
               {/* `object-contain`: aquí se viene a ver la pieza ENTERA antes
                   de comprarla. Recortar es esconder lo que se vende (§14.7). */}
-              <img
+              {!product.modelo3d && <MediaProducto
                 src={displayImage}
                 alt={gallery[safeIndex]?.alt || title}
                 className="absolute inset-0 w-full h-full object-contain p-4 sm:p-6 lg:p-8 z-[1]"
                 draggable={false}
                 key={displayImage}
-              />
+              />}
 
               {hasMultipleImages && (
                 <>
@@ -313,7 +336,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
                     onClick={() => setImageIndex(i)}
                     className="shop-thumb"
                   >
-                    <img src={img.url} alt="" className="w-full h-full object-contain" draggable={false} loading="lazy" />
+                    <MediaProducto src={img.url} alt="" className="w-full h-full object-contain" draggable={false} loading="lazy" />
                   </button>
                 ))}
               </div>
@@ -391,6 +414,21 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
               {/* La ficha informa, no decide: va después de lo que sí decide.
                   Sin "Recuperado" ni "Estatus" — la fecha de alta no ayuda a
                   comprar y el estado ya lo dicen el botón y la cinta. */}
+              {product.reward === 'cyborg' && (
+                <section aria-labelledby="shop-detail-formas">
+                  <h3 id="shop-detail-formas" className="text-sm font-bold text-white mb-1">{tr.formasTitulo}</h3>
+                  <ul>
+                    <FormaRow titulo={tr.comprar} texto={tr.comprarV} precio={product.precioUsd != null ? `${formatAmount(product.precioUsd)} USD` : ''} />
+                    <FormaRow
+                      titulo={tr.cambiar}
+                      texto={tr.cambiarV}
+                      precio={tr.gratis}
+                      nota={product.premio === 'gratisOxidado' ? tr.tienesUno : null}
+                    />
+                  </ul>
+                </section>
+              )}
+
               <section aria-labelledby="shop-detail-specs">
                 <h3 id="shop-detail-specs" className="text-sm font-bold text-white mb-1">{tr.detailsTitle}</h3>
                 <dl>
@@ -419,7 +457,9 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
             <div className="sticky bottom-0 mt-auto bg-[#0d0714] border-t-2 border-white/10 px-5 sm:px-8 lg:px-10 py-4 flex items-center justify-between gap-4">
               <PriceTag
                 size="lg"
+                className="flex-1"
                 gratis={textoPremio(product, isEn ? 'en' : 'es')}
+                fijo={precioFijo(product)}
                 amount={unitFinalPrice * qty}
                 struck={unitStruck ? unitStruck * qty : null}
                 pct={ticketActive ? ticketPct : 0}
@@ -439,6 +479,20 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
       </div>
     </div>,
     document.body
+  )
+}
+
+// Una de las formas de llevarse la skin Cyborg: qué es y qué da a la izquierda, su precio a la derecha
+function FormaRow({ titulo, texto, precio, nota = null }) {
+  return (
+    <li className="flex items-start justify-between gap-4 py-3 border-b border-white/10">
+      <div className="min-w-0">
+        <p className="text-white font-semibold text-sm sm:text-base">{titulo}</p>
+        <p className="text-sm text-white/60 leading-snug mt-1">{texto}</p>
+        {nota && <p className="text-sm text-amarillo font-semibold mt-1">{nota}</p>}
+      </div>
+      <p className="text-white font-semibold text-sm sm:text-base text-right whitespace-nowrap">{precio}</p>
+    </li>
   )
 }
 

@@ -29,7 +29,7 @@ import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { registrarCabeza } from '../../lib/cabezaEnPantalla.js'
 import { instalarPrepaso } from '../../lib/prepasoProfundidad.js'
 import LlamaMano from '../fx/LlamaMano.jsx'
-import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, ponerCyborg, ponerReposoSkin, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
 import { telaDe } from '../../lib/telaProp.js'
 import { crearApartaManos } from '../../lib/apartaManos.js'
 import { armarLentesArticulados, ponerPiezasLentes, BISAGRAS_DE } from '../../lib/lentesArticulados.js'
@@ -877,7 +877,8 @@ function PicarOjos({ modelo, rigRef, escenaRef, fitRef, activoAhora, personaliza
     const rect = gl.domElement.getBoundingClientRect()
     if (!rect.width) return null
     for (const ojo of ojosRef.current) {
-      if (ojo.estado !== 'puesto') continue
+      // el ojo que reemplaza la skin Cyborg (oculto) no se pica
+      if (ojo.estado !== 'puesto' || !ojo.globo.visible) continue
       const r = centroDe(ojo, tmp.c)
       tmp.v.copy(tmp.c).project(camera)
       const sx = rect.left + (tmp.v.x + 1) * 0.5 * rect.width
@@ -1184,6 +1185,11 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
   const beanieGltf = useGLTF(URL_BEANIE, true)
   const lentes3dGltf = useGLTF(URL_LENTES3D, true)
   const mochilaGltf = useGLTF(URL_MOCHILA, true)
+  // Las piezas de la skin Cyborg, solo si es la guardada: aquí la skin no cambia a media visita (el teléfono no la
+  // ofrece y el preloader y la versión simple no tienen Customize), y la primera pantalla del teléfono no paga su
+  // descarga. Sin ella se pide otra vez el de los lentes (ya en caché), que no trae piel: ponerCyborg no pone nada.
+  const urlCyborg = useMemo(() => (readActiveSkinId() === 'cyborg' ? URL_CYBORG : URL_LENTES), [])
+  const cyborgGltf = useGLTF(urlCyborg, true)
   // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
   useFrame(() => tickPantallaMochila())
 
@@ -1192,6 +1198,8 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
     // Los props, en reposo y antes de los materiales: así reciben el mismo
     // toon, la tinta, la sombra y el despiece, y se compilan con todo lo demás
     // (como en Player). Cuáles se ven se decide cada cuadro (ver `propsRef`).
+    // el reposo de cada vértice para el óxido de la Cyborg, solo con ella (la primera pantalla del teléfono no lo paga)
+    if (urlCyborg === URL_CYBORG) try { ponerReposoSkin(clone) } catch (e) { if (import.meta.env.DEV) console.warn('[reposo]', e) }
     try { ponerLentes(clone, lentesGltf) } catch { }
     try { ponerLentes3D(clone, lentes3dGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[lentes3d]', e) }
     try { ponerMochila(clone, mochilaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mochila]', e) }
@@ -1207,6 +1215,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
     try { ponerPantalones(clone, pantalonesGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[pantalones]', e) }
     try { ponerMunequeras(clone, munequerasGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[munequeras]', e) }
     try { ponerBeanie(clone, beanieGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[beanie]', e) }
+    try { ponerCyborg(clone, cyborgGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[cyborg]', e) }
     try {
       clone.updateMatrixWorld(true)
       const raizInv = new THREE.Matrix4().copy(clone.matrixWorld).invert()
@@ -1270,7 +1279,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
       obj.material = Array.isArray(obj.material) ? out : out[0]
     })
     return clone
-  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf])
+  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, cyborgGltf])
 
   // Las manos se apartan de los bóxers sobre la pose de cada cuadro: antes
   // del mixer regresan a lo que él dejó (registrado antes de useAnimations).

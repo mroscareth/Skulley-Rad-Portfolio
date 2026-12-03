@@ -16,12 +16,20 @@ function formatRecoveredDate(raw) {
 
 const pick = (obj, base, lang) => obj?.[`${base}_${lang}`] || obj?.[`${base}_${lang === 'es' ? 'en' : 'es'}`] || ''
 
-export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila = null, alienLlego = false } = {}) {
+export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila = null, alienLlego = false, ticketCyborg = null, logros = null } = {}) {
   // Con el ticket del juego vivo (public/api/game-rewards.php, ticketMochila 'available'), el producto de ese
   // premio sale en 0 y una pieza: el servidor lo vuelve a decidir en el checkout. Sin precio y sin ticket se
   // enseña con candado desde que llega el alien (alienLlego), y ya canjeado ('used'), como tuyo.
   const esPremio = p.reward === 'mochila'
-  const gratis = esPremio && ticketMochila === 'available'
+  // La skin Cyborg (Oscar, 2026-12-02): se vende en 9,999 USD (siempre en USD: `precioFijo`) "or trade for an old
+  // ticket": con el ticket oxidado de la terminal de la Cintiq sale gratis (sin los archivos) y, ya tuya, no se
+  // vuelve a llevar. `requires`: solo se enseña a quien tiene ese logro (los archivos, para quien ya tiene la skin).
+  const esCyborg = p.reward === 'cyborg'
+  const propia = !!(p.unlocks && logros?.has?.(p.unlocks))
+  // ya tuya, la skin no sale: queda un solo producto, el de los archivos (Oscar, 2026-12-02: "solo debe quedar un
+  // solo item, no dos")
+  const oculto = !!(p.requires && !logros?.has?.(p.requires)) || (esCyborg && propia)
+  const gratis = (esPremio && ticketMochila === 'available') || (esCyborg && !propia && ticketCyborg === 'available')
   const priceKey = currency === 'MXN' ? 'price_mxn' : 'price_usd'
   const compareKey = currency === 'MXN' ? 'compare_mxn' : 'compare_usd'
 
@@ -60,11 +68,12 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
   })
 
   const priced = variants.filter(v => v.price > 0 || (gratis && v.availableForSale))
-  const premio = !esPremio ? ''
-    : gratis ? 'gratis'
-      : priced.length ? ''
-        : ticketMochila === 'used' ? 'tuya'
-          : alienLlego ? 'candado' : ''
+  const premio = esCyborg ? (propia ? 'tuyaSkin' : gratis ? 'gratisOxidado' : '')
+    : !esPremio ? ''
+      : gratis ? 'gratis'
+        : priced.length ? ''
+          : ticketMochila === 'used' ? 'tuya'
+            : alienLlego ? 'candado' : ''
   const defaultVariant = variants.find(v => v.availableForSale) || priced[0] || variants[0] || null
 
   let unitsRemaining = 0
@@ -104,14 +113,24 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
     unitsRemaining,
     inStock: variants.some(v => v.availableForSale),
     // Ninguna variante tiene precio en la moneda de la región → no se ofrece ahí.
-    sellableInRegion: priced.length > 0 || !!premio,
+    sellableInRegion: !oculto && (priced.length > 0 || !!premio),
     featured: !!p.featured,
     kind: p.kind,
     digital: p.kind === 'digital' || !!p.unlocks,
     reward: p.reward || '',
     unlocks: p.unlocks || '',
+    requires: p.requires || '',
     gratis,
     premio,
+    // La cinta que corre arriba de la foto (CintaProducto; Oscar: "como un marquee en la parte superior… no en el
+    // precio"): la skin sin ticket, con el ticket, y los archivos para quien ya la tiene
+    cinta: esCyborg ? (gratis ? 'oxidadoTuyo' : 'oxidado') : p.requires === 'skin_cyborg' ? 'skinObtenida' : '',
+    // En lugar de foto, Skulley Cyborg en 3D dando vueltas (SkulleyCyborg3D)
+    modelo3d: esCyborg || p.requires === 'skin_cyborg' ? 'cyborg' : '',
+    // la skin Cyborg se enseña siempre en USD (PriceTag `fijo`)
+    precioFijo: esCyborg && !premio && p.variants?.[0]?.price_usd != null ? Number(p.variants[0].price_usd) : null,
+    // y su precio en USD siempre, para las dos formas de llevársela de su ficha
+    precioUsd: esCyborg && p.variants?.[0]?.price_usd != null ? Number(p.variants[0].price_usd) : null,
     edition: p.edition,
     editionSize: p.edition_size ?? null,
   }

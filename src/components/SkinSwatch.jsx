@@ -131,6 +131,16 @@ void main(){
     col = mix(col, rimC*0.5, pulso*0.5);
     col += rimC * grad * 0.22 + rimC * rimF * 0.55 + rimC * pulso * 0.3;
     col = pow(col, vec3(1.0/2.2));
+  } else if (uMode == 9) {
+    // CYBORG — el cromo de caricatura en bandas, con un reflejo que pasea, y manchas
+    // de óxido (mismo lenguaje que skinShaders modo 9).
+    float ry = uv.y + 0.22*sin(uv.x*2.2 + t*0.6);
+    vec3 met = ry > 0.35 ? vec3(0.74,0.78,0.84) : (ry > -0.02 ? vec3(0.44,0.47,0.53) : (ry > -0.26 ? vec3(0.13,0.14,0.17) : vec3(0.31,0.32,0.35)));
+    float n = vnoise(vec3(uv*2.2, 1.0))*0.55 + vnoise(vec3(uv*5.0 + 3.7, 2.0))*0.3 + vnoise(vec3(uv*12.0 + 9.1, 3.0))*0.15;
+    float ox = step(0.62, n), ori = step(0.59, n) - ox;
+    vec3 cafe = mix(vec3(0.24,0.085,0.03), vec3(0.42,0.16,0.045), step(0.62, vnoise(vec3(uv*9.0 + 17.0, 4.0))));
+    col = mix(mix(met, vec3(0.66,0.27,0.06), ori), cafe, ox);
+    col = pow(col, vec3(1.0/2.2));
   }
   gl_FragColor = vec4(col, 1.0);
 }

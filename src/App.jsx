@@ -114,6 +114,8 @@ const DialogoAlien = lazy(() => import('./components/alien/DialogoAlien.jsx'))
 const importDialogoMadre = () => import('./components/drone/DialogoMadre.jsx')
 const DialogoMadre = lazy(importDialogoMadre)
 const ToastOfrenda = lazy(() => import('./components/ToastOfrenda.jsx'))
+// la terminal de la Cintiq junto a la Renderbox: la contraseña da el ticket oxidado (la skin Cyborg)
+const TerminalCintiq = lazy(() => import('./components/TerminalCintiq.jsx'))
 // La cinemática del final de la ofrenda (lib/cinematicaOfrenda.js)
 const CinematicaOfrenda = lazy(() => import('./components/CinematicaOfrenda.jsx'))
 // Los avisos de las trampas, con la cara del diálogo de M.A.D.R.E.
@@ -203,6 +205,7 @@ import { EVENTO_GANADA, EVENTO_QUEST, comentarProyecto, intentarEntrega, misione
 import { EVENTO_OFRENDAS, TOTAL_OFRENDAS, nivelOfrenda } from './lib/ofrendas.js'
 import { finalVisto, EVENTO_REPETIR } from './lib/cinematicaOfrenda.js'
 import { objetosPorAvisar, yaAvisado } from './lib/ticketMochila.js'
+import { setLogrosTienda } from './lib/logrosTienda.js'
 import { argus } from './lib/argusNpc.js'
 import { alien } from './lib/alienNpc.js'
 import JuegoHUD from './components/JuegoHUD.jsx'
@@ -591,6 +594,8 @@ function SiteApp() {
   }, [achievementsLoaded, achievementSet, questN, unlockAchievement])
   // Los props que se ganan con un logro (los lentes 3D) leen de aquí si ya se ganaron (accesoriosEstado.js)
   useEffect(() => { setLogrosDeProps(achievementSet, achievementsLoaded) }, [achievementSet, achievementsLoaded])
+  // y la tienda (lib/logrosTienda.js): la skin Cyborg ya tuya y los archivos que solo salen con ella
+  useEffect(() => { setLogrosTienda(achievementSet) }, [achievementSet])
   // Lo que se gana en la tienda (la mochila de Argus, gratis con su ticket): el canje recarga la página y su toast
   // sale cuando los logros ya traen el objeto, que lo otorga el servidor al cumplir el pedido (lib/ticketMochila.js)
   useEffect(() => {
@@ -599,10 +604,14 @@ function SiteApp() {
       yaAvisado(logro)
       const meta = ACHIEVEMENTS.find((x) => x.key === logro)
       const titulo = meta ? localizeAchievement(meta, lang).title : ''
+      // una skin (la Cyborg, con el ticket oxidado) se pone en Skins; un objeto, en Props
+      const esSkin = logro.startsWith('skin_')
       gameToast({
-        message: lang === 'es' ? `¡Has obtenido ${titulo}! Póntela en Inventario → Props.` : `You got ${titulo}! Wear it from Inventory → Props.`,
+        message: lang === 'es'
+          ? `¡Has obtenido ${esSkin ? 'la ' : ''}${titulo}! Póntela en Inventario → ${esSkin ? 'Skins' : 'Props'}.`
+          : `You got ${esSkin ? 'the ' : ''}${titulo}! Wear it from Inventory → ${esSkin ? 'Skins' : 'Props'}.`,
         type: 'success',
-        icon: <IconoTinta nombre="mochila" tam={24} />,
+        icon: <IconoTinta nombre={esSkin ? 'playera' : 'mochila'} tam={24} />,
         duration: 6500,
       })
     }
@@ -2618,6 +2627,20 @@ function SiteApp() {
   // empieza a medias, el diálogo se cierra.
   const puedeHablarDron = section === 'home' && homeLanded && !sphereGameActive && !customizeOpen
     && !transitionState.active && !zoidianDialogOpen && !alienDialogOpen && !tutorialOpen
+  // La terminal de la Cintiq (Oscar, 2026-12-02): picar su pantalla (RenderboxClaro, evento terminal-cintiq) la abre con
+  // la home quieta, como las charlas; si algo de eso empieza a medias, se cierra.
+  const [terminalOpen, setTerminalOpen] = useState(false)
+  const puedeTerminal = puedeHablarDron && !dialogoDron && !proyectoRapido && !finalOfrenda
+  const puedeTerminalRef = useRef(false)
+  puedeTerminalRef.current = puedeTerminal
+  useEffect(() => {
+    const abrir = () => { if (puedeTerminalRef.current) setTerminalOpen(true) }
+    window.addEventListener('terminal-cintiq', abrir)
+    return () => window.removeEventListener('terminal-cintiq', abrir)
+  }, [])
+  useEffect(() => {
+    if (terminalOpen && (section !== 'home' || sphereGameActive || customizeOpen || transitionState.active)) setTerminalOpen(false)
+  }, [terminalOpen, section, sphereGameActive, customizeOpen, transitionState.active])
   const abrirDialogoDron = useCallback(() => {
     try { playSfx('click', { volume: 0.8 }) } catch { }
     // si alguien está a media frase en su globo, se completa y la charla abre tras un respiro
@@ -4317,6 +4340,20 @@ function SiteApp() {
         }}
       />
       {/* Ofrenda ganada: el objeto girando y qué hacer con él (sale con la home libre y nadie hablando). */}
+      {terminalOpen && (
+        <Suspense fallback={null}>
+          <TerminalCintiq
+            open={terminalOpen}
+            onClose={() => setTerminalOpen(false)}
+            lang={lang}
+            autenticado={!!userProfile?.isAuthenticated}
+            claim={userProfile?.claimTerminal}
+            ticket={userProfile?.profile?.cyborg_ticket ?? null}
+            skinPropia={achievementSet.has('skin_cyborg')}
+            onTienda={() => window.dispatchEvent(new CustomEvent('navigate-section', { detail: { section: 'section3' } }))}
+          />
+        </Suspense>
+      )}
       {ofrendasGanadas.length > 0 && (
         <Suspense fallback={null}>
           <ToastOfrenda

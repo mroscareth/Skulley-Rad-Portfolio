@@ -2,11 +2,12 @@ import React, { useRef, useState } from 'react'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { usePriceWithDiscount } from '../../lib/usePriceWithDiscount.js'
 import ProductMeta from './ProductMeta.jsx'
-import PriceTag from './PriceTag.jsx'
+import PriceTag, { precioFijo } from './PriceTag.jsx'
 import AddButton from './AddButton.jsx'
 import SoldOutTape from './SoldOutTape.jsx'
 import ProductDescription from './ProductDescription.jsx'
 import { clicDeSpa, shopHref } from '../../lib/sectionRouting.js'
+import MediaProducto from './MediaProducto.jsx'
 
 /**
  * Pieza destacada, arriba de la retícula: una card como las de abajo, más
@@ -104,7 +105,7 @@ export default function FeaturedArtifact({ lang = 'en', onAdd, onInspect }) {
               transformStyle: 'preserve-3d',
             }}
           >
-            <img
+            <MediaProducto
               src={product.image}
               alt={title}
               className="w-full h-full object-contain"
@@ -122,11 +123,13 @@ export default function FeaturedArtifact({ lang = 'en', onAdd, onInspect }) {
         <footer className="shop-featured__foot">
           <PriceTag
             size="lg"
+            className="flex-1"
+            fijo={precioFijo(product)}
             amount={finalPrice}
             struck={hasDiscount ? originalPrice : product.priceOriginal}
             pct={hasDiscount ? pct : 0}
           />
-          <AddButton product={product} lang={lang} onAdd={onAdd} className="min-h-[52px] px-7 text-sm" />
+          <AddButton product={product} lang={lang} onAdd={onAdd} className="shrink-0 min-h-[52px] px-7 text-sm" />
         </footer>
       </article>
     </section>

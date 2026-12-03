@@ -19,6 +19,9 @@ export const URL_BEANIE = `${import.meta.env.BASE_URL}props/beanie.glb?v=8f70b39
 export const URL_LENTES3D = `${import.meta.env.BASE_URL}props/lentes3d.glb?v=40ff4c8f`
 // La mochila de Argus (scripts/skulley-anim/mochila.py). Con su huella: cambiarla al re-exportarla
 export const URL_MOCHILA = `${import.meta.env.BASE_URL}props/mochila.glb?v=d311145f`
+// Las piezas de la skin Cyborg (scripts/skulley-anim/cyborg.py): no son de Customize, las trae la skin. Con su huella:
+// cambiarla al re-exportarlas
+export const URL_CYBORG = `${import.meta.env.BASE_URL}props/cyborg.glb?v=68bbaea4`
 // Clips nuevos del mismo .blend (scripts/skulley-anim/exportar_animaciones.py)
 export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
@@ -154,8 +157,27 @@ function avisar(estado) {
   try { window.dispatchEvent(new CustomEvent(ACCESORIOS_EVENT, { detail: estado })) } catch { }
 }
 
+// Las piezas que trae la skin puesta (la Cyborg: lib/characterSkin.js, activateSkinShader → setPropsDeSkin). No se
+// escogen en Customize: van en el estado como un prop más, así Player, el retrato y el rig las prenden y esconden lo
+// que tapan sin saber de skins. 'cyborg' son el ojo, el antebrazo y la pinza; 'cyborgPicos', los picos del mohawk, que
+// con el beanie se quitan (lo atravesarían).
+let propsDeSkin = null
+function conSkin(estado) {
+  estado.cyborg = propsDeSkin === 'cyborg'
+  estado.cyborgPicos = estado.cyborg && !estado.beanie
+  return estado
+}
+
+/** Las piezas de la skin activa (su `props` en skinRegistry.js, o null); si cambian, avisa como si cambiaran los props. */
+export function setPropsDeSkin(id) {
+  const nuevo = id || null
+  if (nuevo === propsDeSkin) return
+  propsDeSkin = nuevo
+  avisar(getAccesorios())
+}
+
 export function getAccesorios() {
-  return conCandado(guardados())
+  return conSkin(conCandado(guardados()))
 }
 
 /**
@@ -179,7 +201,7 @@ export function setAccesorio(id, prendido) {
   const next = { ...guardados(), [id]: !!prendido }
   if (prendido) for (const otro of SE_EXCLUYEN[id] || []) next[otro] = false
   try { localStorage.setItem(LLAVE, JSON.stringify(next)) } catch { }
-  const visto = conCandado({ ...next })
+  const visto = conSkin(conCandado({ ...next }))
   avisar(visto)
   return visto
 }

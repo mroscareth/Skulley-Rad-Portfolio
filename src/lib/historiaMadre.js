@@ -216,7 +216,7 @@ function rms(x) {
   for (let i = 0; i < x.length; i++) e += x[i] * x[i]
   return Math.sqrt(e / (x.length || 1))
 }
-async function conPreReverb(ctx, buf) {
+export async function conPreReverb(ctx, buf) {
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext
   if (!Off) return buf
   const sr = buf.sampleRate

@@ -34,7 +34,7 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
   const title = isEn ? product.title_en : product.title_es
   const isSoldOut = !product.premio && (!product.inStock || product.unitsRemaining === 0)
   // la mochila de Argus sin su ticket o ya canjeada (lib/shopProduct.js, `premio`): no se agrega
-  const premioCerrado = product.premio === 'candado' || product.premio === 'tuya'
+  const premioCerrado = product.premio === 'candado' || product.premio === 'tuya' || product.premio === 'tuyaSkin'
   const needsChoice = product.hasOptions
 
   const enCarrito = needsChoice ? null : cart.items.find(it => it.variantId === product.defaultVariantId)

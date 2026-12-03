@@ -39,6 +39,7 @@ ponPaletaInferno(paletaInferno())
 const GLSL_FRAG_HEAD = `
 varying vec3 vSkinObjPos;
 varying vec3 vSkinCharPos;
+varying vec3 vSkinRest; // reposo en el espacio del cuerpo (cm), si la malla trae aSkinRest; si no, 0
 uniform float uSkinTime;
 uniform float uSkinMode;
 uniform float uSkinAmount;
@@ -66,6 +67,8 @@ float skinVN(vec3 p){
 }
 // Glow procedural (inferno/slime/poltergeist): color block → emissive block.
 vec3 _skinEmissive = vec3(0.0);
+// Rugosidad que pide la skin por pixel (cyborg: el metal brilla y el óxido no); la usa metalnessmap_fragment.
+float _skinRough = 0.5;
 // Sparkle de 4 picos AFILADOS sobre un plano 2D (se usa en triplanar para el oro
 // → estrellas limpias en cualquier orientación de la malla, sin deformarse).
 // Una por celda, sparsas, con centro jittered cerca del centro de celda (la
@@ -238,7 +241,7 @@ if (uSkinMode > 0.5) {
     float _lv = 4.0;
     _val = floor(clamp(_val, 0.0, 1.0) * _lv + _dith * 0.5) / _lv;
     _skinCol = clamp(_hue * _val, 0.0, 1.0);
-  } else {
+  } else if (uSkinMode < 8.5) {
     // POLTERGEIST — fantasma verdoso (referencia de Oscar: un espectro aguamarina).
     // Monocromo verde y limpio: el banding toon hace la sombra honda y la luz
     // menta. Baja un poco hacia los pies, como fantasma (poco: negros no,
@@ -284,6 +287,48 @@ if (uSkinMode > 0.5) {
     float _emK = (uInPortrait < 0.5) ? 1.3 : 1.0;
     _skinCol = _col;
     _skinEmissive = (_rimC * _grad * 0.22 + _rimC * _rimF * 0.55 + _rimC * _pulso * 0.3) * _emK;
+  } else {
+    // CYBORG — Skulley de metal (Oscar, 2026-12-02: "tipo robot, inspirado en Terminator: plateado, un poco
+    // oxidado de algunas partes"). El plateado es un cromo de caricatura: lo que refleja en bandas duras (la
+    // dirección reflejada en la vista: arriba el cielo claro, una franja oscura de horizonte y abajo el suelo
+    // medio), y el banding toon lo sombrea encima, con rayones finos. El óxido son manchas de filo roto: cuatro
+    // tonos en manchones con grano, picaduras, una orilla naranja que escurre en chorreados y motas sueltas
+    // alrededor (Oscar: "más detallada"). Todo se lee en la posición de REPOSO de cada vértice en el espacio del
+    // cuerpo (vSkinRest, el mismo en las 27 piezas y en las del prop de la skin: por pieza se cortaría en las
+    // uniones): con la del cuerpo ya posado el óxido resbalaba sobre él al moverse (Oscar: "se mueve"). El grano
+    // fino se apaga cuando un pixel ya mide más que él (fwidth), si no tiembla de lejos. Mate: el brillo duro
+    // solo cae en el metal.
+    vec3 _vV = isOrthographic ? vec3(0.0, 0.0, 1.0) : _sV;
+    float _ry = reflect(-_vV, _sN).y;
+    vec3 _met = _ry > 0.5 ? vec3(0.74, 0.78, 0.84)
+              : (_ry > 0.12 ? vec3(0.44, 0.47, 0.53)
+              : (_ry > -0.16 ? vec3(0.13, 0.14, 0.17) : vec3(0.31, 0.32, 0.35)));
+    // sin aSkinRest (las piezas del desarme, sin skinning), cada pieza con su propia posición
+    vec3 _q = dot(vSkinRest, vSkinRest) > 1.0 ? vSkinRest
+            : ((vSkinCharPos.y == 100.0 && vSkinCharPos.x == 0.0) ? vSkinObjPos * 40.0 : vSkinCharPos);
+    float _cmPx = length(fwidth(_q));
+    float _lod1 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 0.9);   // grano de ~1 cm
+    float _lod2 = 1.0 - smoothstep(0.6, 1.4, _cmPx * 2.3);   // grano de ~4 mm
+    float _mancha = skinVN(_q * 0.11) * 0.6 + skinVN(_q * 0.27 + 3.7) * 0.25 + skinVN(_q * 0.62 + 9.1) * 0.15;
+    float _g1 = skinVN(_q * 0.9 + 5.3) - 0.5;
+    float _g2 = skinVN(_q * 2.3 + 11.0) - 0.5;
+    float _ox = _mancha + (1.0 - smoothstep(20.0, 150.0, _q.y)) * 0.03 + _g1 * 0.09 * _lod1 + _g2 * 0.05 * _lod2;
+    float _oxido = step(0.68, _ox);
+    // la orilla naranja, y chorreados que escurren hacia abajo junto a las manchas
+    float _chorro = skinVN(vec3(_q.x * 0.7, _q.y * 0.045, _q.z * 0.7) + 21.0) + _g1 * 0.08 * _lod1;
+    float _orilla = max(step(0.655, _ox) - _oxido, step(0.73, _chorro) * step(0.6, _mancha) * (1.0 - _oxido));
+    float _motas = step(0.84, skinVN(_q * 1.3 + 31.0)) * step(0.58, _mancha) * (1.0 - _oxido) * _lod1;
+    // adentro: café hondo, café, naranja y ocre en manchones con grano, y picaduras
+    float _t = skinVN(_q * 0.45 + 13.0) + _g1 * 0.5 * _lod1 + _g2 * 0.35 * _lod2;
+    vec3 _cafe = _t < 0.36 ? vec3(0.17, 0.06, 0.022)
+               : (_t < 0.52 ? vec3(0.33, 0.12, 0.035)
+               : (_t < 0.68 ? vec3(0.55, 0.23, 0.06) : vec3(0.70, 0.40, 0.13)));
+    _cafe = mix(_cafe, vec3(0.09, 0.035, 0.015), step(0.83, skinVN(_q * 1.6 + 41.0)) * _lod1);
+    // rayones en el metal: curvas de nivel de un ruido estirado a lo alto
+    float _rayon = (1.0 - step(0.016, abs(skinVN(_q * vec3(0.09, 0.55, 0.09) + 51.0) - 0.5))) * _lod1;
+    vec3 _metal = mix(_met, min(_met * 1.35 + 0.06, vec3(1.0)), _rayon * 0.7);
+    _skinCol = mix(mix(_metal, vec3(0.62, 0.26, 0.065), max(_orilla, _motas)), _cafe, _oxido);
+    _skinRough = mix(0.32, 1.0, max(max(_oxido, _orilla), _motas));
   }
   diffuseColor.rgb = mix(diffuseColor.rgb, _skinCol, uSkinAmount);
 }
@@ -327,7 +372,7 @@ let skinForcedColors = null
 export function getSkinForcedColors() { return skinForcedColors }
 
 // Modo del shader de skin activo (0 ninguno, 1 oil, 2 hologram, 3 void, 4 inferno,
-// 5 slime, 6 gold, 7 pixel, 8 poltergeist). Lo lee LlamaMano para el mohawk en llamas.
+// 5 slime, 6 gold, 7 pixel, 8 poltergeist, 9 cyborg). Lo lee LlamaMano para el mohawk en llamas.
 export function getCurrentSkinMode() { return currentMode }
 
 function tick() {
@@ -350,7 +395,7 @@ function ensureTicker() {
 }
 
 // Activa un skin shader globalmente (todos los materiales del personaje).
-// mode: 0 = ninguno (base), 1 oil, 2 hologram, 3 void, 4 inferno, 5 slime, 6 gold, 7 pixel, 8 poltergeist.
+// mode: 0 = ninguno (base), 1 oil, 2 hologram, 3 void, 4 inferno, 5 slime, 6 gold, 7 pixel, 8 poltergeist, 9 cyborg.
 // lineColor: color del outline + ink lines (void = blanco, resto = negro).
 // forcedColors: { eyes, orb } forzados por la skin (void) o null.
 export function setActiveSkinShader(mode = 0, amount = 1, lineColor = [0, 0, 0], forcedColors = null) {
@@ -380,14 +425,17 @@ export function setActiveSkinShader(mode = 0, amount = 1, lineColor = [0, 0, 0],
 // Inyecta el shader de skins en un material (idempotente). Llamar SOLO en los
 // materiales que deben recibir skin (Head/Hair) y ANTES de applyToonBanding.
 // `ligera`: con la skin base se compila sin el bloque (ver `ligeros`).
-export function applyCharacterSkinShader(material, { ligera = false } = {}) {
+// `modoFijo`: el material lleva siempre esa skin, aparte de la activa (el Skulley Cyborg de la tienda, 2026-12-02:
+// enseñarla no le cambia la skin a quien visita). No entra a `liveUniforms`: su `uSkinTime` lo avanza quien lo dibuja
+// (material.userData.__skinUniforms).
+export function applyCharacterSkinShader(material, { ligera = false, modoFijo = 0 } = {}) {
   if (!material || !material.isMaterial) return material
   if (material.userData && material.userData.__skinShaded) return material
 
   // Se pregunta al armar la llave del programa y otra vez al compilarlo: three
   // llama las dos seguidas, así que siempre coinciden.
   const conBloque = () => {
-    if (!ligera) return true
+    if (!ligera || modoFijo) return true
     const forzada = material.userData?.__skinVariante
     return forzada ? forzada === 'lleno' : currentMode > 0
   }
@@ -396,13 +444,16 @@ export function applyCharacterSkinShader(material, { ligera = false } = {}) {
     try { if (typeof prev === 'function') prev(shader, renderer) } catch { }
     if (!conBloque()) return
     shader.uniforms.uSkinTime = { value: 0 }
-    shader.uniforms.uSkinMode = { value: currentMode }
-    shader.uniforms.uSkinAmount = { value: currentAmount }
+    shader.uniforms.uSkinMode = { value: modoFijo || currentMode }
+    shader.uniforms.uSkinAmount = { value: modoFijo ? 1 : currentAmount }
     // El retrato setea __portraitMaterial antes de aplicar el skin shader. Lo
     // usamos para compensar el bloom débil + ACES de la escena (el slime emite
     // más en escena para que su rim florezca, igual que en el retrato).
     shader.uniforms.uInPortrait = { value: (material.userData && material.userData.__portraitMaterial) ? 1.0 : 0.0 }
     shader.uniforms.uIsHair = { value: (material.name && /^Hair$/i.test(material.name)) ? 1.0 : 0.0 }
+    // Las piezas de metal de la skin Cyborg cuelgan de la raíz de la escena y no adentro de los nodos a 0.01:
+    // su escala lleva su posición al mismo espacio del cuerpo (accesorios.js, ponerCyborg)
+    shader.uniforms.uSkinCharEscala = { value: material.userData?.skinCharEscala || 1.0 }
     Object.assign(shader.uniforms, FUEGO_UNIFORMS)
     // Vertex: varying de posición local (rest pose) y la del cuerpo ya posado.
     // `position` va normalizada por pieza (GLB cuantizado), pero las 27 mallas
@@ -410,16 +461,16 @@ export function applyCharacterSkinShader(material, { ligera = false } = {}) {
     // `transformed` queda en un solo espacio para todo Skulley (cm del GLB, con
     // los pies en ~0). Las piezas del desarme ya no llevan skinning: van a
     // media altura.
-    shader.vertexShader = 'varying vec3 vSkinObjPos;\nvarying vec3 vSkinCharPos;\n' + shader.vertexShader
+    shader.vertexShader = 'varying vec3 vSkinObjPos;\nvarying vec3 vSkinCharPos;\nvarying vec3 vSkinRest;\nattribute vec3 aSkinRest;\nuniform float uSkinCharEscala;\n' + shader.vertexShader
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\n\tvSkinObjPos = position;'
+      '#include <begin_vertex>\n\tvSkinObjPos = position;\n\tvSkinRest = aSkinRest;'
     )
     shader.vertexShader = shader.vertexShader.replace(
       '#include <skinning_vertex>',
       `#include <skinning_vertex>
       #ifdef USE_SKINNING
-        vSkinCharPos = transformed;
+        vSkinCharPos = transformed * uSkinCharEscala;
       #else
         vSkinCharPos = vec3(0.0, 100.0, 0.0);
       #endif`
@@ -437,7 +488,9 @@ export function applyCharacterSkinShader(material, { ligera = false } = {}) {
       `#include <metalnessmap_fragment>
       if (uSkinMode > 3.5) {
         metalnessFactor = 0.0;
-        if (uSkinMode > 6.5) {
+        if (uSkinMode > 8.5) {
+          roughnessFactor = _skinRough; // CYBORG: el metal brilla, el óxido no
+        } else if (uSkinMode > 6.5) {
           roughnessFactor = 1.0; // PIXEL y POLTERGEIST: mate total (el especular delataría la superficie lisa)
         } else if (uSkinMode > 5.5) {
           // GOLD: glossy en el RETRATO (lighting controlado → bandas toon nítidas),
@@ -457,9 +510,9 @@ export function applyCharacterSkinShader(material, { ligera = false } = {}) {
       `#include <emissivemap_fragment>
       totalEmissiveRadiance += _skinEmissive * (uSkinMode > 4.5 ? 0.85 : 1.0);`
     )
-    liveUniforms.add(shader.uniforms)
+    if (!modoFijo) liveUniforms.add(shader.uniforms)
     material.userData.__skinUniforms = shader.uniforms
-    ensureTicker()
+    if (!modoFijo) ensureTicker()
   }
 
   const prevKey = typeof material.customProgramCacheKey === 'function'
@@ -470,7 +523,7 @@ export function applyCharacterSkinShader(material, { ligera = false } = {}) {
   material.needsUpdate = true
   if (!material.userData) material.userData = {}
   material.userData.__skinShaded = true
-  if (ligera) ligeros.add(new WeakRef(material))
+  if (ligera && !modoFijo) ligeros.add(new WeakRef(material))
   return material
 }
 
@@ -497,8 +550,9 @@ export function conVarianteDeSkin(lleno, compilar) {
   }
 }
 
-// Nombres de material del GLB que reciben skin (esqueleto/cuerpo + pelo).
-// Excluye Eyes/Pupils/Emisive para conservar el brillo de ojos y el negro plano.
+// Nombres de material del GLB que reciben skin (esqueleto/cuerpo + pelo), más el
+// metal de las piezas de la skin Cyborg (accesorios.js, ponerCyborg: solo se ven
+// con ella). Excluye Eyes/Pupils/Emisive para conservar el brillo de ojos y el negro plano.
 export function materialTakesSkin(material) {
-  return !!(material && material.name && /^(Head|Hair)$/i.test(material.name))
+  return !!(material && material.name && /^(Head|Hair|Cyborg_Metal)$/i.test(material.name))
 }

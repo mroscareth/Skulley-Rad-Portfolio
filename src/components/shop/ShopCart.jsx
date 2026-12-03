@@ -12,6 +12,7 @@ import HelpLink from '../help/HelpLink.jsx'
 import { removeFromCart, avisarCarrito } from '../../lib/addToCart.js'
 import useFocoModal from '../../hooks/useFocoModal.js'
 import { playCarritoAgregar } from '../../lib/carritoSound.js'
+import MediaProducto from './MediaProducto.jsx'
 
 const FOCUS_RING = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#e600ff] focus-visible:outline-offset-2'
 
@@ -173,6 +174,8 @@ export default function ShopCart({
     proceed: isEn ? 'Checkout' : 'Ir a pagar',
     redeem: isEn ? 'Redeem for free' : 'Canjear gratis',
     free: isEn ? 'Free' : 'Gratis',
+    // la skin Cyborg con el ticket oxidado va sin los archivos
+    soloSkin: isEn ? 'Skin only' : 'Solo la skin',
     paused: isEn ? 'Checkout paused' : 'Pagos en pausa',
     signIn: isEn ? 'Sign in to pay' : 'Inicia sesión para pagar',
     digitalNeedsAccount: isEn
@@ -350,7 +353,7 @@ export default function ShopCart({
                     {/* contain, igual que en card y modal: la miniatura tiene
                         que ser reconocible como la pieza que viste (§14.7). */}
                     <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 bg-[#150a1d] rounded-xl overflow-hidden relative">
-                      <img src={itemImage} alt="" className="absolute inset-0 w-full h-full object-contain p-1.5" />
+                      <MediaProducto src={itemImage} alt="" className="absolute inset-0 w-full h-full object-contain p-1.5" />
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col">
                       <div className="flex items-start justify-between gap-2">
@@ -406,7 +409,7 @@ export default function ShopCart({
                             </button>
                           </div>
                         )}
-                        <PriceTag size="sm" amount={unitPrice * it.qty} className="shrink-0" gratis={it.product?.gratis ? { palabra: tr.free } : null} />
+                        <PriceTag size="sm" amount={unitPrice * it.qty} className="shrink-0" gratis={it.product?.gratis ? { palabra: tr.free, nota: it.product?.reward === 'cyborg' ? tr.soloSkin : null } : null} />
                       </div>
                     </div>
                   </li>

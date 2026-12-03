@@ -151,7 +151,7 @@ try {
     $in = implode(',', array_fill(0, count($ids), '?'));
     $rows = Database::fetchAll(
         "SELECT v.*, p.status AS p_status, p.kind, p.title_en, p.title_es, p.options AS p_options,
-                p.images AS p_images, p.archive_id, p.unlocks AS p_unlocks, p.reward AS p_reward
+                p.images AS p_images, p.archive_id, p.unlocks AS p_unlocks, p.reward AS p_reward, p.requires AS p_requires
          FROM shop_variants v
          JOIN shop_products p ON p.id = v.product_id
          WHERE v.id IN ({$in})
@@ -180,6 +180,15 @@ try {
         // se lleva una sola pieza (dos no dan nada más).
         $unlocks = (string)($v['p_unlocks'] ?? '');
         $reward = (string)($v['p_reward'] ?? '');
+        // Solo para quien tiene un logro (los archivos de la skin Cyborg, para quien ya la tiene)
+        $requires = (string)($v['p_requires'] ?? '');
+        if ($requires !== '') {
+            if (!$profile) { $hasDigital = true; continue; }
+            if (!GameRewards::hasAchievement((int)$profile['id'], $requires)) {
+                $problems[] = ['variant_id' => $vid, 'reason' => 'requires', 'available' => 0];
+                continue;
+            }
+        }
         if ($unlocks !== '' || $reward !== '') {
             if (!$profile) {
                 // Que responda login_required (abajo), no no_price.

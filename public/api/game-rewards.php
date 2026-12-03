@@ -1,7 +1,7 @@
 <?php
 /**
- * Premios del juego de esferas que no son descuento: hoy, el ticket de la
- * mochila de Argus.
+ * Premios que no son descuento: el ticket de la mochila de Argus (juego de
+ * esferas) y el ticket oxidado (la terminal de la Cintiq de la Renderbox).
  *
  * Una sola fuente para las reglas; la usan el juego (profile.php, que los
  * otorga y dice el estado), el checkout (shop-checkout.php, que pone la línea
@@ -31,6 +31,20 @@ const GAME_REWARDS = [
         // Logro del objeto: si ya lo tiene, no gana el ticket.
         'unlocks' => 'prop_mochila',
         'name' => 'Ticket de la mochila de Argus',
+    ],
+    // El ticket oxidado (Oscar, 2026-12-02): no se juega, se gana en la terminal de
+    // la Cintiq junto a la Renderbox con la contraseña, que se revela al picar
+    // "The Ethereans" en el About. Deja llevarse gratis la skin Cyborg (el
+    // producto cuyo `reward` es 'cyborg'), sin los archivos: esos se pagan
+    // (Shop::fulfill). Uno por cuenta, para siempre.
+    'cyborg' => [
+        'score' => 0,
+        'requires' => '',
+        'unlocks' => 'skin_cyborg',
+        'name' => 'Ticket oxidado',
+        'source' => 'terminal',
+        // Se compara en minúsculas, solo letras y un espacio entre palabras.
+        'password' => 'long live the etherean empire',
     ],
 ];
 
@@ -67,6 +81,8 @@ final class GameRewards
     {
         $out = [];
         foreach (GAME_REWARDS as $key => $r) {
+            // el oxidado no se gana jugando (la terminal de la Cintiq): no va en los premios del juego
+            if (($r['source'] ?? '') === 'terminal') continue;
             $out[$key] = ['score' => $r['score'], 'name' => $r['name'], 'unlocks' => $r['unlocks']];
         }
         return $out;
@@ -142,6 +158,41 @@ final class GameRewards
         $won = Database::query(
             'INSERT IGNORE INTO game_rewards (profile_id, reward, score, won_at) VALUES (?, ?, ?, ?)',
             [$pid, $reward, $score, date('Y-m-d H:i:s')]
+        )->rowCount() > 0;
+        return $out($won, $won ? null : 'already_has');
+    }
+
+    /** Lo que se escribió, en minúsculas, solo letras y un espacio entre palabras. */
+    public static function normalizarClave(string $s): string
+    {
+        $s = mb_strtolower($s, 'UTF-8');
+        $s = preg_replace('/[^a-z]+/u', ' ', $s) ?? '';
+        return trim(preg_replace('/\s+/', ' ', $s) ?? '');
+    }
+
+    /**
+     * El ticket que se gana con una contraseña (la terminal de la Cintiq).
+     * Devuelve ['kind', 'awarded', 'reason', 'ticket']; `reason` (sin premio):
+     * wrong | already_has | owned.
+     */
+    public static function awardByPassword(string $reward, array $profile, string $password): array
+    {
+        $cfg = GAME_REWARDS[$reward];
+        $pid = (int)$profile['id'];
+        $out = fn(bool $awarded, ?string $reason) => [
+            'kind' => $reward,
+            'awarded' => $awarded,
+            'reason' => $reason,
+            'ticket' => self::status($pid, $reward),
+        ];
+        if (($cfg['source'] ?? '') !== 'terminal' || !hash_equals((string)$cfg['password'], self::normalizarClave($password))) {
+            return $out(false, 'wrong');
+        }
+        if (self::row($pid, $reward)) return $out(false, 'already_has');
+        if (self::hasAchievement($pid, $cfg['unlocks'])) return $out(false, 'owned');
+        $won = Database::query(
+            'INSERT IGNORE INTO game_rewards (profile_id, reward, score, won_at) VALUES (?, ?, 0, ?)',
+            [$pid, $reward, date('Y-m-d H:i:s')]
         )->rowCount() > 0;
         return $out($won, $won ? null : 'already_has');
     }

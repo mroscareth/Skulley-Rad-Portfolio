@@ -130,6 +130,11 @@ try {
             if ($method !== 'POST') Middleware::error('method_not_allowed', 405);
             handleSaveScore();
             break;
+        case 'terminal':
+            // La terminal de la Cintiq: la contraseña da el ticket oxidado (game-rewards.php)
+            if ($method !== 'POST') Middleware::error('method_not_allowed', 405);
+            handleTerminal();
+            break;
         case 'scores':
             handleScores();
             break;
@@ -780,7 +785,27 @@ function formatProfile(array $row): array
         'high_score'     => (int)$row['high_score'],
         // Ticket de la mochila de Argus (game-rewards.php): null | 'available' | 'used'.
         'mochila_ticket' => GameRewards::status((int)$row['id'], 'mochila'),
+        // El ticket oxidado de la terminal (la skin Cyborg), igual.
+        'cyborg_ticket'  => GameRewards::status((int)$row['id'], 'cyborg'),
     ];
+}
+
+/**
+ * La terminal de la Cintiq junto a la Renderbox: con la contraseña ("Long live
+ * the etherean empire", la que se revela en el About) la cuenta gana el ticket
+ * oxidado, que se cambia en la tienda por la skin Cyborg.
+ */
+function handleTerminal(): void
+{
+    if (!Middleware::rateLimit('terminal', 20, 60)) {
+        Middleware::error('rate_limited', 429);
+    }
+    $data = Middleware::getJsonBody();
+    $privyId = PrivyAuth::requirePrivyId();
+    $profile = Database::fetchOne('SELECT * FROM user_profiles WHERE privy_id = ?', [$privyId]);
+    if (!$profile) Middleware::error('profile_not_found', 404);
+    $password = substr((string)($data['password'] ?? ''), 0, 200);
+    Middleware::success(['reward' => GameRewards::awardByPassword('cyborg', $profile, $password)]);
 }
 
 function maskEmail(?string $email): string

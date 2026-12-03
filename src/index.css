@@ -80,6 +80,145 @@
   paint-order: stroke fill;
 }
 
+/* La terminal de la Cintiq junto a la Renderbox (TerminalCintiq): el verde de su pantalla sobre negro, letra
+   monoespaciada (Cascadia Code) y la barra en Doto, como la pantalla de la SR-90 */
+.terminal-cintiq__velo {
+  position: fixed;
+  inset: 0;
+  z-index: 999990;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(10 5 16 / 0.8);
+  animation: terminal-cintiq-velo 0.18s ease-out both;
+}
+.terminal-cintiq {
+  --t-verde: #5dff9a;
+  width: min(44rem, 100%);
+  max-height: min(34rem, 90dvh);
+  display: flex;
+  flex-direction: column;
+  background: #020806;
+  color: var(--t-verde);
+  border: 3px solid #0a0510;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px var(--t-verde), 8px 8px 0 3px #0a0510;
+  font-family: 'Cascadia Code', ui-monospace, monospace;
+  font-size: 15px;
+  line-height: 1.55;
+  overflow: hidden;
+  animation: terminal-cintiq-entra 0.34s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.terminal-cintiq__barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.55rem 0.9rem;
+  background: var(--t-verde);
+  color: #020806;
+  font-family: 'Doto', ui-monospace, monospace;
+  font-weight: 900;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+.terminal-cintiq__cerrar {
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.2rem;
+}
+.terminal-cintiq__cuerpo {
+  padding: 1rem 1.1rem 1.2rem;
+  overflow-y: auto;
+  min-height: 14rem;
+}
+.terminal-cintiq__linea { margin: 0 0 0.35rem; white-space: pre-wrap; }
+.terminal-cintiq__linea--bien { color: #c8ffd9; font-weight: 600; }
+.terminal-cintiq__linea--mal { color: #ff6b6b; }
+.terminal-cintiq__linea--tenue,
+.terminal-cintiq__linea--eco { opacity: 0.6; }
+.terminal-cintiq__prompt { display: flex; align-items: center; gap: 0.6rem; margin-top: 0.4rem; }
+.terminal-cintiq__prompt label { white-space: nowrap; }
+.terminal-cintiq__prompt input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid rgb(93 255 154 / 0.45);
+  color: var(--t-verde);
+  font: inherit;
+  caret-color: var(--t-verde);
+  outline: none;
+  padding: 0.1rem 0;
+}
+.terminal-cintiq__prompt input:focus { border-bottom-color: var(--t-verde); }
+.terminal-cintiq__cursor {
+  display: inline-block;
+  width: 0.6em;
+  height: 1.1em;
+  background: var(--t-verde);
+  vertical-align: -0.18em;
+  animation: terminal-cintiq-cursor 0.9s steps(1) infinite;
+}
+.terminal-cintiq__ticket {
+  width: min(17rem, 70%);
+  margin: 0.9rem auto 0.7rem;
+  animation: terminal-cintiq-ticket 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.terminal-cintiq__acciones { display: flex; flex-wrap: wrap; gap: 0.7rem; margin-top: 0.9rem; }
+.terminal-cintiq__boton {
+  font: inherit;
+  font-weight: 700;
+  padding: 0.45rem 0.95rem;
+  border-radius: 8px;
+  border: 2px solid var(--t-verde);
+  background: var(--t-verde);
+  color: #020806;
+  cursor: pointer;
+}
+.terminal-cintiq__boton--tenue { background: transparent; color: var(--t-verde); }
+.terminal-cintiq__boton:hover { filter: brightness(1.12); }
+.terminal-cintiq__boton:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@keyframes terminal-cintiq-velo { from { opacity: 0; } to { opacity: 1; } }
+@keyframes terminal-cintiq-entra { from { opacity: 0; transform: scale(0.92) translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes terminal-cintiq-cursor { 50% { opacity: 0; } }
+@keyframes terminal-cintiq-ticket { from { opacity: 0; transform: scale(0.6) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .terminal-cintiq, .terminal-cintiq__velo, .terminal-cintiq__ticket { animation: none; }
+}
+
+/* "The Ethereans" se pica (Section2: revela el lema del imperio, la contraseña de la terminal de la Cintiq) */
+.about-copy .ethereans-pica {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+}
+.about-copy .ethereans-pica:hover,
+.about-copy .ethereans-pica:focus-visible {
+  text-decoration-style: solid;
+  outline: none;
+}
+.about-copy .ethereans-lema {
+  display: inline;
+  animation: ethereans-lema-entra 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.about-copy .ethereans-lema--runas {
+  font-family: 'Skulley Glyph Variable', var(--font-display);
+  letter-spacing: 0;
+}
+@keyframes ethereans-lema-entra {
+  from { opacity: 0; filter: blur(2px); }
+  to { opacity: 1; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-copy .ethereans-lema { animation: none; }
+}
 .about-copy a {
   -webkit-text-stroke: 0;
   display: inline-block;
@@ -2075,6 +2214,42 @@ button[aria-disabled="true"]:hover {
   0%   { transform: translateX(0); }
   100% { transform: translateX(-50%); }
 }
+/* La cinta de un producto (CintaProducto: lo del ticket oxidado de la skin Cyborg, Oscar 2026-12-02): la de
+   agotado, recta y corriendo en la orilla de arriba de la foto. Sobresale de los lados y el marco la recorta. */
+.shop-cinta {
+  position: absolute;
+  z-index: 5;
+  left: -2px;
+  right: -2px;
+  top: 14px;
+  height: 36px;
+  overflow: hidden;
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--amarillo) 0,
+    var(--amarillo) 12px,
+    #0a0a0a 12px,
+    #0a0a0a 24px
+  );
+  border-top: 2px solid #0a0a0a;
+  border-bottom: 2px solid #0a0a0a;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+/* la vuelta de -50% tiene que ser media cinta (una de sus dos mitades iguales), no medio marco: si no, brinca */
+.shop-cinta .shop-soldout-tape-inner { width: max-content; }
+.shop-cinta .shop-soldout-tape-text { font-size: 13px; letter-spacing: 0.14em; padding: 0 1rem; }
+.shop-cinta--lg { top: 22px; height: 44px; }
+.shop-cinta--lg .shop-soldout-tape-text { font-size: 15px; letter-spacing: 0.18em; padding: 0 1.25rem; }
+/* Skulley Cyborg en 3D (SkulleyCyborg3D): llena su marco, gira con el dedo de lado y deja pasar el scroll vertical */
+.skulley3d {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 
 /* Entrada de los modales. Se animan los HIJOS, nunca el contenedor: una
    opacity animada en el contenedor (aunque termine en 1, con fill both) lo
@@ -2561,7 +2736,7 @@ body.shop-cart-open > #root {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
   padding-top: 1.25rem;
   border-top: 2px solid rgba(255, 255, 255, 0.1);
 }

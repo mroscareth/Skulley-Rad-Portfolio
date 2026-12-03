@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useAuth } from '../auth/authContext.js'
 import { takeGameToken, peekPendingClaim, clearPendingClaim } from '../lib/gameSession.js'
-import { setTicketMochila } from '../lib/ticketMochila.js'
+import { setTicketMochila, setTicketCyborg } from '../lib/ticketMochila.js'
 
 const API_BASE = `${import.meta.env.BASE_URL}api/profile.php`
 
@@ -16,6 +16,8 @@ export default function useUserProfile() {
   const [profile, setProfile] = useState(null)
   // el ticket de la mochila de Argus (lib/ticketMochila.js): la tienda lo lee para dejarla en 0
   useEffect(() => { setTicketMochila(profile?.mochila_ticket ?? null) }, [profile])
+  // y el oxidado de la terminal de la Cintiq (la skin Cyborg)
+  useEffect(() => { setTicketCyborg(profile?.cyborg_ticket ?? null) }, [profile])
   const [loading, setLoading] = useState(false)
   const syncedRef = useRef(null) // Track which privy_id we've synced
 
@@ -162,12 +164,33 @@ export default function useUserProfile() {
     }
   }, [privyId, authHeaders])
 
+  // La terminal de la Cintiq: con la contraseña, la cuenta gana el ticket oxidado (profile.php?action=terminal).
+  // Regresa { awarded, reason, ticket } o { error }.
+  const claimTerminal = useCallback(async (password) => {
+    if (!privyId) return { error: 'login_required' }
+    try {
+      const res = await fetch(`${API_BASE}?action=terminal`, {
+        method: 'POST',
+        headers: await authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ password }),
+      })
+      const json = await res.json()
+      if (!json.ok || !json.reward) return { error: json.error || 'error' }
+      const r = json.reward
+      setProfile((p) => (p ? { ...p, cyborg_ticket: r.ticket ?? p.cyborg_ticket ?? null } : p))
+      return r
+    } catch {
+      return { error: 'network' }
+    }
+  }, [privyId, authHeaders])
+
   return {
     profile,
     loading,
     privyId,
     saveScore,
     refreshProfile,
+    claimTerminal,
     // Convenience booleans
     hasGoldSkin: profile?.gold_skin ?? false,
     // `golden_ticket` = tiene un ticket de cualquier nivel (Silver o Golden).

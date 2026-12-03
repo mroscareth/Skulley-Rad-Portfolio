@@ -142,14 +142,17 @@ function storeProjectUpload(array $file, int $projectId, bool $isCover): array
     return ['kind' => 'gallery', 'id' => $id, 'path' => $placed['path'], 'type' => $type, 'display_order' => $order, 'stats' => $placed['stats']];
 }
 
-/** Imagen suelta para la tienda (productos, banners) o para Memorias. */
-function storeLooseImage(array $file, string $subdir): array
+/**
+ * Imagen suelta para la tienda (productos, banners) o para Memorias. Con `$allowVideo` (las fotos de un producto,
+ * 2026-12-02: la skin Cyborg animada) también un MP4 o WebM, que se guarda tal cual.
+ */
+function storeLooseImage(array $file, string $subdir, bool $allowVideo = false): array
 {
-    checkUpload($file, false);
+    $type = checkUpload($file, $allowVideo);
     $mime = detectUploadMime($file['tmp_name'], (string) ($file['type'] ?? ''));
     $dir = __DIR__ . '/../uploads/' . $subdir;
-    $placed = placeUpload($file, $dir, time() . '_' . bin2hex(random_bytes(4)) . '.' . getExtensionFromMime($mime), true);
-    return ['path' => $placed['path'], 'type' => 'image', 'stats' => $placed['stats']];
+    $placed = placeUpload($file, $dir, time() . '_' . bin2hex(random_bytes(4)) . '.' . getExtensionFromMime($mime), $type === 'image');
+    return ['path' => $placed['path'], 'type' => $type, 'stats' => $placed['stats']];
 }
 
 /** ¿Alguna galería, portada o producto sigue usando esta ruta? */

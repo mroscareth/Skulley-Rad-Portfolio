@@ -155,6 +155,26 @@ export const SKINS = [
       es: 'Algunas canciones esconden algo a media velocidad.',
     },
   },
+  {
+    // CYBORG (Oscar, 2026-12-02: "tipo robot, inspirado en Terminator"). El cuerpo plateado con óxido es el
+    // shader (modo 9); lo que cambia de forma (los picos de metal del mohawk, el ojo robot con su foco rojo y el
+    // brazo derecho con pinza) son las piezas de `props` (accesorios.js, ponerCyborg), que se ven con la skin.
+    id: 'cyborg',
+    type: 'shader',
+    shaderMode: 9,
+    amount: 1.0,
+    achievementKey: 'skin_cyborg',
+    props: 'cyborg',
+    // el ojo que queda (el derecho) y el orb, editables
+    editableColors: ['eyes', 'orb'],
+    swatch: 'linear-gradient(135deg, #f1f3f7 0%, #a8aeb7 34%, #4f545c 56%, #a8aeb7 66%, #b0501a 82%, #5e260c 100%)',
+    label: { en: 'Cyborg', es: 'Cyborg' },
+    // se gana en la tienda: gratis con el ticket oxidado (la terminal de la Cintiq) o en 9,999 USD
+    hint: {
+      en: 'An old computer keeps something for whoever knows the password.',
+      es: 'Una computadora vieja guarda algo para quien sepa la contraseña.',
+    },
+  },
 ]
 
 export function getSkin(id) {

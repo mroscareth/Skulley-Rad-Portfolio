@@ -346,6 +346,8 @@ function productToDraft(p) {
     // objeto del juego (la mochila de Argus): qué logro otorga y qué ticket lo hace gratis (game-rewards.php)
     unlocks: p?.unlocks || '',
     reward: p?.reward || '',
+    // solo para quien tiene este logro (los archivos de la skin Cyborg: skin_cyborg)
+    requires: p?.requires || '',
     edition: p?.edition || 'open',
     edition_size: numToStr(p?.edition_size),
     featured: !!p?.featured,
@@ -414,6 +416,7 @@ function buildPayload(d) {
     kind: d.kind,
     unlocks: d.unlocks.trim(),
     reward: d.reward,
+    requires: d.requires.trim(),
     edition: d.edition,
     edition_size: d.edition === 'limited' ? toInt(d.edition_size) : null,
     featured: !!d.featured,
@@ -1353,8 +1356,19 @@ function ProductEditor({ initialDraft, isCopy, categories, onClose }) {
                 options={[
                   { value: '', label: 'No' },
                   { value: 'mochila', label: 'Ticket de la mochila' },
+                  { value: 'cyborg', label: 'Ticket oxidado' },
                 ]}
               />
+              <div className="space-y-1.5">
+                <TextField
+                  label="Solo para quien tenga (opcional)"
+                  value={draft.requires}
+                  onChange={(v) => set({ requires: v.toLowerCase().replace(/[^a-z0-9_]/g, '') })}
+                  maxLength={64}
+                  placeholder="skin_cyborg"
+                />
+                <p className="a-help">Un logro; sin él, el producto no sale en la tienda. Los archivos de la skin Cyborg son para quien ya tiene skin_cyborg.</p>
+              </div>
             </div>
           )}
 
@@ -1541,7 +1555,7 @@ function ImagesSection({ images, uploads, onFiles, onRemove, onPatch, onReorder,
         ref={inputRef}
         type="file"
         multiple
-        accept="image/jpeg,image/png,image/webp,image/gif"
+        accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"
         className="hidden"
         onChange={(e) => {
           onFiles(e.target.files)

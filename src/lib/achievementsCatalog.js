@@ -166,6 +166,23 @@ export const ACHIEVEMENTS = [
     },
   },
   {
+    // La skin Cyborg (Oscar, 2026-12-02): la da el servidor al cambiar en la tienda el ticket oxidado (la terminal de
+    // la Cintiq junto a la Renderbox, con la contraseña del About) o al pagarla.
+    key: 'skin_cyborg',
+    source: 'achievement',
+    icon: '🤖',
+    live: true,
+    title: { en: 'Cyborg Skin', es: 'Skin Cyborg' },
+    description: {
+      en: 'Traded the rusty ticket from the old computer for the Cyborg skin: steel, rust, a red eye and a claw.',
+      es: 'Cambiaste el ticket oxidado de la computadora vieja por la skin Cyborg: acero, óxido, un ojo rojo y una pinza.',
+    },
+    hint: {
+      en: 'An old computer keeps something for whoever knows the password.',
+      es: 'Una computadora vieja guarda algo para quien sepa la contraseña.',
+    },
+  },
+  {
     // Desbloquea los lentes 3D en Customize → Props. Lo da App cuando el rayo de
     // la esfera corrupta le pega al drone de M.A.D.R.E. (evento 'madre-quemada').
     key: 'prop_lentes3d',

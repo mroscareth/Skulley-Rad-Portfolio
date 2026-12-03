@@ -5,13 +5,42 @@ import { slugToSection } from '../lib/sectionRouting.js'
 import { sectionColors } from '../lib/appHelpers.js'
 import { runifyElement, revealRunesCanvas, whenRuneFontsReady } from '../lib/runeReveal.js'
 import { irisIdle } from '../lib/irisTransition.js'
+import { decirLema, prepararLema, LEMA_TEXTO } from '../lib/lemaEthereans.js'
 
 // Un enlace del About a una sección del sitio (/contact, /work…) cambia de
 // sección como el menú: el evento navigate-section lo escuchan App (escritorio)
 // y MobileApp (teléfono). Sin esto el navegador recargaba toda la página.
 // Rutas con más camino (/work/arttoys) o con teclas de pestaña nueva siguen
 // siendo un enlace normal.
+// "The Ethereans" en el About (Oscar, 2026-12-02): al picarlo sale junto a él, entre paréntesis, el lema del imperio
+// ("Long live the etherean empire"), que es la contraseña de la terminal de la Cintiq, y M.A.D.R.E. lo dice con su
+// voz (lib/lemaEthereans.js). El lema llega en runas y se vuelve letra. Va en inglés en los dos idiomas: es la
+// contraseña.
+const ETHEREANS = /<(strong|b)>(\s*The Ethereans\s*)<\/\1>/i
+function marcarEthereans(html) {
+  return html.replace(ETHEREANS, '<$1 class="ethereans-pica" role="button" tabindex="0">$2</$1>')
+}
+function revelarLema(pica) {
+  if (!pica.nextElementSibling?.classList?.contains('ethereans-lema')) {
+    const lema = document.createElement('span')
+    lema.className = 'ethereans-lema ethereans-lema--runas'
+    lema.textContent = ` (${LEMA_TEXTO})`
+    pica.after(lema)
+    setTimeout(() => lema.classList.remove('ethereans-lema--runas'), 650)
+  }
+  decirLema()
+}
+function onKeyEthereans(e) {
+  if (e.key !== 'Enter' && e.key !== ' ') return
+  const pica = e.target.closest?.('.ethereans-pica')
+  if (!pica) return
+  e.preventDefault()
+  revelarLema(pica)
+}
+
 function onClickEnlace(e) {
+  const pica = e.target.closest?.('.ethereans-pica')
+  if (pica) { revelarLema(pica); return }
   const a = e.target.closest?.('a[href]')
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
   const href = a.getAttribute('href') || ''
@@ -138,7 +167,7 @@ export default function Section2({ scrollVelocityRef }) {
   // pasa por DOMPurify antes del render para evitar XSS almacenado.
   const items = React.useMemo(() => paragraphs.map(({ key, content }) => ({
     key,
-    html: { __html: /<[a-z][\s\S]*?>/i.test(content) ? sanitizeHtmlNewTab(content) : escapeHtml(content) },
+    html: { __html: /<[a-z][\s\S]*?>/i.test(content) ? marcarEthereans(sanitizeHtmlNewTab(content)) : escapeHtml(content) },
   })), [contentKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const articleRef = React.useRef(null)
   useRunicParagraphs(articleRef, contentKey, contentReadyRef)
@@ -158,7 +187,7 @@ export default function Section2({ scrollVelocityRef }) {
             ? 'Sobre Oscar Moctezuma, diseñador gráfico, ilustrador y artista 3D'
             : 'About Oscar Moctezuma, graphic designer, illustrator and 3D artist'}
         </h1>
-        <article ref={articleRef} className="about-copy space-y-7 copy-xl text-center" onClick={onClickEnlace}>
+        <article ref={articleRef} className="about-copy space-y-7 copy-xl text-center" onClick={onClickEnlace} onKeyDown={onKeyEthereans} onPointerOver={(e) => { if (e.target.closest?.('.ethereans-pica')) prepararLema() }}>
           {items.map(({ key, html }) => <p key={key} dangerouslySetInnerHTML={html} />)}
         </article>
         <div className="h-24" />

@@ -9,6 +9,7 @@ import { readPendingCheckout, clearPendingCheckout } from '../../lib/useShopCart
 import HelpLink from '../help/HelpLink.jsx'
 import { formatPriceWithCurrency } from '../../lib/shopProduct.js'
 import IconoTinta from '../ui/IconoTinta.jsx'
+import MediaProducto from './MediaProducto.jsx'
 
 // Estado de un pedido. Se abre solo cuando la URL trae ?pedido=TOKEN:
 //   - regreso de Stripe tras pagar (success_url),
@@ -204,11 +205,30 @@ export default function OrderStatusModal() {
                 </div>
               )}
 
+              {/* La skin Cyborg con el ticket oxidado va sin archivos: se los ofrecemos desde 100 USD, con un gracias
+                  (Oscar y su hermano, 2026-12-02). El producto de los archivos solo sale con la skin (`requires`). */}
+              {order.reward === 'cyborg' && ['paid', 'delivered'].includes(order.status) && (
+                <div className="flex flex-col gap-3 rounded-xl border-2 border-white/12 p-4">
+                  <p className="text-base leading-relaxed">{tr.cyborgArchivos}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close()
+                      try { window.dispatchEvent(new CustomEvent('shop-open-piece', { detail: { requires: 'skin_cyborg' } })) } catch { }
+                    }}
+                    className="shop-btn shop-btn--primary self-start min-h-[48px] px-6 text-xs gap-2"
+                  >
+                    <IconoTinta nombre="descargar" tam={30} className="flex-shrink-0" />
+                    {tr.cyborgArchivosCta}
+                  </button>
+                </div>
+              )}
+
               <ul className="divide-y divide-white/10 border-y border-white/10">
                 {order.items.map((it) => (
                   <li key={it.id} className="py-3 flex gap-3 items-center">
                     <div className="w-14 h-14 flex-shrink-0 bg-[#150a1d] rounded-lg overflow-hidden relative">
-                      {it.image && <img src={it.image} alt={it.title} className="absolute inset-0 w-full h-full object-contain p-1" />}
+                      {it.image && <MediaProducto src={it.image} alt={it.title} className="absolute inset-0 w-full h-full object-contain p-1" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-bold leading-snug">{it.title} × {it.qty}</div>
@@ -310,6 +330,8 @@ const ES = {
   total: 'Total',
   refunded: 'Reembolsado',
   downloadsInAccount: 'Tus archivos están en Mi cuenta → Descargas. Por seguridad, solo la cuenta con la que compraste puede descargarlos.',
+  cyborgArchivos: 'Te puedes llevar los archivos de Skulley Cyborg (el .blend riggeado con texturas y un STL para imprimirlo en 3D) desde 100 USD, para usarlos como gustes. Gracias por jugar en mi website.',
+  cyborgArchivosCta: 'Ver los archivos',
   downloadsByEmail: 'Para descargar tus archivos, escríbenos a hola@skulleyrad.com con tu número de pedido.',
   goToDownloads: 'Ir a mis descargas',
   loadingTitle: 'Abriendo tu pedido…',
@@ -349,6 +371,8 @@ const EN = {
   total: 'Total',
   refunded: 'Refunded',
   downloadsInAccount: 'Your files are in My account → Downloads. For security, only the account you bought with can download them.',
+  cyborgArchivos: 'You can take the Skulley Cyborg files (the rigged, textured .blend and an STL to 3D print him) from 100 USD, to use however you like. Thanks for playing on my website.',
+  cyborgArchivosCta: 'See the files',
   downloadsByEmail: 'To download your files, email hola@skulleyrad.com with your order number.',
   goToDownloads: 'Go to my downloads',
   loadingTitle: 'Opening your order…',

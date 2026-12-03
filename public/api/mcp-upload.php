@@ -331,7 +331,7 @@ function storeForLink(array $link, array $file): array
         case 'project.cover':
             return storeProjectUpload($file, $id, true);
         case 'product.images': {
-            $r = storeLooseImage($file, 'shop/products');
+            $r = storeLooseImage($file, 'shop/products', true);
             $row = Database::fetchOne('SELECT images FROM shop_products WHERE id = ?', [$id]);
             if (!$row)
                 throw new UploadError('target_gone', 410);

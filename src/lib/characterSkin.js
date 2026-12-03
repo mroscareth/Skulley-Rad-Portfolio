@@ -11,6 +11,7 @@ import {
 } from './skinShaders.js'
 import { paletaInferno, guardarVarianteInferno } from './paletaFuego.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from './characterColors.js'
+import { setPropsDeSkin } from './accesoriosEstado.js'
 
 // La skin activa en cualquier render del personaje, no solo en el juego y el
 // retrato: el preloader de escritorio y los dos personajes del teléfono
@@ -44,6 +45,8 @@ export function activateSkinShader(id) {
   }
   if (skin?.type === 'shader') setActiveSkinShader(skin.shaderMode || 0, skin.amount ?? 1, line, forced)
   else setActiveSkinShader(0, 1, line, forced)
+  // las piezas que trae la skin (la Cyborg): van en el estado de los props
+  setPropsDeSkin(skin?.props || null)
 }
 
 // Cambia las llamas de Inferno y, si es la skin puesta, la vuelve a encender

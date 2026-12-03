@@ -743,7 +743,7 @@ export default function HomeScene({
         <BordeDelMundo playerRef={playerRef} />
         {/* La Renderbox de Oscar en la orilla del claro (home/RenderboxClaro.jsx): zumba con Skulley
             cerca y una patada la apaga o la prende. Su GLB llega aparte y se compila antes de montarse. */}
-        <RenderboxClaro playerRef={playerRef} visible={comoHome} activo={section === 'home' && !customizeActive} />
+        <RenderboxClaro playerRef={playerRef} visible={comoHome} activo={section === 'home' && !customizeActive} puedePicar={puedeHablarDron} />
         {/* Un letrero de neón de doble cara detrás de cada portal con el nombre de la sección en runas,
             que corre y flashea con Skulley cerca (home/LetrerosPortales.jsx; reemplaza a los menhires). */}
         <LetrerosPortales portales={portals} portalMixMap={portalMixMap} visible={comoHome} />

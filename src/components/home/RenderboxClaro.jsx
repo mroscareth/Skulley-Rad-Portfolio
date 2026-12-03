@@ -127,7 +127,7 @@ const _mB = new THREE.Matrix4()
 const _p = new THREE.Vector3()
 const _n = new THREE.Vector3()
 
-export default function RenderboxClaro({ playerRef, visible = true, activo = false }) {
+export default function RenderboxClaro({ playerRef, visible = true, activo = false, puedePicar = false }) {
   const { gl, camera, scene } = useThree()
   const [armado, setArmado] = useState(null)
   const pc = useRef(null)
@@ -193,6 +193,7 @@ export default function RenderboxClaro({ playerRef, visible = true, activo = fal
             malla.material.dispose?.()
             malla.material = materialPantalla()
             p.pantalla = malla.material
+            p.pantallaMalla = malla
           }
         }
       }
@@ -296,11 +297,28 @@ export default function RenderboxClaro({ playerRef, visible = true, activo = fal
     ajustarVentiladores(cercania, Math.max(-0.8, Math.min(0.8, _p.x * 0.8)), rb.rpm)
   })
 
+  // Picar la pantalla de la Cintiq prendida abre la terminal (TerminalCintiq, la abre App si la home está quieta)
+  const sobrePantalla = useRef(false)
+  const enPantalla = (ev) => !!pc.current?.pantallaMalla && ev.object === pc.current.pantallaMalla && renderboxClaro.rb.prendida
+  const cursor = (v) => { sobrePantalla.current = v; try { gl.domElement.style.cursor = v ? 'pointer' : '' } catch { } }
+  const alPasar = (ev) => {
+    const si = puedePicar && enPantalla(ev)
+    if (si) ev.stopPropagation()
+    if (si !== sobrePantalla.current) cursor(si)
+  }
+  const alSalir = () => { if (sobrePantalla.current) cursor(false) }
+  const alPicar = (ev) => {
+    if (!puedePicar || !enPantalla(ev)) return
+    ev.stopPropagation()
+    try { window.dispatchEvent(new CustomEvent('terminal-cintiq')) } catch { }
+  }
+  useEffect(() => { if (!puedePicar && sobrePantalla.current) cursor(false) }, [puedePicar]) // eslint-disable-line react-hooks/exhaustive-deps
+
   if (typeof window !== 'undefined' && import.meta.env.DEV) window.__renderboxClaro = { estado: renderboxClaro, armado, patear: (l = 1) => renderboxClaro.rb.patear(l), limpia: { uDetalle, uMip, uUmbral, uPizarra } }
   // las chispas van montadas desde el principio (en reposo count = 0) para que se compilen con la escena
   return (
     <group visible={visible}>
-      {armado && <primitive object={armado} />}
+      {armado && <primitive object={armado} onPointerMove={alPasar} onPointerOut={alSalir} onClick={alPicar} />}
       <group position={[RENDERBOX_CLARO.x, 0, RENDERBOX_CLARO.z]} rotation={[0, RENDERBOX_CLARO.giro, 0]} scale={RENDERBOX_CLARO.escala}>
         <ChispasGolpe ref={chispas} />
       </group>

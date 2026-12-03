@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import MediaProducto from './MediaProducto.jsx'
 
 // Toast de confirmación al agregar al carrito.
 // Se dispara vía CustomEvent('shop-toast', { detail: { product } }).
@@ -55,7 +56,7 @@ export default function ArchiveToast({ lang = 'en' }) {
           className="flex items-center gap-3 p-2 pr-5 rounded-full border-2 border-white/15 bg-[#0d0714] shop-toast-in"
         >
           {t.image && (
-            <img
+            <MediaProducto
               src={t.image}
               alt=""
               className="w-10 h-10 rounded-full object-cover flex-shrink-0"

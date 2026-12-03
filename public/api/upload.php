@@ -63,10 +63,11 @@ function handleUpload(): void
         // Tienda (banners, productos) y Memorias: imagen suelta, sin proyecto.
         $loose = ['shop-banner' => 'shop/banners', 'shop-product' => 'shop/products', 'blog' => 'blog'];
         if (isset($loose[$context])) {
-            $r = storeLooseImage($file, $loose[$context]);
+            // las fotos de un producto también pueden ser un video corto en loop (la skin Cyborg animada)
+            $r = storeLooseImage($file, $loose[$context], $context === 'shop-product');
             $response = [
                 'message' => 'uploaded',
-                'file' => ['path' => $r['path'], 'file_path' => $r['path'], 'file_type' => 'image'],
+                'file' => ['path' => $r['path'], 'file_path' => $r['path'], 'file_type' => $r['type']],
             ];
             if ($r['stats']) {
                 $response['optimization'] = optimizationSummary($r['stats'], $context === 'blog');

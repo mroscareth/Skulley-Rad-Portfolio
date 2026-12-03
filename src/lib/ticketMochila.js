@@ -69,3 +69,26 @@ export function useTicketMochila() {
   }, [])
   return v
 }
+
+// El ticket oxidado (Oscar, 2026-12-02): se gana en la terminal de la Cintiq junto a la Renderbox con la contraseña
+// que se revela al picar "The Ethereans" en el About, y deja llevarse gratis la skin Cyborg de la tienda (el producto
+// cuyo `reward` es 'cyborg'), sin los archivos. Mismo trato que el de la mochila: lo trae el perfil (`cyborg_ticket`).
+const EVENTO_CYBORG = 'ticket-cyborg-cambio'
+let estadoCyborg = null
+export function getTicketCyborg() { return estadoCyborg }
+export function setTicketCyborg(v) {
+  const n = v === 'available' || v === 'used' ? v : null
+  if (n === estadoCyborg) return
+  estadoCyborg = n
+  try { window.dispatchEvent(new CustomEvent(EVENTO_CYBORG, { detail: n })) } catch { }
+}
+export function useTicketCyborg() {
+  const [v, setV] = useState(estadoCyborg)
+  useEffect(() => {
+    const f = (e) => setV(e.detail ?? null)
+    window.addEventListener(EVENTO_CYBORG, f)
+    setV(estadoCyborg)
+    return () => window.removeEventListener(EVENTO_CYBORG, f)
+  }, [])
+  return v
+}

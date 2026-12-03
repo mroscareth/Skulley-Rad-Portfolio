@@ -52,7 +52,19 @@ $site = SeoShell::siteUrl();
 $title = trim((string) ($piece[$isEs ? 'title_es' : 'title_en'] ?: $piece['title_en']));
 $descHtml = trim((string) ($piece[$isEs ? 'description_es' : 'description_en'] ?: $piece['description_en']));
 $url = SeoShell::localUrl('lost-and-found-shop/' . $piece['slug'], $isEs);
-$images = array_values(array_map(fn($i) => SeoShell::absoluteUrl($i['url']), $piece['images']));
+// Una foto que es video (la skin Cyborg animada, 2026-12-02) no sirve de imagen para buscadores ni redes: va su
+// póster, el mismo nombre en .webp junto a ella, si existe; si no, se salta.
+$images = [];
+foreach ($piece['images'] as $i) {
+    $url = (string)$i['url'];
+    if (preg_match('/\.(mp4|webm)(\?.*)?$/i', $url)) {
+        $poster = preg_replace('/\.(mp4|webm)(\?.*)?$/i', '.webp', $url);
+        $ruta = (string)parse_url($poster, PHP_URL_PATH);
+        if ($ruta !== '' && is_file(__DIR__ . '/../' . ltrim($ruta, '/'))) $images[] = SeoShell::absoluteUrl($poster);
+        continue;
+    }
+    $images[] = SeoShell::absoluteUrl($url);
+}
 
 $desc = SeoShell::plainText($descHtml, 160);
 if ($desc === '') {

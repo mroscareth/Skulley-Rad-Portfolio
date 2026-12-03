@@ -26,7 +26,7 @@ require_once __DIR__ . '/game-tickets.php';
 // Premios que no son descuento (el ticket de la mochila): game-rewards.php.
 require_once __DIR__ . '/game-rewards.php';
 
-const SHOP_SCHEMA_VERSION = '4';
+const SHOP_SCHEMA_VERSION = '5';
 
 const SHOP_PRODUCT_STATUSES = ['draft', 'active', 'archived'];
 const SHOP_PRODUCT_KINDS = ['physical', 'digital'];
@@ -293,6 +293,9 @@ class Shop
             "ALTER TABLE shop_products ADD COLUMN unlocks VARCHAR(64) NOT NULL DEFAULT '' AFTER digital_files",
             "ALTER TABLE shop_products ADD COLUMN reward VARCHAR(32) NOT NULL DEFAULT '' AFTER unlocks",
             "ALTER TABLE shop_orders ADD COLUMN reward VARCHAR(32) NOT NULL DEFAULT '' AFTER golden_ticket",
+            // v5 (2026-12-02): `requires` = logro que hay que tener para comprarlo (los archivos de la skin Cyborg,
+            // desde 100 USD, solo para quien ya tiene la skin)
+            "ALTER TABLE shop_products ADD COLUMN requires VARCHAR(64) NOT NULL DEFAULT '' AFTER reward",
         ] as $sql) {
             try {
                 $pdo->exec($sql);
@@ -769,6 +772,8 @@ class Shop
                 // Objeto virtual: el logro que otorga, y el ticket del juego que lo deja gratis.
                 'unlocks' => (string)($p['unlocks'] ?? ''),
                 'reward' => (string)($p['reward'] ?? ''),
+                // Solo para quien tiene este logro (el sitio lo esconde a los demás y el checkout lo cuida).
+                'requires' => (string)($p['requires'] ?? ''),
                 'weight_g' => (int)$p['weight_g'],
                 'created_at' => $p['created_at'],
                 'variants' => $byProduct[$pid] ?? [],
@@ -1098,7 +1103,17 @@ class Shop
         }
 
         if ((int)$order['has_digital'] === 1) {
-            self::issueDownloads($order, $items);
+            // Lo que se llevó con un ticket va sin archivos (la skin Cyborg con el ticket oxidado: los
+            // archivos se pagan; game-rewards.php)
+            $sinArchivos = [];
+            if ($reward !== '') {
+                foreach (Database::fetchAll(
+                    "SELECT DISTINCT i.product_id FROM shop_order_items i JOIN shop_products p ON p.id = i.product_id
+                     WHERE i.order_id = ? AND p.reward = ?",
+                    [$orderId, $reward]
+                ) as $r) $sinArchivos[(int)$r['product_id']] = true;
+            }
+            self::issueDownloads($order, $items, $sinArchivos);
         }
         return $rewardOk;
     }
@@ -1130,7 +1145,7 @@ class Shop
      * entrega a nadie (las descargas van por enlaces de un uso, ver
      * issueTicket); se conserva porque la columna es única y obligatoria.
      */
-    private static function issueDownloads(array $order, array $items): void
+    private static function issueDownloads(array $order, array $items, array $sinArchivos = []): void
     {
         $max = self::dailyDownloadLimit();
         $expires = null;
@@ -1138,7 +1153,7 @@ class Shop
         foreach ($items as $it) {
             if ($it['kind'] !== 'digital' || $it['product_id'] === null) continue;
             $pid = (int)$it['product_id'];
-            if (isset($seenProducts[$pid])) continue;
+            if (isset($seenProducts[$pid]) || isset($sinArchivos[$pid])) continue;
             $seenProducts[$pid] = true;
             $product = Database::fetchOne('SELECT digital_files FROM shop_products WHERE id = ?', [$pid]);
             foreach (self::jsonDecode($product['digital_files'] ?? null) as $file) {

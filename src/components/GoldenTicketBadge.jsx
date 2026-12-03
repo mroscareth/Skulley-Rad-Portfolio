@@ -109,7 +109,17 @@ const TICKET_PALETTES = {
   silver: { word: 'SILVER', base: '#DCE2EA', shade: '#A3ADBB', shine: '#FFFFFF' },
   // el de la mochila de Argus (public/api/game-rewards.php): en el cian de su pantalla; en el talón, GRATIS
   mochila: { word: 'ARGUS', base: '#3FE0E8', shade: '#14AEB8', shine: '#D9FDFF' },
+  // el oxidado de la terminal de la Cintiq (la skin Cyborg): lámina vieja con manchas de óxido y sin destello
+  oxidado: { word: 'RUSTY', base: '#B8653A', shade: '#86401F', shine: '#E6A77A', oxido: '#5A2610' },
 }
+// las manchas del oxidado, dentro del boleto (cortadas por su silueta)
+const MANCHAS_OXIDO = [
+  'M8 30 C18 20 34 24 36 38 C38 50 22 58 12 52 C4 47 2 38 8 30 Z',
+  'M112 92 C122 84 140 88 142 100 C144 112 128 118 118 113 C108 108 104 99 112 92 Z',
+  'M176 10 C186 6 198 12 196 22 C194 30 182 32 176 26 C171 21 171 13 176 10 Z',
+  'M60 104 C66 100 74 103 73 109 C72 114 64 116 60 112 C57 109 57 106 60 104 Z',
+  'M196 92 C202 88 212 92 211 99 C210 105 201 107 197 103 C193 99 193 95 196 92 Z',
+]
 
 export function GoldenTicketArt(props) {
   return <TicketArt tier="gold" {...props} />
@@ -144,6 +154,7 @@ export function TicketArt({ tier = 'gold', pct = 35, className = '', label, talo
         <rect x="158" width="62" height="120" fill={INK} opacity="0.1" />
         {/* Brillo: franja dura arriba, como el rim del personaje. */}
         <path d="M18 18 Q70 9 132 12" stroke={p.shine} strokeWidth="6" strokeLinecap="round" fill="none" />
+        {p.oxido && MANCHAS_OXIDO.map((d, i) => <path key={i} d={d} fill={p.oxido} opacity={i % 2 ? 0.85 : 0.7} />)}
       </g>
       {/* Marco interior, grabado */}
       <rect x="16" y="16" width="130" height="88" rx="8" fill="none" stroke={INK} strokeWidth="2" opacity="0.35" />
@@ -164,8 +175,8 @@ export function TicketArt({ tier = 'gold', pct = 35, className = '', label, talo
       >
         {talon || `${pct}%`}
       </text>
-      {/* Destello toon */}
-      <path d={SPARKLE} transform="translate(144 22)" fill="#fff" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />
+      {/* Destello toon (el oxidado ya no brilla) */}
+      {!p.oxido && <path d={SPARKLE} transform="translate(144 22)" fill="#fff" stroke={INK} strokeWidth="2.5" strokeLinejoin="round" />}
     </svg>
   )
 }
