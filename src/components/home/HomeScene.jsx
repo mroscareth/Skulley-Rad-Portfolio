@@ -72,9 +72,12 @@ const compilarComposerHome = (gl, camera, target) => compilarComposer(gl, camera
 // ya estrenados va en la tanda que toque. Y no se dibuja hasta que sus programas terminaron de compilar
 // (`isReady`, que pregunta sin esperar): si compileAsync se rindió antes (su tope), el primer uso esperaba la
 // compilación ahí mismo, congelado (medido: más de 1 s por tanda de 4 programas). Esperando cuadro por cuadro, el
-// preloader sigue moviéndose; cada tanda espera a lo más `ESPERA_TANDA_MS`.
+// preloader sigue moviéndose; cada tanda espera a lo más `ESPERA_TANDA_MS` y todas juntas `ESPERA_TOTAL_MS`:
+// la entrada directa a /world sale a los 12 s aunque el warm-up no haya acabado y Entrar lo cancela, y lo que no se
+// estrenó aquí se estrenaría a media caída. Pasado el tope siguen como antes (esperando ahí, pero repartidas).
 const PROGRAMAS_POR_TANDA = 4
-const ESPERA_TANDA_MS = 6000
+const ESPERA_TANDA_MS = 1500
+const ESPERA_TOTAL_MS = 3000
 async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado) {
   const objetos = []
   scene.traverse((o) => {
@@ -98,10 +101,11 @@ async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado)
   cortes.push(objetos.length)
   if (cortes.length < 3) return
   const listo = (p) => { try { return typeof p?.isReady !== 'function' || p.isReady() } catch { return true } }
+  const tope = performance.now() + ESPERA_TOTAL_MS
   for (let t = 0; t < cortes.length - 1; t += 1) {
     if (cancelado()) return
     const desde = performance.now()
-    while (!programas[t].every(listo) && performance.now() - desde < ESPERA_TANDA_MS) {
+    while (!programas[t].every(listo) && performance.now() - desde < ESPERA_TANDA_MS && performance.now() < tope) {
       await siguiente()
       if (cancelado()) return
     }
