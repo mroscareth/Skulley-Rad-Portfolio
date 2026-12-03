@@ -876,10 +876,23 @@ def _con_retrasos(fn):
 def poner_toon(poses, fin):
     """Como poner_animado, pero el retraso de cada grupo nunca pasa de la mitad del tramo a la pose siguiente: con
     retraso, la llave de una mano podía caer después de la llave exacta que seguía y la mano cruzaba el cuerpo (la
-    de despertar de ayer, cuadros 19 a 30); recortado a un cuadro antes, el grupo atrasado brincaba en un cuadro."""
+    de despertar de ayer, cuadros 19 a 30); recortado a un cuadro antes, el grupo atrasado brincaba en un cuadro.
+    Cada giro se guarda con el signo del cuaternión de su llave anterior: Blender interpola cada componente y, con
+    el signo volteado, la mano daba media vuelta de más entre dos llaves (cuadros 80 a 82 de se duerme)."""
+    previo = {}
     for i, item in enumerate(poses):
         f, pose = item[0], item[1]
         aplicar(pose)
+        for nombres in GRUPOS.values():
+            for n in nombres:
+                pb = PB[n]
+                if pb.rotation_mode != "QUATERNION":
+                    continue
+                q = pb.rotation_quaternion.copy()
+                if n in previo and previo[n].dot(q) < 0:
+                    q.negate()
+                    pb.rotation_quaternion = q
+                previo[n] = q
         exacto = i == 0 or f >= fin or (len(item) > 2 and item[2])
         viejo = dict(RETRASO)
         if exacto:
@@ -958,6 +971,111 @@ def brazos_en_v(pose, largo=45.0):
     return {"r": p["mano_r"], "l": p["mano_l"]}
 
 
+def _medir_brazo(pose, lado):
+    """(giro, doblez) de la muñeca contra el antebrazo y el ángulo del codo, con la pose puesta (sin la acción)."""
+    ad = ARM.animation_data
+    antes, antes_slot = ad.action, ad.action_slot
+    ad.action = None
+    aplicar(pose)
+    bpy.context.view_layer.update()
+    tw, sw = _giro_relativo(PB, f"forearm_stretch.{lado}", f"hand.{lado}")
+    a, c, m = (PB[f"{b}.{lado}"].head.copy() for b in ("arm_stretch", "forearm_stretch", "hand"))
+    ad.action = antes
+    if antes is not None:
+        ad.action_slot = antes_slot
+    return tw, sw, math.degrees((a - c).angle(m - c))
+
+
+def _dif_giro(a, b):
+    return abs((a - b + 180) % 360 - 180)
+
+
+def polo_para_giro(pose, lado, meta, radio=40.0, pasos=36):
+    """Con el brazo derecho, el polo del codo solo decide hacia dónde rueda el brazo y la mano se queda igual: el polo,
+    en una vuelta alrededor de la línea hombro–mano, con que la muñeca gira lo más cerca de `meta` grados contra el
+    antebrazo."""
+    h = cabeza_de(pose, f"arm_stretch.{lado}")
+    m = pose[f"mano_{lado}"]["mat"].translation
+    eje = (m - h).normalized()
+    u = Vector((0, 1, 0))
+    u = (u - u.dot(eje) * eje).normalized()
+    v = eje.cross(u)
+    mid = (h + m) / 2
+    mejor = None
+    for k in range(pasos):
+        ang = 2 * math.pi * k / pasos
+        polo = tuple(mid + (u * math.cos(ang) + v * math.sin(ang)) * radio)
+        d = _dif_giro(_medir_brazo(variar(pose, codos={lado: polo}), lado)[0], meta)
+        if mejor is None or d < mejor[0]:
+            mejor = (d, polo)
+    return mejor[1]
+
+
+def mano_para_giro(pose, lado, pos, dedos_hacia, meta, pasos=36):
+    """La matriz de la mano en `pos` con los dedos hacia `dedos_hacia`, rodada alrededor de ellos hasta que la muñeca
+    gire lo más cerca de `meta` grados contra el antebrazo (con el polo que ya trae la pose)."""
+    Y = Vector(dedos_hacia).normalized()
+    u = Vector((0, 0, 1)) if abs(Y.z) < 0.9 else Vector((1, 0, 0))
+    u = (u - u.dot(Y) * Y).normalized()
+    v = Y.cross(u)
+    mejor = None
+    for k in range(pasos):
+        ang = 2 * math.pi * k / pasos
+        M = mano_mat(pos, Y, u * math.cos(ang) + v * math.sin(ang))
+        d = _dif_giro(_medir_brazo(variar(pose, manos={lado: {"mat": M}}), lado)[0], meta)
+        if mejor is None or d < mejor[0]:
+            mejor = (d, M)
+    return mejor[1]
+
+
+def _marco_brazo(h, m):
+    """Los ejes alrededor de la línea hombro–mano (u: hacia atrás, v = eje × u), los mismos de polo_para_giro."""
+    eje = (m - h).normalized()
+    u = Vector((0, 1, 0))
+    u = (u - u.dot(eje) * eje).normalized()
+    return u, eje.cross(u)
+
+
+def fase_polo(pose, lado):
+    """En qué ángulo (grados) alrededor de la línea hombro–mano está el polo del codo (0: hacia atrás)."""
+    h = cabeza_de(pose, f"arm_stretch.{lado}")
+    m = pose[f"mano_{lado}"]["mat"].translation
+    u, v = _marco_brazo(h, m)
+    q = Vector(pose[f"codo_{lado}"]) - (h + m) / 2
+    return math.degrees(math.atan2(q.dot(v), q.dot(u)))
+
+
+def mezcla_ang(a, b, t):
+    return a + ((b - a + 180) % 360 - 180) * t
+
+
+def brazos_cayendo(pose, elev, largo, metas, fases):
+    """Los brazos soltándose del estirón en arco por los lados (Oscar, 2026-12-02, cuadro 86 de se duerme: "se tuerce
+    mal y de una forma anti natural"; bajando derecho hacia la pose de pie la mano pasaba junto al hombro, el codo se
+    doblaba a 58° y la muñeca derecha se desenrollaba 160° en seis cuadros). Cada mano en el plano del frente, a
+    `elev[lado]` grados sobre la horizontal y `largo` cm del hombro (54 es el brazo derecho), con los dedos siguiendo
+    al brazo y un poco caídos; el polo del codo a `fases[lado]` grados alrededor del brazo (entre el del estirón y el
+    de pie: saltando de un lado al otro, el polo cruzaba la línea del brazo y el brazo daba la vuelta entera) y la
+    muñeca girada `metas[lado]` contra el antebrazo."""
+    p = pose
+    for lado, s in (("l", 1), ("r", -1)):
+        h = cabeza_de(p, f"arm_stretch.{lado}")
+        e = math.radians(elev[lado])
+        d = Vector((s * math.cos(e), 0.08, math.sin(e))).normalized()
+        pos = h + d * largo
+        u, v = _marco_brazo(h, pos)
+        f = math.radians(fases[lado])
+        p = variar(p, codos={lado: tuple((h + pos) / 2 + (u * math.cos(f) + v * math.sin(f)) * 40)})
+        M = mano_para_giro(p, lado, pos, (d + Vector((0, 0, -0.35))).normalized(), metas[lado])
+        p = variar(p, manos={lado: {"mat": M}})
+    return p
+
+
+# en el estirón la muñeca derecha gira esto contra el antebrazo (con el polo de antes giraba 172°: la palma al lado de la
+# cabeza con el codo hacia atrás; al soltar los brazos se desenrollaba de golpe)
+GIRO_ESTIRON_R = 90.0
+
+
 def dormir_entra_toon(fin=218):
     """Se duerme (Oscar, 2026-12-02: la anterior "se ve speed up": demasiadas acciones y movimientos grandes en 3 a 5
     cuadros). Pocas acciones a velocidad natural, los movimientos grandes en 10 a 16 cuadros:
@@ -994,15 +1112,35 @@ def dormir_entra_toon(fin=218):
         base = H(variar(Rf, cadera_mueve=(0, 0, 2.5 + 1.0 * k), columna=[(-6 - k, 0, -1), (-7 - k, 0, -1), (-5 - k, 0, -1)],
                         cuello=(-6, 0, -4), cabeza=(-10 - 2 * k, 0, -12 - 2 * k), quijada=30 + 3 * k, pelo=pelo_(-10, -4)),
                  (20 + k, 2), (20 + k, 2))
-        return (f, variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 110), "r": (-60, 30, 130)},
-                          dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)})))
+        p = variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 110), "r": (-60, 30, 130)},
+                   dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)}))
+        # el brazo derecho rueda (está derecho: la mano no se mueve) hasta que la muñeca gire como de verdad
+        return (f, variar(p, codos={"r": polo_para_giro(p, "r", GIRO_ESTIRON_R)}))
     poses.append(estiron(56, 0))
     poses.append(estiron(68, 1.5))
     poses.append(estiron(78, 1))
-    # suelta los brazos: caen y se columpian una vez
-    poses.append((88, H(variar(Rf, cadera_mueve=(0, 0, -3), columna=[(8, 0, 0), (9, 0, 0), (8, 0, 0)], cuello=(6, 0, 0),
-                               cabeza=(12, 0, 0), quijada=8, manos={"l": {"mueve": (4, 5, 2)}, "r": {"mueve": (-4, 6, 2)}},
-                               dedos_=rel(), pelo=pelo_(12)), (-12, 0), (-12, 0))))
+
+    # suelta los brazos: caen en arco por los lados, casi derechos, y se columpian una vez; el cuerpo se suelta con ellos
+    def soltando(t):
+        L = lambda a, b: tuple(x + (y - x) * t for x, y in zip(a, b))
+        col = [L(a, b) for a, b in zip([(-7, 0, -1), (-8, 0, -1), (-6, 0, -1)], [(8, 0, 0), (9, 0, 0), (8, 0, 0)])]
+        return H(variar(Rf, cadera_mueve=L((0, 0, 3.5), (0, 0, -3)), columna=col, cuello=L((-6, 0, -4), (6, 0, 0)),
+                        cabeza=L((-12, 0, -14), (12, 0, 0)), quijada=33 + (8 - 33) * t, dedos_=rel(),
+                        pelo=pelo_(-10 + 22 * t, -4 + 4 * t)), L((21, 2), (-12, 0)), L((21, 2), (-12, 0)))
+    p88 = H(variar(Rf, cadera_mueve=(0, 0, -3), columna=[(8, 0, 0), (9, 0, 0), (8, 0, 0)], cuello=(6, 0, 0),
+                   cabeza=(12, 0, 0), quijada=8, manos={"l": {"mueve": (4, 5, 2)}, "r": {"mueve": (-4, 6, 2)}},
+                   dedos_=rel(), pelo=pelo_(12)), (-12, 0), (-12, 0))
+    p78 = poses[-1][1]
+    fase = {l: (fase_polo(p78, l), fase_polo(p88, l)) for l in "lr"}
+    giro = {l: (_medir_brazo(p78, l)[0], _medir_brazo(p88, l)[0]) for l in "lr"}
+    # caen cada vez más rápido (como con la gravedad); una llave cada ~30° de arco y la mano más lejos que el brazo hasta
+    # pasar la horizontal: entre dos llaves la mano va en línea recta, la cuerda pasa más cerca del hombro que el arco y,
+    # con llaves espaciadas, el codo se doblaba de golpe (de 180° a 142° en un cuadro)
+    for f, tc, t, elev, largo in ((81, 0.2, 0.25, {"l": 38, "r": 45}, 57.5), (83, 0.45, 0.5, {"l": 10, "r": 15}, 56.5),
+                                  (85, 0.75, 0.75, {"l": -30, "r": -30}, 53.6)):
+        poses.append((f, brazos_cayendo(soltando(tc), elev, largo, {l: mezcla_ang(*giro[l], t) for l in "lr"},
+                                        {l: mezcla_ang(*fase[l], t) for l in "lr"})))
+    poses.append((88, p88))
     poses.append((96, H(variar(Rf, cadera_mueve=(0, 0, -2), columna=[(7, 0, 0)] * 3, cuello=(4, 0, 0), cabeza=(12, 0, 0), quijada=4,
                                manos={"l": {"mueve": (0, -6, 2)}, "r": {"mueve": (0, -7, 2)}}, dedos_=rel(), pelo=pelo_(8)),
                         (-10, 0), (-10, 0))))
@@ -1060,6 +1198,7 @@ def dormir_entra_toon(fin=218):
     poses.append((204, variar(Sm, quijada=12), True))
     poses.append((212, variar(respira(Sm, Id), quijada=18), True))
     poses.append((fin, S))
+    globals()["POSES_ENTRA"] = poses
 
     def hacer():
         act = nueva_accion("Propuesta_DormirEntra", fin)
