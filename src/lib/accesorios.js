@@ -356,21 +356,13 @@ export function ponerGuitarra(escena, gltf, gltfPua = null) {
   return hechos
 }
 
-function ponerEnCabeza(escena, gltfLentes, cfg, hueso) {
-  const llave = `__${cfg.id}`
-  if (!escena || !gltfLentes?.scene) return []
-  if (escena.userData[llave]) return escena.userData[llave]
-  let cabeza = null
-  escena.traverse((o) => { if (!cabeza && o.isBone && o.name === hueso) cabeza = o })
-  if (!cabeza) return []
-  escena.updateMatrixWorld(true)
-  gltfLentes.scene.updateMatrixWorld(true)
-  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
-  const cabezaReposo = new THREE.Matrix4().multiplyMatrices(raizInv, cabeza.matrixWorld)
-  const esqueleto = new THREE.Skeleton([cabeza], [cabezaReposo.clone().invert()])
+// Las piezas de un prop en reposo (en las coordenadas de la escena del personaje), juntas en una geometría con un
+// grupo por material, y sus materiales.
+function mallaDeProp(gltf, cfg) {
+  gltf.scene.updateMatrixWorld(true)
   const geos = []
   const mats = []
-  gltfLentes.scene.traverse((o) => {
+  gltf.scene.traverse((o) => {
     if (!o.isMesh || !o.geometry) return
     const g = o.geometry.clone()
     g.applyMatrix4(o.matrixWorld)          // reposo, en las coordenadas de la escena del personaje
@@ -379,8 +371,40 @@ function ponerEnCabeza(escena, gltfLentes, cfg, hueso) {
     const especial = cfg.especial?.[o.material?.name]
     mats.push(especial ? especial() : material(cfg, o.material?.name))
   })
-  if (!geos.length) return []
-  const geo = mergeGeometries(geos, true)
+  const geo = geos.length ? mergeGeometries(geos, true) : null
+  return { geo, mats }
+}
+
+/** La mochila de Argus sola, sin Skulley (el visor 3D de la tienda): una malla fija con su pantalla animada
+ *  (tickPantallaMochila), con el centro de todo (disco y tirantes) en el eje vertical, como en un plato giratorio.
+ *  Sobre el centro de la pantalla el disco no se mecía, pero los tirantes salen tanto al frente que el encuadre le
+ *  dejaba la mitad del ancho al disco y se veía chiquito. */
+export function armarMochilaSola(gltf) {
+  const { geo, mats } = mallaDeProp(gltf, MOCHILA)
+  if (!geo) return null
+  const c = new THREE.Vector3()
+  geo.computeBoundingBox()
+  geo.boundingBox.getCenter(c)
+  geo.translate(-c.x, 0, -c.z)
+  geo.computeBoundingBox()
+  geo.computeBoundingSphere()
+  const m = new THREE.Mesh(geo, mats)
+  m.name = MOCHILA.malla
+  return m
+}
+
+function ponerEnCabeza(escena, gltfLentes, cfg, hueso) {
+  const llave = `__${cfg.id}`
+  if (!escena || !gltfLentes?.scene) return []
+  if (escena.userData[llave]) return escena.userData[llave]
+  let cabeza = null
+  escena.traverse((o) => { if (!cabeza && o.isBone && o.name === hueso) cabeza = o })
+  if (!cabeza) return []
+  escena.updateMatrixWorld(true)
+  const raizInv = new THREE.Matrix4().copy(escena.matrixWorld).invert()
+  const cabezaReposo = new THREE.Matrix4().multiplyMatrices(raizInv, cabeza.matrixWorld)
+  const esqueleto = new THREE.Skeleton([cabeza], [cabezaReposo.clone().invert()])
+  const { geo, mats } = mallaDeProp(gltfLentes, cfg)
   if (!geo) return []
   const n = geo.attributes.position.count
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4))

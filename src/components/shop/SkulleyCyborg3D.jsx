@@ -7,7 +7,8 @@ import * as THREE from 'three'
 import { extendGLTFLoaderKTX2, detectKTX2Support } from '../../lib/ktx2Setup.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { applyCharacterSkinShader, materialTakesSkin, estiloCyborgFijo } from '../../lib/skinShaders.js'
-import { URL_CYBORG, URL_IDLE, IDLE_DEL_JUEGO, comoIdle, conClipsDelBlend, ponerCyborg, ponerReposoSkin } from '../../lib/accesorios.js'
+import { URL_CYBORG, URL_IDLE, URL_MOCHILA, IDLE_DEL_JUEGO, comoIdle, conClipsDelBlend, ponerCyborg, ponerReposoSkin, armarMochilaSola } from '../../lib/accesorios.js'
+import { tickPantallaMochila } from '../../lib/mochilaTraductor.js'
 import { hardenContextAttributes } from '../../lib/canvasSetup.js'
 import CharacterNormalPass from '../fx/CharacterNormalPass.jsx'
 import EdgeInkEffect from '../fx/EdgeInkEffect.jsx'
@@ -25,6 +26,9 @@ import { COLORES_MECHA } from '../../lib/paletaCyborg.js'
 // primero): cada `CAMBIA_CADA_S` pasa a la otra con una vuelta rápida que la cambia a medio giro, aplastándose tantito;
 // los puntos (en la ficha, las dos muestras de Customize) escogen una. Cada visor lleva sus propios uniforms de la
 // variante (`estiloCyborgFijo`: los colores de fábrica de la Mecha), así que cambiarla no compila nada.
+// El mismo visor enseña la mochila de Argus (`modelo="mochila"`; Oscar, 2026-12-03: "que sea igual un objeto 3D que
+// el usuario puede girar también, porque tenemos unas imágenes horrendas"): la mochila sola, con los tirantes como
+// los trae puestos y la carita de su pantalla haciendo caras (tickPantallaMochila), empezando con la pantalla al frente.
 
 const AUTO = 0.58 // rad/s: una vuelta en ~11 s, como el video que reemplaza
 const GIRO_POR_PX = 0.012
@@ -45,7 +49,7 @@ let principales = 0
 const oyentes = new Set()
 const avisar = () => oyentes.forEach((f) => f(principales))
 
-function Modelo({ grupoRef, estado, alListo, estilo }) {
+function Modelo({ grupoRef, alListo, estilo }) {
   const { gl } = useThree()
   const base = useGLTF(`${import.meta.env.BASE_URL}character.glb`, true, true, extendGLTFLoaderKTX2)
   const idle = useGLTF(URL_IDLE, true)
@@ -150,29 +154,6 @@ function Modelo({ grupoRef, estado, alListo, estilo }) {
   useFrame((st, dt) => {
     const t = st.clock.elapsedTime
     for (const m of mats) { const u = m.userData.__skinUniforms; if (u?.uSkinTime) u.uSkinTime.value = t }
-    const S = estado.current
-    const d = Math.min(dt, 0.1)
-    if (!S.arrastra) {
-      const quieto = performance.now() - S.suelto > REANUDA_S * 1000
-      const meta = quieto && S.auto !== false ? AUTO : 0
-      S.vel += (meta - S.vel) * (1 - Math.exp(-d * (quieto ? 1.6 : 3.2)))
-      S.giro += S.vel * d
-    }
-    // el cambio de variante: una vuelta entera de ida y vuelta lenta, con la variante nueva a medio giro
-    let extra = 0, aplasta = 0
-    const T = S.cambio
-    if (T) {
-      const p = Math.min(1, (performance.now() - T.t0) / (VUELTA_S * 1000))
-      extra = (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) * Math.PI * 2
-      aplasta = Math.sin(Math.PI * p)
-      if (p >= 0.5) estilo.uCyborgVar.value = T.a
-      if (p >= 1) S.cambio = null
-    }
-    const g = grupoRef.current
-    if (g) {
-      g.rotation.y = S.giro + extra
-      g.scale.set(1 + 0.04 * aplasta, 1 - 0.06 * aplasta, 1 + 0.04 * aplasta)
-    }
   }, -1)
 
   return (
@@ -181,6 +162,58 @@ function Modelo({ grupoRef, estado, alListo, estilo }) {
       <LlamaMano raiz={armado.escena} />
     </>
   )
+}
+
+// La mochila de Argus sola (accesorios.js, armarMochilaSola), con el toon de Skulley y su pantalla animada.
+function ModeloMochila({ alListo }) {
+  const gltf = useGLTF(URL_MOCHILA, true)
+  const armado = useMemo(() => {
+    const escena = new THREE.Group()
+    const malla = armarMochilaSola(gltf)
+    if (!malla) return { escena }
+    for (const m of Array.isArray(malla.material) ? malla.material : [malla.material]) {
+      if (m && 'metalness' in m) applyToonBanding(m, { steps: 2, minBand: 0.04, bandIndirect: true, especularDuro: true })
+    }
+    escena.add(malla)
+    // lo que mide de alto y lo que ocupa girando (el doble de lo más lejos que llega del eje)
+    const pos = malla.geometry.attributes.position
+    let r = 0
+    for (let i = 0; i < pos.count; i++) r = Math.max(r, Math.hypot(pos.getX(i), pos.getZ(i)))
+    const caja = malla.geometry.boundingBox
+    return { escena, alto: (caja.max.y - caja.min.y) * 1.08, centroY: (caja.max.y + caja.min.y) / 2, ancho: 2 * r * 1.04 }
+  }, [gltf])
+  useEffect(() => { if (armado.alto) alListo(armado) }, [armado, alListo])
+  useFrame(() => tickPantallaMochila())
+  return <primitive object={armado.escena} />
+}
+
+// El giro: solo, con la inercia del arrastre, y la vuelta del cambio de variante (la variante nueva a medio giro)
+function Giro({ grupoRef, estado, estilo }) {
+  useFrame((_, dt) => {
+    const S = estado.current
+    const d = Math.min(dt, 0.1)
+    if (!S.arrastra) {
+      const quieto = performance.now() - S.suelto > REANUDA_S * 1000
+      const meta = quieto && S.auto !== false ? AUTO : 0
+      S.vel += (meta - S.vel) * (1 - Math.exp(-d * (quieto ? 1.6 : 3.2)))
+      S.giro += S.vel * d
+    }
+    let extra = 0, aplasta = 0
+    const T = S.cambio
+    if (T) {
+      const p = Math.min(1, (performance.now() - T.t0) / (VUELTA_S * 1000))
+      extra = (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) * Math.PI * 2
+      aplasta = Math.sin(Math.PI * p)
+      if (p >= 0.5 && estilo) estilo.uCyborgVar.value = T.a
+      if (p >= 1) S.cambio = null
+    }
+    const g = grupoRef.current
+    if (g) {
+      g.rotation.y = S.giro + extra
+      g.scale.set(1 + 0.04 * aplasta, 1 - 0.06 * aplasta, 1 + 0.04 * aplasta)
+    }
+  }, -1)
+  return null
 }
 
 // La cámara ortográfica (como Customize) con Skulley entero y al centro, en cualquier proporción del marco.
@@ -203,8 +236,8 @@ function Encuadre({ armado, reserva = 0, enfoque = null }) {
     if (!armado || enfoque) return
     const { alto, centroY } = armado
     const libre = Math.max(40, size.height - reserva)
-    // de alto, lo libre casi completo; de ancho, lo que ocupa girando con los brazos y la flama
-    camera.zoom = Math.min((libre * 0.96) / alto, (size.width * 0.92) / (alto * 0.6))
+    // de alto, lo libre casi completo; de ancho, lo que ocupa girando (Skulley con los brazos y la flama, ~0.6 del alto)
+    camera.zoom = Math.min((libre * 0.96) / alto, (size.width * 0.92) / (armado.ancho || alto * 0.6))
     const y = centroY + reserva / 2 / camera.zoom
     camera.position.set(0, y, 10)
     camera.lookAt(0, y, 0)
@@ -213,11 +246,14 @@ function Encuadre({ armado, reserva = 0, enfoque = null }) {
   return null
 }
 
-export default function SkulleyCyborg3D({ principal = false, className = '', etiqueta = 'Mecha-Skulley', reserva = 0, enfoque = null, giroAuto = true, slideshow = true }) {
+export default function SkulleyCyborg3D({ modelo = 'cyborg', principal = false, className = '', etiqueta = 'Mecha-Skulley', reserva = 0, enfoque = null, giroAuto = true, slideshow: conSlideshow = true }) {
+  const esMochila = modelo === 'mochila'
+  const slideshow = conSlideshow && !esMochila
   const cajaRef = useRef(null)
   const grupoRef = useRef(null)
   const tinta = useMemo(() => ({ current: null, scale: 1 }), [])
-  const estado = useRef({ giro: -0.35, vel: AUTO, arrastra: false, suelto: -1e9, x: 0, t: 0, movio: 0 })
+  // la mochila empieza con la pantalla al frente (en reposo ve hacia la espalda de Skulley)
+  const estado = useRef({ giro: esMochila ? Math.PI - 0.5 : -0.35, vel: AUTO, arrastra: false, suelto: -1e9, x: 0, t: 0, movio: 0 })
   estado.current.auto = giroAuto
   if (!giroAuto && estado.current.vel === AUTO) estado.current.vel = 0
   const [armado, setArmado] = useState(null)
@@ -327,11 +363,12 @@ export default function SkulleyCyborg3D({ principal = false, className = '', eti
         <directionalLight intensity={LUZ.relleno} position={[-3, 2, 2]} />
         <group ref={grupoRef}>
           <Suspense fallback={null}>
-            <Modelo grupoRef={grupoRef} estado={estado} alListo={setArmado} estilo={estilo} />
+            {esMochila ? <ModeloMochila alListo={setArmado} /> : <Modelo grupoRef={grupoRef} alListo={setArmado} estilo={estilo} />}
           </Suspense>
         </group>
-        <Encuadre armado={armado} reserva={reserva} enfoque={enfoque} />
-        <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale />
+        <Giro grupoRef={grupoRef} estado={estado} estilo={esMochila ? null : estilo} />
+        <Encuadre armado={armado} reserva={reserva} enfoque={esMochila ? null : enfoque} />
+        <CharacterNormalPass playerRef={grupoRef} target={tinta} fixedScale allMeshes={esMochila} />
         <EffectComposer multisampling={0}>
           <Bloom mipmapBlur intensity={0.85} luminanceThreshold={0.72} luminanceSmoothing={0.18} />
           <EdgeInkEffect bufferRef={tinta} thickness={1.1} strength={0.9} threshold={0.3} soft={0.16} silhouette silhouetteWidth={2.4} silhouetteStrength={1} />

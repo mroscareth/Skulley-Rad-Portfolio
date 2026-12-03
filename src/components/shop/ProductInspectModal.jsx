@@ -283,7 +283,7 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
                   izquierda se vea con el fondo azul, no como un cuadro"); gira solo y se arrastra */}
               {product.modelo3d && (
                 <React.Suspense fallback={null}>
-                  <SkulleyCyborg3D principal etiqueta={title} className="z-[1]" reserva={product.cinta ? 68 : 0} />
+                  <SkulleyCyborg3D modelo={product.modelo3d} principal etiqueta={title} className="z-[1]" reserva={product.cinta ? 68 : 0} />
                 </React.Suspense>
               )}
               <CintaProducto product={product} lang={isEn ? 'en' : 'es'} tiles={5} seg={10.5} className="shop-cinta--lg" />

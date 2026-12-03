@@ -125,8 +125,9 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
     // La cinta que corre arriba de la foto (CintaProducto; Oscar: "como un marquee en la parte superior… no en el
     // precio"): la skin sin ticket, con el ticket, y los archivos para quien ya la tiene
     cinta: esCyborg ? (gratis ? 'oxidadoTuyo' : 'oxidado') : p.requires === 'skin_cyborg' ? 'skinObtenida' : '',
-    // En lugar de foto, Mecha-Skulley en 3D dando vueltas (SkulleyCyborg3D)
-    modelo3d: esCyborg || p.requires === 'skin_cyborg' ? 'cyborg' : '',
+    // En lugar de foto, en 3D dando vueltas (SkulleyCyborg3D): Mecha-Skulley y, desde el 2026-12-03, la mochila de
+    // Argus (Oscar: "tenemos unas imágenes horrendas")
+    modelo3d: esCyborg || p.requires === 'skin_cyborg' ? 'cyborg' : p.reward === 'mochila' ? 'mochila' : '',
     // la skin Cyborg se enseña siempre en USD (PriceTag `fijo`)
     precioFijo: esCyborg && !premio && p.variants?.[0]?.price_usd != null ? Number(p.variants[0].price_usd) : null,
     // y su precio en USD siempre, para las dos formas de llevársela de su ficha

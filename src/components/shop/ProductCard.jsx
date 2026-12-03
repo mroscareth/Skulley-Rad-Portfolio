@@ -115,7 +115,7 @@ export default function ProductCard({ product, lang = 'en', onAdd, onInspect }) 
 
         {product.modelo3d && (
           <Suspense fallback={<div className="absolute inset-0" style={{ background: AZUL_CYBORG }} />}>
-            <SkulleyCyborg3D etiqueta={title} className="z-[1]" reserva={product.cinta ? 52 : 0} />
+            <SkulleyCyborg3D modelo={product.modelo3d} etiqueta={title} className="z-[1]" reserva={product.cinta ? 52 : 0} />
           </Suspense>
         )}
         <CintaProducto product={product} lang={lang} />
