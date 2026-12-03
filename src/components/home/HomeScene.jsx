@@ -66,7 +66,16 @@ const compilarComposerHome = (gl, camera, target) => compilarComposer(gl, camera
 // era un solo cuadro de ~1.1 s detrás del preloader, con Skulley y el título congelados (medido el 2026-12-03).
 // Dibujando la escena por partes contra el render target chiquito, cada cuadro estrena solo los suyos. Solo se
 // ocultan mallas sin luces adentro: una luz oculta cambia el conteo y three recompilaría todo lo iluminado.
-async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado, tandas = 8) {
+// Las tandas se arman por programas nuevos, no por número de objetos: lo caro es estrenar un programa, y repartidos
+// por cantidad, los de Skulley caían juntos en dos o tres tandas (medido: tres cuadros de más de 2 s contra uno de
+// 4.5 s, en un estado lento de la laptop). Cada tanda estrena a lo más `PROGRAMAS_POR_TANDA`; lo que usa programas
+// ya estrenados va en la tanda que toque. Y no se dibuja hasta que sus programas terminaron de compilar
+// (`isReady`, que pregunta sin esperar): si compileAsync se rindió antes (su tope), el primer uso esperaba la
+// compilación ahí mismo, congelado (medido: más de 1 s por tanda de 4 programas). Esperando cuadro por cuadro, el
+// preloader sigue moviéndose; cada tanda espera a lo más `ESPERA_TANDA_MS`.
+const PROGRAMAS_POR_TANDA = 4
+const ESPERA_TANDA_MS = 6000
+async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado) {
   const objetos = []
   scene.traverse((o) => {
     if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.visible) return
@@ -74,11 +83,29 @@ async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado,
     o.traverse((c) => { if (c.isLight) luz = true })
     if (!luz) objetos.push(o)
   })
-  if (objetos.length < tandas * 2) return
-  const porTanda = Math.ceil(objetos.length / tandas)
-  for (let i = 0; i < objetos.length; i += porTanda) {
+  const programaDe = (m) => { try { return gl.properties.get(m).currentProgram || m } catch { return m } }
+  const cortes = [0]
+  const programas = [[]]
+  const estrenados = new Set()
+  let nuevos = 0
+  objetos.forEach((o, k) => {
+    const progs = new Set()
+    for (const m of [].concat(o.material)) if (m) { const p = programaDe(m); if (!estrenados.has(p)) progs.add(p) }
+    if (nuevos + progs.size > PROGRAMAS_POR_TANDA && k > cortes[cortes.length - 1]) { cortes.push(k); programas.push([]); nuevos = 0 }
+    for (const p of progs) { estrenados.add(p); programas[programas.length - 1].push(p) }
+    nuevos += progs.size
+  })
+  cortes.push(objetos.length)
+  if (cortes.length < 3) return
+  const listo = (p) => { try { return typeof p?.isReady !== 'function' || p.isReady() } catch { return true } }
+  for (let t = 0; t < cortes.length - 1; t += 1) {
     if (cancelado()) return
-    const fin = i + porTanda
+    const desde = performance.now()
+    while (!programas[t].every(listo) && performance.now() - desde < ESPERA_TANDA_MS) {
+      await siguiente()
+      if (cancelado()) return
+    }
+    const i = cortes[t], fin = cortes[t + 1]
     const prev = gl.getRenderTarget()
     // cada tanda guarda cómo estaba cada uno (entre cuadros alguien pudo ocultar algo a propósito)
     const antes = objetos.map((o) => o.visible)

@@ -501,11 +501,23 @@ Oscar sentía tirones en cuatro momentos: al entrar al sitio, al hablar con un p
 
 **El precalentado del pase de normales compilaba la variante equivocada.** `CharacterNormalPass` precompilaba sus `MeshNormalMaterial` contra la pantalla, pero el pase dibuja en un render target: la llave del programa cambia (tone mapping y salida), así que el primer dibujo de la home los volvía a compilar (~418 ms en ese cuadro). Ahora compila contra su buffer, en paralelo, también las normales de Argus, el drone y el alien, la marca del casco y lo que va solo en profundidad, y deja la promesa en `target.precalentado`.
 
-**El primer dibujo del warm-up, por tandas.** Con los programas ya compilados, el primer dibujo de cada uno todavía pide sus uniforms a la GPU uno por uno (`WebGLUniforms`, llamadas síncronas) y sube sus texturas: ~350 ms de ese cuadro. `prepasoPorTandas` (HomeScene) dibuja la escena en 8 partes contra el render target chiquito, una por cuadro, antes del pre-pase completo; solo oculta mallas sin luces adentro (una luz oculta cambia el conteo y three recompila todo lo iluminado) y regresa cada una a como estaba.
+**El primer dibujo del warm-up, por tandas.** Con los programas ya compilados, el primer dibujo de cada uno todavía pide sus uniforms a la GPU uno por uno (`WebGLUniforms`, llamadas síncronas) y sube sus texturas: ~350 ms de ese cuadro. Y si compileAsync se rindió antes de que todo compilara (su tope de 10 s, en una máquina lenta o con la caché vacía), ese primer uso espera la compilación ahí mismo. `prepasoPorTandas` (HomeScene) dibuja la escena por partes contra el render target chiquito, una por cuadro, antes del pre-pase completo: cada tanda estrena a lo más 4 programas (`PROGRAMAS_POR_TANDA`; repartidas por número de objetos, los de Skulley caían juntos en dos o tres tandas de más de 2 s) y no se dibuja hasta que sus programas dicen `isReady` (pregunta sin esperar; tope `ESPERA_TANDA_MS`). Solo oculta mallas sin luces adentro (una luz oculta cambia el conteo y three recompila todo lo iluminado) y regresa cada una a como estaba.
 
 **La tienda.** Cada visor (`SkulleyCyborg3D`) ya armado compila en paralelo su escena (contra un render target: se dibuja en el buffer del composer), los pases de su composer (`lib/compilarComposer.js`, el mismo de la home, que salió de HomeScene) y sus normales, y hasta entonces su canvas no dibuja ni se ve; aparece con un fundido sobre su azul.
 
 **El Inventario.** El contexto de las muestras de skins (`SkinSwatch`) se crea en un rato libre ya en la home (`precalentarMuestras`, desde App) y su programa se linkea con `KHR_parallel_shader_compile`: no se pregunta `LINK_STATUS` hasta que está listo.
+
+**Antes y después, en el mismo momento.** Ya desplegado, la laptop de Oscar entró en un estado mucho más lento (todo, también lo que no cambió, de 4 a 6 veces más lento que en la mañana: el rig armaba a Skulley en 2.4 s contra 0.4 s) y Brave se había reiniciado (caché de shaders vacía: la primera carga congeló 12 s compilando los shaders del rig, que no cambiaron). Comparar contra los números de la mañana no servía, así que se compiló el commit anterior en un worktree aparte y se sirvieron los dos builds sin minificar (4180 el nuevo, 4181 el anterior), alternando cargas del preloader de 40 s con el perfilador, con Brave al frente (0 o 1 cuadros frenados de 1000 ms):
+
+| | Anterior | Nuevo |
+|---|---|---|
+| Peor cuadro | 3.0 s | 2.2 s |
+| El Player armando a Skulley | 1.7 s | 0.25 s |
+| El retrato | 1.9 s | 1.3 s |
+| El primer dibujo del warm-up | 4.1 s, casi todo en un cuadro | 1.7 s más 2.9 s repartidos en tandas de 1.2 s o menos |
+| Total de cuadros largos | 29.3 s | 26.8 s |
+
+Lo que queda en los peores cuadros: la primera copia de Skulley (la del rig, la que llena la caché; ~0.4 s en el estado normal), `armarPintado` de los props del claro (~1 s en ese estado) y la parte síncrona de `compileAsyncSafe` (`getProgram`, ~0.5 s). Para que la primera copia no pesara habría que hornear cada prenda en ratos libres apenas llega su GLB, antes de que el rig se monte.
 
 **Pendiente:** el reproductor (`playFrom` en MusicPlayer) crea un nodo del worklet nuevo y le copia la canción entera cada vez que arranca una pista o se reanuda después de pausar (~17 millones de muestras en una canción de 3 minutos): un cuadro de 30 a 50 ms cada pocos minutos, a cualquier hora (salió en local justo al abrir una charla con Argus). Se arreglaría reusando el nodo de la pista al reanudar y mandando la canción nueva en partes.
 
