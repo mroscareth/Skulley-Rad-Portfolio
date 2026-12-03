@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { texturaSinTiron } from './texturaSinTiron.js'
 
 // El piso del home pintado a mano (Oscar, 2026-11-19): tierra en el mismo azul.
 // La pintura es una textura en grises (`public/textures/piso-tierra.webp`, la
@@ -213,14 +214,10 @@ function armarCamino() {
 
 if (import.meta.env.DEV && typeof window !== 'undefined') window.__pisoPintado = uniformsPiso
 
+// Se sube en cuanto llega sin congelar un cuadro: ver lib/texturaSinTiron.js.
 function cargarTextura(gl, url, envolver, formato) {
-  const t = new THREE.TextureLoader().load(url, (tex) => {
-    // Subirla en cuanto llega (con sus mipmaps), no en el primer cuadro que la dibuja.
-    try { gl?.initTexture?.(tex) } catch { }
-  })
+  const t = texturaSinTiron(gl, url, { rojo: formato === THREE.RedFormat })
   t.wrapS = t.wrapT = envolver
-  // Un solo canal (R8): la imagen se sube tomando su rojo, sin gastar RGBA.
-  if (formato) t.format = formato
   t.colorSpace = THREE.NoColorSpace
   t.minFilter = THREE.LinearMipmapLinearFilter
   t.magFilter = THREE.LinearFilter

@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { zonasPiso } from '../../lib/pisoPintado.js'
 import { zonasSinPasto } from '../../lib/renderboxHome.js'
+import { texturaSinTiron } from '../../lib/texturaSinTiron.js'
 
 // Matas de pasto pintadas a mano en el home (Oscar, 2026-11-19, con su referencia
 // de hojas largas y afiladas): unas por aquí y otras por allá, y Skulley las dobla
@@ -239,10 +240,7 @@ const FRAG_COLOR = /* glsl */`
 `
 
 function cargarAtlas(gl, alListo) {
-  const t = new THREE.TextureLoader().load(URL_MATAS, (tex) => {
-    try { gl?.initTexture?.(tex) } catch { }
-    alListo()
-  })
+  const t = texturaSinTiron(gl, URL_MATAS, { alLista: alListo })
   t.colorSpace = THREE.NoColorSpace
   t.anisotropy = Math.min(8, gl?.capabilities?.getMaxAnisotropy?.() || 1)
   return t

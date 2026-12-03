@@ -22,6 +22,46 @@
 // `targetScene`: la escena donde se va a dibujar `scene` (que entonces puede ser
 // algo suelto, fuera de ella). Sus luces entran a la llave del programa, también
 // en materiales sin luz.
+// gl.compile de golpe arma todos los programas en un solo cuadro: el JS de three que escribe cada shader (con los
+// onBeforeCompile del sitio) costaba ~16 ms por programa, y 82 programas eran 1.3 s congelados detrás de la tienda
+// en una entrada directa (medido el 2026-12-03 en el Brave de Oscar, en un estado lento de la laptop).
+// `compilarPorPartes` compila objeto por objeto lo que todavía no tiene programa y cede el cuadro cada
+// `presupuestoMs`; después, compileAsyncSafe de la escena entera ya solo encuentra programas hechos. Cada objeto se
+// compila con su escena como `targetScene`, así entran las mismas luces y la llave es la misma; se salta lo que
+// lleva una luz adentro (three la contaría dos veces y la llave cambiaría): eso lo agarra el compileAsyncSafe.
+const conLuz = (o) => { let l = false; o.traverse((c) => { if (c.isLight) l = true }); return l }
+export const sinPrograma = (gl, m) => { try { return !gl.properties.get(m).programs } catch { return false } }
+const dibujable = (o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material
+
+export function compilarObjeto(gl, objeto, camera, escena, target = null) {
+  const prev = gl.getRenderTarget()
+  if (target) gl.setRenderTarget(target)
+  try { gl.compile(objeto, camera, escena) } catch { } finally { if (target) gl.setRenderTarget(prev) }
+}
+
+/** ¿Hay en `scene` algo que nunca se ha compilado? Recorre sin compilar nada. */
+export function hayPendientes(gl, scene) {
+  let hay = false
+  scene.traverse((o) => { if (!hay && dibujable(o) && [].concat(o.material).some((m) => m && sinPrograma(gl, m))) hay = true })
+  return hay
+}
+
+export async function compilarPorPartes(gl, scene, camera, target, siguiente, cancelado = () => false, presupuestoMs = 8) {
+  const objetos = []
+  scene.traverse((o) => { if (dibujable(o) && !conLuz(o)) objetos.push(o) })
+  let desde = performance.now()
+  for (const o of objetos) {
+    if (cancelado()) return false
+    if (![].concat(o.material).some((m) => m && sinPrograma(gl, m))) continue
+    compilarObjeto(gl, o, camera, scene, target)
+    if (performance.now() - desde > presupuestoMs) {
+      await siguiente()
+      desde = performance.now()
+    }
+  }
+  return !cancelado()
+}
+
 export function compileAsyncSafe(gl, scene, camera, timeoutMs = 10000, target = null, targetScene = null) {
   const prevTarget = gl.getRenderTarget()
   if (target) gl.setRenderTarget(target)

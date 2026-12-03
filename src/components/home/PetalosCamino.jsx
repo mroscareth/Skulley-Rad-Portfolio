@@ -7,6 +7,7 @@ import { escucharExplosiones } from '../../lib/explosionesHome.js'
 import { ubicarSonido } from '../../lib/homeSounds.js'
 import { sonarBrota, sonarFuego, sonarPolvo, sonarPrenden } from '../../lib/petalosSonidos.js'
 import { petalosQuemados } from '../../lib/misionesOfrenda.js'
+import { texturaSinTiron } from '../../lib/texturaSinTiron.js'
 
 // Pétalos de cempasúchil en el camino escondido de Work a SKULLEYGLYPH (2026-11-22):
 // donde la tierra tapa las lozas, los pétalos siguen el camino, como el de Día de
@@ -326,10 +327,7 @@ const FRAG_COLOR = /* glsl */`
 `
 
 function cargarAtlas(gl, alListo) {
-  const t = new THREE.TextureLoader().load(URL_PETALOS, (tex) => {
-    try { gl?.initTexture?.(tex) } catch { }
-    alListo()
-  })
+  const t = texturaSinTiron(gl, URL_PETALOS, { alLista: alListo })
   t.colorSpace = THREE.NoColorSpace
   t.anisotropy = Math.min(8, gl?.capabilities?.getMaxAnisotropy?.() || 1)
   return t

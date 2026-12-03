@@ -14,7 +14,7 @@ import Luciernagas from '../fx/Luciernagas.jsx'
 import * as THREE from 'three'
 import '../../lib/esqueletoPorCuadro.js'
 import PauseFrameloop from '../PauseFrameloop.jsx'
-import { compileAsyncSafe } from '../../lib/compileAsyncSafe.js'
+import { compileAsyncSafe, compilarObjeto, compilarPorPartes, hayPendientes } from '../../lib/compileAsyncSafe.js'
 import { compilarComposer } from '../../lib/compilarComposer.js'
 import { homeFramePaused } from '../../lib/homeFrameloop.js'
 
@@ -57,9 +57,35 @@ function compilarFundido(gl, scene, camera, target) {
     try { m.transparent = false; m.needsUpdate = true } catch { }
   }
 }
+// Lo mismo malla por malla, cediendo el cuadro cada ~8 ms (en el warm-up, ver compilarPorPartes): cada malla se
+// voltea, se compila y se regresa en el mismo tick, así nadie la ve transparente.
+async function compilarFundidoPorPartes(gl, scene, camera, target, siguiente, cancelado) {
+  let raiz = null
+  scene.traverse((o) => { if (!raiz && o.userData?.fundidoWarm) raiz = o })
+  if (!raiz) return
+  const mallas = []
+  raiz.traverse((o) => {
+    if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return
+    if (o.name && o.name.endsWith('_outline')) return
+    if (o.userData?.__isPupilMesh) return
+    let luz = false
+    o.traverse((c) => { if (c.isLight) luz = true })
+    if (!luz) mallas.push(o)
+  })
+  let desde = performance.now()
+  for (const o of mallas) {
+    if (cancelado()) return
+    const mats = [].concat(o.material).filter((m) => m && !m.transparent)
+    if (!mats.length) continue
+    for (const m of mats) m.transparent = true
+    compilarObjeto(gl, o, camera, scene, target)
+    for (const m of mats) { m.transparent = false; m.needsUpdate = true }
+    if (performance.now() - desde > 8) { await siguiente(); desde = performance.now() }
+  }
+}
 
 // Los pases del EffectComposer: lib/compilarComposer.js (también los usan los visores de la tienda).
-const compilarComposerHome = (gl, camera, target) => compilarComposer(gl, camera, wallpaperEstado.composer, target)
+const compilarComposerHome = (gl, camera, target, siguiente) => compilarComposer(gl, camera, wallpaperEstado.composer, target, siguiente)
 
 // Pre-pase por tandas. compileAsync deja los programas compilados, pero el primer dibujo de cada uno todavía le pide
 // a la GPU sus uniforms uno por uno (WebGLUniforms: llamadas síncronas) y sube sus texturas; con ~100 programas eso
@@ -75,10 +101,14 @@ const compilarComposerHome = (gl, camera, target) => compilarComposer(gl, camera
 // preloader sigue moviéndose; cada tanda espera a lo más `ESPERA_TANDA_MS` y todas juntas `ESPERA_TOTAL_MS`:
 // la entrada directa a /world sale a los 12 s aunque el warm-up no haya acabado y Entrar lo cancela, y lo que no se
 // estrenó aquí se estrenaría a media caída. Pasado el tope siguen como antes (esperando ahí, pero repartidas).
+// Detrás de una sección (`sinPrisa`) nadie espera a la home: ahí el tope es mucho más largo, porque rendirse era
+// congelar la sección (medido detrás de la tienda en un estado lento: cuatro cuadros de 0.9 a 1.5 s).
 const PROGRAMAS_POR_TANDA = 4
 const ESPERA_TANDA_MS = 1500
 const ESPERA_TOTAL_MS = 3000
-async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado) {
+const SIN_PRISA_TANDA_MS = 15000
+const SIN_PRISA_TOTAL_MS = 60000
+async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado, sinPrisa = false) {
   const objetos = []
   scene.traverse((o) => {
     if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.visible) return
@@ -101,11 +131,12 @@ async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado)
   cortes.push(objetos.length)
   if (cortes.length < 3) return
   const listo = (p) => { try { return typeof p?.isReady !== 'function' || p.isReady() } catch { return true } }
-  const tope = performance.now() + ESPERA_TOTAL_MS
+  const tope = performance.now() + (sinPrisa ? SIN_PRISA_TOTAL_MS : ESPERA_TOTAL_MS)
+  const porTanda = sinPrisa ? SIN_PRISA_TANDA_MS : ESPERA_TANDA_MS
   for (let t = 0; t < cortes.length - 1; t += 1) {
     if (cancelado()) return
     const desde = performance.now()
-    while (!programas[t].every(listo) && performance.now() - desde < ESPERA_TANDA_MS && performance.now() < tope) {
+    while (!programas[t].every(listo) && performance.now() - desde < porTanda && performance.now() < tope) {
       await siguiente()
       if (cancelado()) return
     }
@@ -157,7 +188,7 @@ async function prepasoPorTandas(gl, scene, camera, target, siguiente, cancelado)
 // `onDone` avisa cuando terminó el último tick (App espera eso para entrar):
 // las partes síncronas de esto congelaban la página encima de la salida del
 // preloader (1.18 s en primera visita, rendimiento.md 2026-11-11).
-function PreloaderWarmRender({ active, onDone }) {
+function PreloaderWarmRender({ active, onDone, sinPrisa = false }) {
   const gl = useThree((s) => s.gl)
   const scene = useThree((s) => s.scene)
   const camera = useThree((s) => s.camera)
@@ -166,6 +197,8 @@ function PreloaderWarmRender({ active, onDone }) {
   const doneRef = useRef(false)
   const onDoneRef = useRef(onDone)
   onDoneRef.current = onDone
+  const sinPrisaRef = useRef(sinPrisa)
+  sinPrisaRef.current = sinPrisa
   useEffect(() => {
     if (!active || !gl || !scene || !camera) return undefined
     // Ocultar SIEMPRE que el warm esté activo (aunque el trabajo ya se hizo):
@@ -192,15 +225,23 @@ function PreloaderWarmRender({ active, onDone }) {
     const tinyRT = new THREE.WebGLRenderTarget(64, 64)
 
     let composerCompilado = false
+    const fueCancelado = () => cancelled
     ;(async () => {
-      try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
+      // Por partes primero (compilarPorPartes): de golpe era un cuadro de más de 1 s. El compileAsyncSafe de después
+      // agarra lo que quedó (lo que lleva luces adentro) y espera a que todo termine de compilar.
+      try { await compilarPorPartes(gl, scene, camera, tinyRT, nextFrame, fueCancelado) } catch { }
       if (cancelled) return
-      compilarFundido(gl, scene, camera, tinyRT)
-      try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT) } catch { }
+      try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
       if (cancelled) return
       await nextFrame()
       if (cancelled) return
-      await prepasoPorTandas(gl, scene, camera, tinyRT, nextFrame, () => cancelled)
+      try { await compilarFundidoPorPartes(gl, scene, camera, tinyRT, nextFrame, fueCancelado) } catch { }
+      if (cancelled) return
+      try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT, nextFrame) } catch { }
+      if (cancelled) return
+      await nextFrame()
+      if (cancelled) return
+      await prepasoPorTandas(gl, scene, camera, tinyRT, nextFrame, fueCancelado, sinPrisaRef.current)
       if (cancelled) return
 
       // Pre-pase en miniatura. compileAsync compila los programas, pero el
@@ -229,14 +270,20 @@ function PreloaderWarmRender({ active, onDone }) {
       // Con el loop de verdad pausado, lo que monta después de estos ticks (el
       // GLB de Argus llega tarde, por ejemplo) ya no se compila solo: se
       // compilaba porque la escena se dibujaba entera detrás del preloader.
-      // Cada 1.5 s se revisa; si apareció un programa nuevo, se compila y se
-      // dibuja un cuadro para subir sus texturas. Si no, no cuesta nada.
+      // Cada 1.5 s se revisa; si apareció algo que nunca se ha compilado, se
+      // compila por partes y se dibuja un cuadro para subir sus texturas. La
+      // revisión solo recorre la escena: hasta el 2026-12-03 era un gl.compile
+      // de la escena entera cada 1.5 s mientras durara la sección de enfrente.
       const revisar = async () => {
         if (cancelled) return
         const antes = gl.info.programs?.length ?? 0
-        try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
+        if (hayPendientes(gl, scene)) {
+          try { await compilarPorPartes(gl, scene, camera, tinyRT, nextFrame, fueCancelado) } catch { }
+          if (cancelled) return
+          try { await compileAsyncSafe(gl, scene, camera, 10000, tinyRT) } catch { }
+        }
         if (!composerCompilado) {
-          try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT) } catch { }
+          try { composerCompilado = await compilarComposerHome(gl, camera, tinyRT, nextFrame) } catch { }
         }
         if (cancelled) return
         if ((gl.info.programs?.length ?? 0) > antes) {
@@ -716,7 +763,7 @@ export default function HomeScene({
             Entrando directo a una sección corre detrás de ella (`sectionHomeWarm`,
             App); cualquier transición lo corta, porque el iris de regreso
             necesita el canvas visible. */}
-        <PreloaderWarmRender active={Boolean((showPreloaderOverlay || (sectionHomeWarm && section !== 'home' && !transitionState?.active)) && !bootLoading && fxWarm && mainWarmStage >= 2)} onDone={onHomeWarmDone} />
+        <PreloaderWarmRender active={Boolean((showPreloaderOverlay || (sectionHomeWarm && section !== 'home' && !transitionState?.active)) && !bootLoading && fxWarm && mainWarmStage >= 2)} sinPrisa={!showPreloaderOverlay && section !== 'home'} onDone={onHomeWarmDone} />
         {/* Main scene warm-up: simple lights first, then Environment */}
         {mainWarmStage < 1 ? (
           <>

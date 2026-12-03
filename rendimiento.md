@@ -521,6 +521,26 @@ Lo que queda en los peores cuadros: la primera copia de Skulley (la del rig, la 
 
 **Pendiente:** el reproductor (`playFrom` en MusicPlayer) crea un nodo del worklet nuevo y le copia la canción entera cada vez que arranca una pista o se reanuda después de pausar (~17 millones de muestras en una canción de 3 minutos): un cuadro de 30 a 50 ms cada pocos minutos, a cualquier hora (salió en local justo al abrir una charla con Argus). Se arreglaría reusando el nodo de la pista al reanudar y mandando la canción nueva en partes.
 
+**Detrás de la tienda, en una entrada directa** (la misma tarde, con la laptop todavía en el estado lento). En producción, bajando a los productos de `/lost-and-found-shop` salieron cuadros de 1.5, 1.4, 1.3, 1.3, 0.9 y 0.9 s. No eran los visores 3D (compilaron 20 programas entre los tres): era el warm-up de la home, que corre detrás de una sección abierta directo (`sectionHomeWarm`, 144 programas en su canvas). Cuatro cosas:
+
+1. **La compilación salía de golpe.** `compileAsyncSafe` llama a `gl.compile` de la escena entera: el JavaScript de three que escribe cada shader (con los `onBeforeCompile` del sitio) costaba ~16 ms por programa, y 82 programas eran un solo cuadro de 1.3 s; otros 39 (las variantes transparentes de Skulley y los pases del composer) eran otro de 0.75 s. Ahora `compilarPorPartes` (en `lib/compileAsyncSafe.js`) compila objeto por objeto lo que todavía no tiene programa y cede el cuadro cada ~8 ms; cada objeto con su escena como `targetScene` (mismas luces, misma llave) y se salta lo que lleva una luz adentro (three la contaría dos veces). El fundido de Skulley (`compilarFundidoPorPartes`) y los pases del composer (`compilarComposer(..., siguiente)`) van igual. Después, el `compileAsyncSafe` de siempre solo encuentra programas hechos y espera a que terminen.
+2. **Las tandas se rendían a los 3 s** (el tope de `prepasoPorTandas`, puesto para la entrada directa a /world y el Entrar) y las que faltaban esperaban la compilación ahí mismo. Detrás de una sección nadie espera a la home: ahí el tope es de 15 s por tanda y 60 en total (`sinPrisa`).
+3. **La revisión de cada 1.5 s** (lo que monta tarde) era un `gl.compile` de la escena entera mientras durara la sección de enfrente. Ahora solo recorre la escena buscando materiales que nunca se han compilado (`hayPendientes`) y, si hay, los compila por partes.
+4. **Las texturas del piso, el bosque, las matas y los pétalos** se subían en el mismo cuadro en que llegaban desde un `<img>`: WebGL la vuelve a decodificar y convertir en el hilo principal, y una de 4096 eran 450–630 ms (decodificarla antes con `img.decode()` no ayuda: la subida tarda lo mismo). Desde un ImageBitmap (decodificado fuera del hilo) son ~100 ms, y desde un arreglo de un canal, 19 ms. `lib/texturaSinTiron.js`: las de un canal (R8) las decodifica un Worker (`canalRojo.worker.js`), que saca el rojo y manda el arreglo; las de color, como ImageBitmap volteado (la textura queda con flipY apagado). Comparado contra la subida de antes: de 16 millones de pixeles, ~80 difieren en 1 de 255 (decodificadores distintos); en la home las lozas caen idénticas.
+
+En local, el build de producción contra el anterior, misma entrada directa a la tienda y el mismo recorrido, uno tras otro:
+
+| | Anterior | Nuevo |
+|---|---|---|
+| Total de cuadros largos (53 s) | 43.1 s | 25.1 s |
+| Peor cuadro | 2.3 s | 1.3 s (el arranque de la página, igual en las dos) |
+| Cuadros de más de 200 ms | 51 | 33 |
+| Cuadros de más de 100 ms | 152 | 88 |
+
+Al regresar de la tienda a la home, 0 programas; en la entrada normal (preloader → completa), 0 al entrar y 0 caminando, y el peor cuadro de la entrada bajó a 0.56 s.
+
+Lo que queda, perfilado en esa entrada (montar piezas de la home, cada una en su `useMemo`, en el estado lento): la primera copia de Skulley en el retrato (~0.77 s, la que llena la caché de prendas), los objetos de la ofrenda (`armar` de ObjetosOfrenda, ~0.38 s: sus canvas y materiales), el pool de geometrías del rayo (LightningBolt, ~0.24 s), el Player (~0.2 s, ya con la caché), el visor de la tienda (~0.18 s), las siluetas de la ofrenda, la plaza y los pétalos (~0.15 s cada uno), y el primer dibujo de cada programa (`onFirstUse`, sus uniforms).
+
 ## Reglas
 
 1. **Un Canvas que se pausa necesita las dos cosas:** `PauseFrameloop` y la prop `frameloop` del `<Canvas>` con la misma condición. Solo una no basta.
@@ -549,6 +569,8 @@ Lo que queda en los peores cuadros: la primera copia de Skulley (la del rig, la 
 24. **Lo que sale igual en cada copia de Skulley se calcula una vez** (`lib/cachePrendas.js`): una prenda o un cálculo nuevo que recorra vértices al clonar va por `memo`, con llave en lo que de verdad lo cambia (el GLB, la geometría compartida, la prenda horneada), y se compara contra el cálculo completo con `cachePrendas.activa = false`.
 25. **Un material de reemplazo (un override, un pase) se precompila contra el destino donde dibuja.** Las normales de la tinta dibujan en un render target: compiladas contra la pantalla eran otro programa.
 26. **Un canvas nuevo no dibuja hasta tener sus programas** (escena, composer y pases propios compilados en paralelo) y aparece con un fundido; nada de lo que compiló otro canvas le sirve.
+27. **Un warm-up compila por partes** (`compilarPorPartes`): un `gl.compile` de toda la escena arma todos sus programas en un cuadro. Y no se repite para ver si hay algo nuevo: `hayPendientes` recorre sin compilar.
+28. **Una textura grande no se sube desde un `<img>`** (`lib/texturaSinTiron.js`): WebGL la decodifica y convierte otra vez en el hilo principal. ImageBitmap, o un arreglo si es de un canal.
 
 ## Cómo medir
 

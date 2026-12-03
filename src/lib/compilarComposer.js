@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { compileAsyncSafe } from './compileAsyncSafe.js'
+import { compileAsyncSafe, compilarPorPartes } from './compileAsyncSafe.js'
 
 // Los pases de un EffectComposer no están en la escena: compileAsync no los ve y el primer cuadro los compilaba
 // de golpe, en serie (~15 programas y 63–109 ms esperando su link, medido el 2026-11-11 detrás del About). Se
@@ -35,8 +35,9 @@ export function materialesDelComposer(composer) {
   return { aRT, aPantalla }
 }
 
-/** Compila en paralelo los materiales de `composer`. `target`: un render target cualquiera (no de XR). */
-export async function compilarComposer(gl, camera, composer, target) {
+/** Compila en paralelo los materiales de `composer`. `target`: un render target cualquiera (no de XR).
+ *  `siguiente` (opcional, una promesa por cuadro): los arma por partes, sin congelar un cuadro (compilarPorPartes). */
+export async function compilarComposer(gl, camera, composer, target, siguiente = null) {
   const geo = composer?.passes?.find((p) => p.screen)?.screen.geometry
   if (!geo) return false
   const { aRT, aPantalla } = materialesDelComposer(composer)
@@ -49,9 +50,15 @@ export async function compilarComposer(gl, camera, composer, target) {
     }
     return s
   }
+  const enRT = escena(aRT)
+  const enPantalla = escena(aPantalla)
+  if (siguiente) {
+    await compilarPorPartes(gl, enRT, camera, target, siguiente)
+    await compilarPorPartes(gl, enPantalla, camera, null, siguiente)
+  }
   await Promise.all([
-    compileAsyncSafe(gl, escena(aRT), camera, 10000, target),
-    compileAsyncSafe(gl, escena(aPantalla), camera, 10000, null),
+    compileAsyncSafe(gl, enRT, camera, 10000, target),
+    compileAsyncSafe(gl, enPantalla, camera, 10000, null),
   ])
   return true
 }

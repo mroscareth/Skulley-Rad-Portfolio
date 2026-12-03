@@ -12,6 +12,7 @@ import { sectionColors } from '../../lib/appHelpers.js'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { LUGARES, ANTORCHAS, SOLIDO_ANTORCHA, HAY_ANTORCHAS } from '../../lib/plazaOfrenda.js'
 import { ofrendaPuesta } from '../../lib/ofrendas.js'
+import { texturaSinTiron } from '../../lib/texturaSinTiron.js'
 
 // El bosque del home (Oscar, 2026-11-22): la home es un claro en el bosque que
 // M.A.D.R.E. hizo con los recuerdos de Skulley. Pinos como la referencia de Oscar
@@ -426,7 +427,7 @@ export default function BosquePintado({ playerRef, portales, colorPiso = '#20458
   const [listo, setListo] = useState(null)
 
   const uniforms = useMemo(() => {
-    const atlas = new THREE.TextureLoader().load(URL_ATLAS, (tex) => { try { gl.initTexture(tex) } catch { } })
+    const atlas = texturaSinTiron(gl, URL_ATLAS)
     atlas.flipY = false
     atlas.colorSpace = THREE.NoColorSpace
     atlas.wrapS = THREE.RepeatWrapping
