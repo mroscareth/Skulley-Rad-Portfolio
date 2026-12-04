@@ -46,14 +46,15 @@ export function hayPendientes(gl, scene) {
   return hay
 }
 
-export async function compilarPorPartes(gl, scene, camera, target, siguiente, cancelado = () => false, presupuestoMs = 8) {
+// `escena`: dónde se va a dibujar (sus luces entran a la llave); por omisión, `scene` misma.
+export async function compilarPorPartes(gl, scene, camera, target, siguiente, cancelado = () => false, presupuestoMs = 8, escena = scene) {
   const objetos = []
   scene.traverse((o) => { if (dibujable(o) && !conLuz(o)) objetos.push(o) })
   let desde = performance.now()
   for (const o of objetos) {
     if (cancelado()) return false
     if (![].concat(o.material).some((m) => m && sinPrograma(gl, m))) continue
-    compilarObjeto(gl, o, camera, scene, target)
+    compilarObjeto(gl, o, camera, escena, target)
     if (performance.now() - desde > presupuestoMs) {
       await siguiente()
       desde = performance.now()

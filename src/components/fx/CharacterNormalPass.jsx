@@ -130,11 +130,13 @@ export default function CharacterNormalPass({ playerRef, enabled = true, target 
       for (const r of demas) {
         r.traverse((o) => { if (o.isSkinnedMesh && !esCasco(o)) cambiar(o, normalDe(o)) })
       }
-      // targetScene=scene → el render-state real (los materiales del pase no usan luces, pero así gl.compile nunca
-      // tropieza con un Group como escena). gl.compile corre en la llamada; lo demás espera su link en paralelo.
+      // Cada raíz con sus propias luces (targetScene = ella misma): el pase la dibuja sola (`gl.render(root)`) y la
+      // llave de un programa lleva cuántas luces hay aunque el material no use luz. Con las de toda la escena (como
+      // hasta el 2026-12-03) salían otros programas, que nadie usaba. gl.compile corre en la llamada; lo demás espera
+      // su link en paralelo.
       const promesas = []
       for (const r of [root, ...demas]) {
-        try { promesas.push(compileAsyncSafe(gl, r, camera, 10000, fbo, scene)) } catch { }
+        try { promesas.push(compileAsyncSafe(gl, r, camera, 10000, fbo)) } catch { }
       }
       for (let i = restore.length - 1; i >= 0; i -= 1) restore[i][0].material = restore[i][1]
       target.precalentado = Promise.all(promesas)

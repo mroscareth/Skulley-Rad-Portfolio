@@ -133,14 +133,17 @@ export default function SilhouetteShadow({
         restore.push([o, o.material])
         o.material = whiteMat
       })
-      try { gl.compile(root, shadowCam, scene) } catch { }
+      // como dibuja: en su buffer y el grupo solo (sus luces entran a la llave del programa, aunque whiteMat no use
+      // luz); contra la pantalla y con las luces de la escena, como hasta el 2026-12-03, salía otro programa
+      const prev = gl.getRenderTarget()
+      try { gl.setRenderTarget(fbo); gl.compile(root, shadowCam) } catch { } finally { gl.setRenderTarget(prev) }
       for (let i = 0; i < restore.length; i += 1) restore[i][0].material = restore[i][1]
       // planeMat: el plano de sombra (su propio mesh). gl.compile sobre él basta.
       try { if (planeRef.current) gl.compile(planeRef.current, camera, scene) } catch { }
     }
     raf = requestAnimationFrame(run)
     return () => { try { cancelAnimationFrame(raf) } catch { } }
-  }, [prewarm, playerRef, gl, camera, scene, shadowCam, whiteMat])
+  }, [prewarm, playerRef, gl, camera, scene, shadowCam, whiteMat, fbo])
 
   useFrame(() => {
     const root = playerRef?.current

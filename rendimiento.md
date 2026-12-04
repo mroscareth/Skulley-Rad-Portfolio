@@ -541,6 +541,24 @@ Al regresar de la tienda a la home, 0 programas; en la entrada normal (preloader
 
 Lo que queda, perfilado en esa entrada (montar piezas de la home, cada una en su `useMemo`, en el estado lento): la primera copia de Skulley en el retrato (~0.77 s, la que llena la caché de prendas), los objetos de la ofrenda (`armar` de ObjetosOfrenda, ~0.38 s: sus canvas y materiales), el pool de geometrías del rayo (LightningBolt, ~0.24 s), el Player (~0.2 s, ya con la caché), el visor de la tienda (~0.18 s), las siluetas de la ofrenda, la plaza y los pétalos (~0.15 s cada uno), y el primer dibujo de cada programa (`onFirstUse`, sus uniforms).
 
+**El rayo que parte a Skulley** (Oscar, la misma noche: "en cualquiera de sus versiones, skins o con objetos, hay un tirón y se congela"). En su Brave, con el build de producción en local: el primer golpe era un cuadro de 2.1 s y el segundo de 0.96. Perfilado:
+
+1. **~0.9 s: programas que nadie había compilado.** Las piezas son mallas sin piel con materiales nuevos (`createRigidMaterial`), y sin piel entran también a la tinta (MeshNormalMaterial) y a la sombra de silueta (MeshBasic blanco): 6–7 programas que se compilaban y estrenaban en el cuadro del golpe. El precalentado que había (2.5 s después de entrar) solo cubría un material, lo dibujaba en la escena tres cuadros (compilando en primer plano) y después lo tiraba, y con él su programa: por eso cada rayo volvía a compilar el de los lentes. Ahora arma una muestra por material y geometría (con `createRigidMaterial`, más la esfera de la mano, que cae tal cual con su material clonado), el casco de las piezas y la tinta y la sombra sin piel; las compila por partes en paralelo contra un render target, cada una con las luces de lo que la dibuja, les pide sus uniforms (el primer uso: ~120 ms más) y las deja vivas. Se repite si cambian los props o la skin.
+2. **200–300 ms: `Material.copy` copia el `userData` con `JSON.stringify`.** Una textura ahí adentro se serializaba a PNG (`toDataURL`) en cada golpe, y el `userData` del clon se vaciaba enseguida. Se clona con el del original quitado un instante.
+3. **~55 ms: el horneado leía cada vértice con `getX` / `getY`**, que con la cuantización del GLB desnormaliza en cada lectura. Las posiciones de reposo y la piel se guardan una vez por geometría en arreglos planos (`crudoDe`, en Float64 para que salga idéntico; se rehacen si cambia su versión) y el precalentado los llena.
+
+**De paso, dos precalentados compilaban la variante equivocada.** La llave de un programa lleva cuántas luces de cada tipo hay en lo que se dibuja, aunque el material no use luz (`getProgramCacheKeyParameters` mete `numDirLights`, `numPointLights`… para todos). El pase de normales y la sombra de silueta dibujan solo el grupo de Skulley (`gl.render(root)`), pero se precompilaban con las luces de toda la escena (y la sombra, además, contra la pantalla): esos programas no los usaba nadie y los de verdad se compilaban en el primer dibujo. Ahora cada uno compila con su grupo como escena y contra su buffer.
+
+Medido en Chrome sin ventana (Iris Xe, la caché de shaders ya caliente por las corridas anteriores, así que compilar pesa menos que en una primera visita), producción contra la nueva, tres rayos con 7 s entre uno y otro:
+
+| | Producción | Nueva |
+|---|---|---|
+| Primer golpe | 1.08 s | 0.21–0.37 s |
+| Segundo y tercero | 0.30 / 0.37 s | 0.12–0.27 s |
+| Con Poltergeist, chamarra, pantalones, botas y muñequeras (12 s entre rayos) | 0.54 / 0.44 / 0.42 s, 9 + 3 + 3 programas | 0.47 / 0.30 / 0.29 s, ninguno |
+
+Lo que queda en el cuadro del golpe: las normales de las piezas (`normalesDeMalla`, ~50 ms), el resto del horneado, preparar la física de las piezas y su primer dibujo.
+
 ## Reglas
 
 1. **Un Canvas que se pausa necesita las dos cosas:** `PauseFrameloop` y la prop `frameloop` del `<Canvas>` con la misma condición. Solo una no basta.
@@ -571,6 +589,8 @@ Lo que queda, perfilado en esa entrada (montar piezas de la home, cada una en su
 26. **Un canvas nuevo no dibuja hasta tener sus programas** (escena, composer y pases propios compilados en paralelo) y aparece con un fundido; nada de lo que compiló otro canvas le sirve.
 27. **Un warm-up compila por partes** (`compilarPorPartes`): un `gl.compile` de toda la escena arma todos sus programas en un cuadro. Y no se repite para ver si hay algo nuevo: `hayPendientes` recorre sin compilar.
 28. **Una textura grande no se sube desde un `<img>`** (`lib/texturaSinTiron.js`): WebGL la decodifica y convierte otra vez en el hilo principal. ImageBitmap, o un arreglo si es de un canal.
+29. **La llave de un programa lleva el número de luces de lo que se dibuja, aunque el material no use luz.** Un pase que dibuja un grupo solo (`gl.render(grupo)`) se precompila con ese grupo como escena; con las luces de la escena entera sale otro programa.
+30. **`Material.clone()` copia el `userData` con JSON.** Si puede traer una textura u objetos grandes y el clon no los necesita, se clona con el `userData` quitado.
 
 ## Cómo medir
 

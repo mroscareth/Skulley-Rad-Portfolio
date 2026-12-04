@@ -67,6 +67,7 @@ import { crearGuitarraSolo } from '../lib/guitarraSolo.js'
 import HumoDron from './drone/HumoDron.jsx'
 import { ponerGuitarra } from '../lib/accesorios.js'
 import { registrarPersonaje } from '../lib/retratoDialogo.js'
+import { compileAsyncSafe, compilarPorPartes } from '../lib/compileAsyncSafe.js'
 
 // Identidad fija para un componente definido dentro de otro: `render` cambia en cada
 // render del padre, pero React ve siempre el mismo tipo y no lo vuelve a montar.
@@ -154,6 +155,48 @@ function dampAngleWrapped(current, target, lambda, dt) {
 // Las mismas normales de computeVertexNormals, sin su costo: la tela suelta las
 // recalcula en cada cuadro que se mueve (con hoodie y pantalones juntos eran
 // 12 ms por cuadro) y cada pieza del despiece al hornearse.
+// El material de una pieza que se desprende tal cual (sin piel: la esfera de la mano). Material.copy copia el
+// userData con JSON.stringify, y una textura ahí adentro se volvía un PNG (toDataURL) en el cuadro del golpe:
+// se clona con el userData quitado un instante y se le pone una copia superficial. El precalentado del despiece
+// arma el mismo (misma llave de programa).
+function clonarPiezaSuelta(m, malla) {
+  const ud = m.userData
+  let mm
+  try { m.userData = {}; mm = m.clone() } finally { m.userData = ud }
+  mm.userData = { ...ud }
+  if (malla?.isSkinnedMesh && 'skinning' in mm) mm.skinning = true
+  mm.transparent = false
+  mm.opacity = 1
+  mm.depthWrite = true
+  mm.depthTest = true
+  mm.side = THREE.DoubleSide
+  mm.needsUpdate = true
+  return mm
+}
+
+// Las posiciones de reposo y la piel de una geometría en arreglos planos. El horneado del despiece las leía con
+// getX / getY, y con la cuantización del GLB cada lectura desnormaliza: ~55 ms del cuadro del golpe (medido el
+// 2026-12-03). Se guardan por geometría (el precalentado del despiece las llena antes del primer rayo) y se rehacen
+// si cambia una de sus versiones (las mangas ceñidas de las muñequeras cambian las posiciones en su lugar).
+const CRUDO = new WeakMap()
+function crudoDe(geo) {
+  const pos = geo?.attributes?.position, idx = geo?.attributes?.skinIndex, w = geo?.attributes?.skinWeight
+  if (!pos || !idx || !w) return null
+  const c0 = CRUDO.get(geo)
+  if (c0 && c0.v === pos.version && c0.vi === idx.version && c0.vw === w.version && c0.n === pos.count) return c0
+  const n = pos.count
+  // Float64: los mismos valores que daban getX / getY (sin redondear a float32), así el horneado sale idéntico
+  const p = new Float64Array(n * 3), ii = new Uint16Array(n * 4), ww = new Float64Array(n * 4)
+  for (let i = 0; i < n; i += 1) {
+    p[i * 3] = pos.getX(i); p[i * 3 + 1] = pos.getY(i); p[i * 3 + 2] = pos.getZ(i)
+    ii[i * 4] = idx.getX(i); ii[i * 4 + 1] = idx.getY(i); ii[i * 4 + 2] = idx.getZ(i); ii[i * 4 + 3] = idx.getW(i)
+    ww[i * 4] = w.getX(i); ww[i * 4 + 1] = w.getY(i); ww[i * 4 + 2] = w.getZ(i); ww[i * 4 + 3] = w.getW(i)
+  }
+  const c = { v: pos.version, vi: idx.version, vw: w.version, n, p, ii, ww }
+  CRUDO.set(geo, c)
+  return c
+}
+
 function normalesRapidas(g) {
   const pa = g.attributes.position, na = g.attributes.normal
   if (g.index && pa && !pa.isInterleavedBufferAttribute && pa.array instanceof Float32Array
@@ -1496,7 +1539,12 @@ export default function Player({
       const m = src
       // Prefer cloning the original material to preserve the look (toon, etc.)
       if (m && m.isMaterial && typeof m.clone === 'function') {
-        const out = m.clone()
+        // Material.copy copia el userData con JSON.stringify: una textura ahí adentro se volvía un PNG
+        // (toDataURL) en cada golpe, 200–300 ms medidos el 2026-12-03, y el userData del clon se vacía abajo
+        // de todos modos. Se clona con el userData del original quitado un instante.
+        const userDataOriginal = m.userData
+        let out
+        try { m.userData = {}; out = m.clone() } finally { m.userData = userDataOriginal }
 
         try { if ('skinning' in out) out.skinning = false } catch { }
         try { if ('morphTargets' in out) out.morphTargets = false } catch { }
@@ -1614,17 +1662,20 @@ export default function Player({
         s[2] += w * (C[o + 8] * x + C[o + 9] * y + C[o + 10] * z + C[o + 11])
       }
       const s = [0, 0, 0]
+      const cr = crudoDe(srcGeo)
+      const P = cr.p, II = cr.ii, WW = cr.ww
       for (let i = 0; i < count; i += 1) {
-        const x = srcPos.getX(i), y = srcPos.getY(i), z = srcPos.getZ(i)
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2]
         s[0] = 0; s[1] = 0; s[2] = 0
-        let w = sW.getX(i)
-        if (w !== 0) suma(i, w, sIdx.getX(i), x, y, z, s)
-        w = sW.getY(i)
-        if (w !== 0) suma(i, w, sIdx.getY(i), x, y, z, s)
-        w = sW.getZ(i)
-        if (w !== 0) suma(i, w, sIdx.getZ(i), x, y, z, s)
-        w = sW.getW(i)
-        if (w !== 0) suma(i, w, sIdx.getW(i), x, y, z, s)
+        const k = i * 4
+        let w = WW[k]
+        if (w !== 0) suma(i, w, II[k], x, y, z, s)
+        w = WW[k + 1]
+        if (w !== 0) suma(i, w, II[k + 1], x, y, z, s)
+        w = WW[k + 2]
+        if (w !== 0) suma(i, w, II[k + 2], x, y, z, s)
+        w = WW[k + 3]
+        if (w !== 0) suma(i, w, II[k + 3], x, y, z, s)
         const sx = s[0], sy = s[1], sz = s[2]
         const d = 1 / (f[3] * sx + f[7] * sy + f[11] * sz + f[15])
         floatArr[i * 3 + 0] = (f[0] * sx + f[4] * sy + f[8] * sz + f[12]) * d
@@ -2800,16 +2851,7 @@ export default function Player({
                   const mats = Array.isArray(n.material) ? n.material : [n.material]
                   const cloned = mats.map((m) => {
                     try {
-                      const mm = (m && m.isMaterial && typeof m.clone === 'function') ? m.clone() : m
-                      if (mm && mm.isMaterial) {
-                        if (n.isSkinnedMesh && 'skinning' in mm) mm.skinning = true
-                        mm.transparent = false
-                        mm.opacity = 1
-                        mm.depthWrite = true
-                        mm.depthTest = true
-                        mm.side = THREE.DoubleSide
-                        mm.needsUpdate = true
-                      }
+                      const mm = (m && m.isMaterial && typeof m.clone === 'function') ? clonarPiezaSuelta(m, n) : m
                       return mm
                     } catch { return m }
                   })
@@ -7775,87 +7817,126 @@ export default function Player({
 
   // ── Precalentado de los shaders del DESARME (anti-congelón del rayo) ──
   //
-  // Medido: primer disparo del rayo = 1670ms de peor bloqueo y ~3.6s de hilo
-  // principal trabado en total. Segundo disparo = CERO long tasks. O sea que
-  // todo el costo es de PRIMERA VEZ: compilación de programas GPU, no el
-  // baking de geometría por CPU (ese se repetiría cada vez).
+  // Las piezas del despiece son mallas sin piel con materiales nuevos (`createRigidMaterial`: un clon con el banding
+  // y, con skin, su shader), y además entran sin piel al pase de normales de la tinta (MeshNormalMaterial) y a la
+  // sombra de silueta (MeshBasic blanco), y llevan su casco (el contorno sin piel). Cada una de esas variantes es otro
+  // programa. Medido el 2026-12-03 (build de producción, en un estado lento de la laptop): el primer rayo compilaba
+  // 6–7 programas en el cuadro del golpe (~0.9 s esperando su link de los 2.1 s del cuadro), y el segundo uno más
+  // (el de los lentes: al rearmarse, el material de la pieza se tiraba con su programa).
   //
-  // Los dos programas que faltan por compilar cuando cae el rayo:
-  //   1. El material de pieza rígida — `createRigidMaterial` fuerza
-  //      `customProgramCacheKey = 'rigid_piece'`, un programa propio.
-  //   2. La variante NO-SKINNED del outline. El outline del personaje solo
-  //      existe como SkinnedMesh; las piezas del desarme son `THREE.Mesh`
-  //      planos, y three llavea los programas por defines (USE_SKINNING) →
-  //      es otro programa distinto.
-  //
-  // Se calientan renderizando dos meshes desechables microscópicos por unos
-  // frames. Va DESPUÉS de entrar (no en el prewarm): ahí el Environment ya
-  // existe y los materiales tienen su set de defines definitivo — compilar
-  // antes produce la variante equivocada, y de hecho rompía el outline.
-  const warmedRef = useRef(false)
+  // Aquí se compilan todas en paralelo, contra un render target (la escena se dibuja en el buffer del composer y los
+  // pases en los suyos) y cada una con las luces de lo que la dibuja: la escena entera para la pieza y su casco, el
+  // grupo de Skulley para la tinta y la sombra (la llave de un programa lleva cuántas luces hay, aunque el material
+  // no use luz). Por partes (compilarPorPartes), una muestra por material (la llave es la misma para todas las
+  // piezas que lo comparten), y los materiales se quedan vivos: así el programa nunca se tira. Se repite si cambian
+  // los props o la skin (solo lo que falte). Va después de entrar: antes los materiales no tienen sus defines finales.
+  const r3fEscena = useThree((s) => s.scene)
+  const despieceWarm = useRef({ hechos: new Set(), vivos: [], pases: false })
   useEffect(() => {
-    if (prewarm || warmedRef.current) return
-    if (!scene || !outlineMaterial || typeof createRigidMaterial !== 'function') return
-    warmedRef.current = true
-
-    let probes = []
-    let raf = 0
-    // Damos aire tras el ENTER para no competir con la entrada del personaje.
-    const start = window.setTimeout(() => {
+    if (prewarm || !scene || !outlineMaterial || !gl || !camera || !r3fEscena || typeof createRigidMaterial !== 'function') return undefined
+    const est = despieceWarm.current
+    let cancelado = false
+    let corriendo = false
+    let otraVez = false
+    let modoVisto = null
+    const rt = new THREE.WebGLRenderTarget(4, 4)
+    const siguiente = () => new Promise((r) => requestAnimationFrame(() => r()))
+    const fueCancelado = () => cancelado
+    const correr = async () => {
+      if (cancelado) return
+      if (corriendo) { otraVez = true; return }
+      corriendo = true
       try {
-        // Material fuente = el primer skinned mesh real del personaje.
-        let srcMat = null
-        let srcGeo = null
+        const modo = getCurrentSkinMode() > 0 ? 's' : 'b'
+        modoVisto = modo
+        const enEscena = new THREE.Group()
+        const enRaiz = new THREE.Group()
+        let muestraGeo = null
         scene.traverse((o) => {
-          if (srcMat || !o.isSkinnedMesh || !o.material) return
-          srcMat = Array.isArray(o.material) ? o.material[0] : o.material
-          srcGeo = o.geometry
+          if (!(o.isMesh || o.isSkinnedMesh) || !o.material || !o.geometry) return
+          if (o.name && o.name.endsWith('_outline')) return
+          if (o.userData?.__disassembleOwned) return
+          if (!muestraGeo && o.isSkinnedMesh) muestraGeo = o.geometry
+          // la geometría también entra a la llave (morphs, colores, más UVs): una muestra por cada combinación
+          const g = o.geometry
+          const firmaGeo = Object.keys(g.morphAttributes || {}).map((k) => k + g.morphAttributes[k].length).join(',')
+            + '|' + ['color', 'uv1', 'uv2', 'uv3', 'tangent'].filter((k) => g.attributes[k]).join(',')
+          const mats = [].concat(o.material)
+          const llave = (m) => m.uuid + modo + firmaGeo
+          if (!mats.some((m) => m?.isMaterial && !est.hechos.has(llave(m)))) return
+          for (const m of mats) if (m?.isMaterial) est.hechos.add(llave(m))
+          let rigido
+          try { rigido = createRigidMaterial(o.material) } catch { return }
+          const pieza = new THREE.Mesh(o.geometry, rigido)
+          pieza.frustumCulled = false
+          enEscena.add(pieza)
+          // las que no tienen piel (la esfera de la mano) caen tal cual, con su material clonado (clonarPiezaSuelta)
+          if (!o.isSkinnedMesh) {
+            try { enEscena.add(new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map((m) => clonarPiezaSuelta(m, o)) : clonarPiezaSuelta(o.material, o))) } catch { }
+          }
         })
-        if (!srcMat || !srcGeo) return
-
-        const rigidMat = createRigidMaterial(srcMat)
-        const mk = (mat) => {
-          const m = new THREE.Mesh(srcGeo, Array.isArray(mat) ? mat[0] : mat)
-          // frustumCulled=false para que three NO lo descarte: si no se
-          // rasteriza, no compila. Escala microscópica → invisible en la
-          // práctica (sub-pixel) durante los pocos frames que vive.
-          m.frustumCulled = false
-          m.scale.setScalar(1e-4)
-          m.position.set(0, -9999, 0)
-          m.renderOrder = -1
-          return m
+        if (!est.pases && muestraGeo) {
+          est.pases = true
+          // el casco de las piezas: su propio material con el mismo shader del contorno (con el compartido, si el
+          // fundido de Skulley corría a la vez, el contorno se quedaba en opacity 0 toda la visita)
+          const contorno = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })
+          contorno.onBeforeCompile = outlineMaterial.onBeforeCompile
+          enEscena.add(new THREE.Mesh(muestraGeo, contorno))
+          // la tinta (CharacterNormalPass) y la sombra de silueta (SilhouetteShadow), con sus mismos materiales
+          enRaiz.add(new THREE.Mesh(muestraGeo, new THREE.MeshNormalMaterial()))
+          enRaiz.add(new THREE.Mesh(muestraGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false })))
         }
-        // El contorno se calienta con un material propio con su mismo shader (el
-        // mismo programa). Con el compartido, si en estos cuadros corría el
-        // fundido de Skulley (applyModelOpacity no salta esta malla, que no se
-        // llama `_outline`), el material del contorno se quedaba en opacity 0
-        // y Skulley perdía el hull el resto de la visita.
-        const contornoMat = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false })
-        contornoMat.onBeforeCompile = outlineMaterial.onBeforeCompile
-        probes = [mk(rigidMat), mk(contornoMat)]
-        probes.forEach((m) => scene.add(m))
-
-        // Tres frames: montar → rasterizar → compilar. Luego se van.
-        let n = 0
-        const tick = () => {
-          if (++n < 3) { raf = requestAnimationFrame(tick); return }
-          probes.forEach((m) => { try { scene.remove(m) } catch { } })
-          try { rigidMat.dispose?.() } catch { }
-          // contornoMat no se libera: soltaría el programa sin piel que acaba de
-          // compilar (el de las piezas del despiece) y se volvería a compilar en
-          // el primer rayo
-          probes = []
+        // las posiciones de reposo y la piel en arreglos planos (crudoDe), malla por malla
+        const conPiel = []
+        scene.traverse((o) => { if (o.isSkinnedMesh && o.geometry && !(o.name && o.name.endsWith('_outline'))) conPiel.push(o.geometry) })
+        let desdeCrudo = performance.now()
+        for (const g of conPiel) {
+          if (cancelado) break
+          try { crudoDe(g) } catch { }
+          if (performance.now() - desdeCrudo > 8) { await siguiente(); desdeCrudo = performance.now() }
         }
-        raf = requestAnimationFrame(tick)
+        const raiz = playerRef?.current
+        const tandas = [[enEscena, r3fEscena], [enRaiz, raiz]]
+        for (const [grupo, escena] of tandas) {
+          if (cancelado || !grupo.children.length || !escena) continue
+          grupo.traverse((o) => { if (o.material) est.vivos.push(o.material) })
+          try { await compilarPorPartes(gl, grupo, camera, rt, siguiente, fueCancelado, 8, escena) } catch { }
+          if (cancelado) break
+          try { await compileAsyncSafe(gl, grupo, camera, 10000, rt, escena) } catch { }
+          // El primer dibujo de un programa todavía le pide a la GPU sus uniforms uno por uno (onFirstUse): ~120 ms
+          // del cuadro del golpe con todo ya compilado. Se piden aquí; three los guarda en el programa.
+          let desde = performance.now()
+          for (const o of grupo.children) {
+            if (cancelado) break
+            for (const m of [].concat(o.material)) {
+              let p = null
+              try { p = gl.properties.get(m).currentProgram } catch { }
+              if (!p || (typeof p.isReady === 'function' && !p.isReady())) continue
+              try { p.getUniforms(); p.getAttributes() } catch { }
+            }
+            if (performance.now() - desde > 8) { await siguiente(); desde = performance.now() }
+          }
+        }
       } catch { }
-    }, 2500)
-
-    return () => {
-      window.clearTimeout(start)
-      if (raf) cancelAnimationFrame(raf)
-      probes.forEach((m) => { try { scene.remove(m) } catch { } })
+      corriendo = false
+      if (otraVez && !cancelado) { otraVez = false; correr() }
     }
-  }, [prewarm, scene, outlineMaterial, createRigidMaterial])
+    // Damos aire tras el ENTER para no competir con la entrada del personaje.
+    const arranque = window.setTimeout(correr, 2500)
+    const alCambiar = () => { window.setTimeout(correr, 600) }
+    window.addEventListener(ACCESORIOS_EVENT, alCambiar)
+    const vigilaSkin = window.setInterval(() => {
+      if (modoVisto != null && (getCurrentSkinMode() > 0 ? 's' : 'b') !== modoVisto) correr()
+    }, 3000)
+    return () => {
+      cancelado = true
+      window.clearTimeout(arranque)
+      window.clearInterval(vigilaSkin)
+      window.removeEventListener(ACCESORIOS_EVENT, alCambiar)
+      try { rt.dispose() } catch { }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prewarm, scene, outlineMaterial, createRigidMaterial, gl, camera, r3fEscena])
 
   // Black inverted-hull outline for the transformation orb (convex sphere, so
   // the hull works cleanly all around). Matched to the character thickness.
