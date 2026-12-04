@@ -7,7 +7,7 @@
 const BASE = import.meta.env.BASE_URL
 // va en la URL de cada archivo de los idles: con el mismo nombre, el navegador seguía dando el de antes (en producción
 // se veía la cobija vieja después del deploy). Si se vuelve a exportar algo de aquí, subirla.
-const VERSION = '2026-12-02c'
+const VERSION = '2026-12-04c'
 const url = (ruta) => `${BASE}${ruta}?v=${VERSION}`
 export const URL_IDLES = {
   entra: url('animaciones/dormir_entra.glb'),

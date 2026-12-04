@@ -863,8 +863,13 @@ def _con_retrasos(fn):
         RETRASO.update({"cabeza": 3, "manos": 2, "mano_l": 4, "dedos": 4, "pelo": 5})
         GRUPOS["cabeza"] = [n for n in GRUPOS["cabeza"] if n not in PELO]
         GRUPOS["pelo"] = list(PELO)
-        GRUPOS["manos"] = ["ctl_mano_ik.r"]
-        GRUPOS["mano_l"] = ["ctl_mano_ik.l"]
+        # el polo de cada codo va con su mano: adelantado, entre llaves el brazo rodaba solo y la muñeca se torcía
+        # contra el antebrazo (hasta 58° en la subida de se duerme, donde las llaves piden 10–20)
+        GRUPOS["manos"] = ["ctl_mano_ik.r", "ctl_codo.r"]
+        GRUPOS["mano_l"] = ["ctl_mano_ik.l", "ctl_codo.l"]
+        for g, nombres in GRUPOS.items():
+            if g not in ("manos", "mano_l"):
+                GRUPOS[g] = [n for n in nombres if n not in ("ctl_codo.r", "ctl_codo.l")]
         return fn()
     finally:
         RETRASO.clear()
@@ -1057,12 +1062,23 @@ def brazos_cayendo(pose, elev, largo, metas, fases):
     al brazo y un poco caídos; el polo del codo a `fases[lado]` grados alrededor del brazo (entre el del estirón y el
     de pie: saltando de un lado al otro, el polo cruzaba la línea del brazo y el brazo daba la vuelta entera) y la
     muñeca girada `metas[lado]` contra el antebrazo."""
-    p = pose
+    dirs = {}
     for lado, s in (("l", 1), ("r", -1)):
-        h = cabeza_de(p, f"arm_stretch.{lado}")
         e = math.radians(elev[lado])
-        d = Vector((s * math.cos(e), 0.08, math.sin(e))).normalized()
-        pos = h + d * largo
+        dirs[lado] = Vector((s * math.cos(e), 0.08, math.sin(e)))
+    return brazos_en_arco(pose, dirs, largo, metas, fases)
+
+
+def brazos_en_arco(pose, dirs, largo, metas, fases):
+    """Cada mano a `largo` cm del hombro hacia `dirs[lado]` (una llave del arco que dibuja el brazo: entre llaves la
+    mano va en línea recta y, si están lejos, pasa junto al hombro y el codo se dobla de golpe), con los dedos
+    siguiendo al brazo y un poco caídos, el polo del codo a `fases[lado]` grados alrededor del brazo y la muñeca girada
+    `metas[lado]` contra el antebrazo. `largo` puede ser un número o uno por lado."""
+    p = pose
+    for lado in ("l", "r"):
+        h = cabeza_de(p, f"arm_stretch.{lado}")
+        d = Vector(dirs[lado]).normalized()
+        pos = h + d * (largo[lado] if isinstance(largo, dict) else largo)
         u, v = _marco_brazo(h, pos)
         f = math.radians(fases[lado])
         p = variar(p, codos={lado: tuple((h + pos) / 2 + (u * math.cos(f) + v * math.sin(f)) * 40)})
@@ -1071,9 +1087,33 @@ def brazos_cayendo(pose, elev, largo, metas, fases):
     return p
 
 
-# en el estirón la muñeca derecha gira esto contra el antebrazo (con el polo de antes giraba 172°: la palma al lado de la
-# cabeza con el codo hacia atrás; al soltar los brazos se desenrollaba de golpe)
-GIRO_ESTIRON_R = 90.0
+def mano_natural(pose, lado, giro=0.0, dobla=0.0):
+    """La matriz de la mano en línea con su antebrazo, como en el reposo del esqueleto, girada `giro` grados sobre su
+    eje y doblada `dobla` grados hacia el dorso, en el lugar donde la pose ya la tiene. Con la muñeca girada contra el
+    antebrazo, los huesos de giro reparten la torsión y adelgazan la malla (Oscar, 2026-12-04: "esa rotación
+    equivocada hace que los huesos se hagan flacos"). El antebrazo sale del IK de la pose, que no depende de cómo va
+    girada la mano."""
+    ad = ARM.animation_data
+    antes, antes_slot = ad.action, ad.action_slot
+    ad.action = None
+    aplicar(pose)
+    bpy.context.view_layer.update()
+    A = PB[f"forearm_stretch.{lado}"].matrix.copy()
+    ad.action = antes
+    if antes is not None:
+        ad.action_slot = antes_slot
+    reposo = BN[f"forearm_stretch.{lado}"].matrix_local.inverted() @ BN[f"hand.{lado}"].matrix_local
+    q = A.to_quaternion() @ reposo.to_quaternion() @ Quaternion((1, 0, 0), math.radians(dobla)) @ Quaternion((0, 1, 0), math.radians(giro))
+    M = q.to_matrix().to_4x4()
+    M.translation = pose[f"mano_{lado}"]["mat"].translation
+    return M
+
+
+# El estirón: la mano derecha en línea con su antebrazo (giro casi cero) y la muñeca doblada hacia el dorso para que
+# la palma vea al cielo, con el polo natural del codo (atrás y afuera). Antes giraba 172° contra el antebrazo y luego,
+# rodando el brazo con el polo, 86°: el brazo rotaba hacia atrás y los huesos se adelgazaban.
+GIRO_ESTIRON_R = 10.0
+DOBLA_ESTIRON_R = 25.0
 
 
 def dormir_entra_toon(fin=218):
@@ -1114,9 +1154,26 @@ def dormir_entra_toon(fin=218):
                  (20 + k, 2), (20 + k, 2))
         p = variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 110), "r": (-60, 30, 130)},
                    dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)}))
-        # el brazo derecho rueda (está derecho: la mano no se mueve) hasta que la muñeca gire como de verdad
-        return (f, variar(p, codos={"r": polo_para_giro(p, "r", GIRO_ESTIRON_R)}))
-    poses.append(estiron(56, 0))
+        # la mano derecha en línea con su antebrazo y doblada hacia el dorso (la palma al cielo)
+        return (f, variar(p, manos={"r": {"mat": mano_natural(p, "r", GIRO_ESTIRON_R, DOBLA_ESTIRON_R)}}))
+    e56 = estiron(56, 0)
+    # los brazos suben por enfrente en arco hasta la V (derecho desde la cadera, la mano pasaba junto al hombro, los codos
+    # se doblaban a 45° y el antebrazo derecho brincaba 71° en un cuadro); el polo y el giro de la muñeca, parejos
+    p40 = poses[-1][1]
+
+    def subiendo(t):
+        L = lambda a, b: tuple(x + (y - x) * t for x, y in zip(a, b))
+        col = [L(a, b) for a, b in zip([(9, 0, 0), (9, 0, 0), (7, 0, 0)], [(-6, 0, -1), (-7, 0, -1), (-5, 0, -1)])]
+        return H(variar(Rf, cadera_mueve=L((0, 1, -5), (0, 0, 2.5)), columna=col, cuello=L((2, 0, 0), (-6, 0, -4)),
+                        cabeza=L((6, 0, 0), (-10, 0, -12)), quijada=6 + 24 * t, dedos_=rel(), pelo=pelo_(8 - 18 * t, -4 * t)),
+                 L((8, -4), (20, 2)), L((8, -4), (20, 2)))
+    fase = {l: (fase_polo(p40, l), fase_polo(e56[1], l)) for l in "lr"}
+    giro = {l: (_medir_brazo(p40, l)[0], _medir_brazo(e56[1], l)[0]) for l in "lr"}
+    for f, t, d, largo in ((45, 0.25, lambda s: (0.3 * s, -0.8, -0.5), 49.0), (49, 0.5, lambda s: (0.38 * s, -0.9, 0.1), 51.0),
+                           (53, 0.75, lambda s: (0.45 * s, -0.5, 0.75), 54.5)):
+        poses.append((f, brazos_en_arco(subiendo(t), {"l": d(1), "r": d(-1)}, largo,
+                                        {l: mezcla_ang(*giro[l], t) for l in "lr"}, {l: mezcla_ang(*fase[l], t) for l in "lr"})))
+    poses.append(e56)
     poses.append(estiron(68, 1.5))
     poses.append(estiron(78, 1))
 
@@ -1275,28 +1332,54 @@ def dormir_sale_toon(fin=212):
     poses.append((68, variar(slm, columna=[(5, 0, 0)] * 3, cabeza=(5, 0, 0), pelo=pelo_(8)), True))
     poses.append((74, slm, True))
     # se estira como la referencia: toma aire...
-    poses.append((82, H(variar(slm, columna=[(5, 0, 0)] * 3, cabeza=(6, 0, 0), quijada=4, pelo=pelo_(6)), (6, -4), (6, -4))))
-    # ...sube los brazos en V con el pecho abierto, la cabeza ladeada y un bostezo, y se queda estirado
+    p82 = H(variar(slm, columna=[(5, 0, 0)] * 3, cabeza=(6, 0, 0), quijada=4, pelo=pelo_(6)), (6, -4), (6, -4))
+    poses.append((82, p82))
+    # ...sube los brazos en V con el pecho abierto, la cabeza ladeada y un bostezo, y se queda estirado; la mano derecha
+    # en línea con su antebrazo y doblada hacia el dorso (la palma al cielo)
     def estiron(f, k):
         base = H(variar(slm, cadera_mueve=(0, 0, 0.5 * k), columna=[(-6 - k, 0, -1), (-7 - k, 0, -1), (-5 - k, 0, -1)],
                         cuello=(-6, 0, -4), cabeza=(-10 - 2 * k, 0, -12 - 2 * k), quijada=28 + 3 * k, pelo=pelo_(-10, -4)),
                  (20 + k, 2), (20 + k, 2))
-        return (f, variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 70), "r": (-60, 30, 90)},
-                          dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)})))
-    poses.append(estiron(98, 0))
-    poses.append(estiron(110, 1.5))
-    poses.append(estiron(120, 1))
-    # los suelta: bajan abiertos y caen a las piernas con un suspiro
-    poses.append((129, variar(slm, columna=[(1, 0, 0)] * 3, cabeza=(2, 0, 4), quijada=8,
-                              manos={"l": {"mat": mano_mat((40, 0, 40), (0.5, -0.5, -0.7), (-0.6, 0, 0.8))},
-                                     "r": {"mat": mano_mat((-40, 0, 42), (-0.5, -0.5, -0.7), (0, 0, 1))}},
-                              codos={"l": (60, 40, 50), "r": (-60, 40, 50)}, dedos_=rel(), pelo=pelo_(4, 2))))
-    poses.append((138, H(variar(slm, columna=[(6, 0, 0)] * 3, cabeza=(9, 0, 2), quijada=3, pelo=pelo_(8)), (-8, 0), (-8, 0)), True))
-    # recoge los pies: las manos se abren por fuera y se apoyan atrás
-    poses.append((146, variar(slm, cadera_gira=(-8, 0, 0), rodillas={"l": (40, -30, 60), "r": (-40, -30, 60)},
-                              manos={"l": {"mat": mano_mat((36, 8, 30), (0.85, 0.2, -0.3), (0, 1, 0))},
-                                     "r": {"mat": mano_mat((-36, 8, 30), (-0.85, 0.2, -0.3), (0, 0, 1))}},
-                              pies={"l": {"mueve": (2, 8, 2)}, "r": {"mueve": (-2, 8, 2)}}, dedos_=dedos(Id, "abierta", "abierta")), True))
+        p = variar(base, manos=brazos_en_v(base, 58 + k), codos={"l": (70, 30, 70), "r": (-60, 30, 90)},
+                   dedos_=dedos(Id, "relajada", "relajada", {("r", "index"): (-8, -6, 0), ("l", "pinky"): (6, 4, 0)}))
+        return (f, variar(p, manos={"r": {"mat": mano_natural(p, "r", GIRO_ESTIRON_R, DOBLA_ESTIRON_R)}}))
+    e98, e110, e120 = estiron(98, 0), estiron(110, 1.5), estiron(120, 1)
+    L = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
+
+    # los brazos suben por enfrente en arco hasta la V (Oscar, 2026-12-04: el mismo arreglo de se duerme; derecho
+    # desde las piernas, la mano pasaba junto al hombro, los codos se doblaban a 24° y la muñeca derecha daba media
+    # vuelta en seis cuadros). El polo y el giro de la muñeca van parejos de las piernas al estirón.
+    def subiendo(t):
+        col = [L(a, b, t) for a, b in zip([(5, 0, 0)] * 3, [(-6, 0, -1), (-7, 0, -1), (-5, 0, -1)])]
+        return H(variar(slm, columna=col, cuello=L((0, 0, 0), (-6, 0, -4), t), cabeza=L((6, 0, 0), (-10, 0, -12), t),
+                        quijada=4 + 24 * t, dedos_=rel(), pelo=pelo_(6 - 16 * t, -4 * t)), L((6, -4), (20, 2), t), L((6, -4), (20, 2), t))
+    fase = {l: (fase_polo(p82, l), fase_polo(e98[1], l)) for l in "lr"}
+    giro = {l: (_medir_brazo(p82, l)[0], _medir_brazo(e98[1], l)[0]) for l in "lr"}
+    for f, t, d, largo in ((85, 0.2, lambda s: (0.3 * s, -0.75, -0.6), 49.0), (89, 0.45, lambda s: (0.38 * s, -0.9, 0.05), 51.0),
+                           (93, 0.72, lambda s: (0.45 * s, -0.5, 0.75), 54.5)):
+        poses.append((f, brazos_en_arco(subiendo(t), {"l": d(1), "r": d(-1)}, largo,
+                                        {l: mezcla_ang(*giro[l], t) for l in "lr"}, {l: mezcla_ang(*fase[l], t) for l in "lr"})))
+    poses += [e98, e110, e120]
+    # los suelta: caen en arco por los lados, casi derechos y cada vez más rápido, y quedan a las piernas con un suspiro
+    p129 = variar(slm, columna=[(1, 0, 0)] * 3, cabeza=(2, 0, 4), quijada=8,
+                  manos={"l": {"mat": mano_mat((40, 0, 40), (0.5, -0.5, -0.7), (-0.6, 0, 0.8))},
+                         "r": {"mat": mano_mat((-40, 0, 42), (-0.5, -0.5, -0.7), (0, 0, 1))}},
+                  codos={"l": (60, 40, 50), "r": (-60, 40, 50)}, dedos_=rel(), pelo=pelo_(4, 2))
+
+    def soltando(t):
+        col = [L(a, b, t) for a, b in zip([(-7, 0, -1), (-8, 0, -1), (-6, 0, -1)], [(1, 0, 0)] * 3)]
+        return H(variar(slm, cadera_mueve=L((0, 0, 0.5), (0, 0, 0), t), columna=col, cuello=L((-6, 0, -4), (0, 0, 0), t),
+                        cabeza=L((-12, 0, -14), (2, 0, 4), t), quijada=31 + (8 - 31) * t, dedos_=rel(),
+                        pelo=pelo_(-10 + 14 * t, -4 + 6 * t)), L((21, 2), (0, 0), t), L((21, 2), (0, 0), t))
+    fase = {l: (fase_polo(e120[1], l), fase_polo(p129, l)) for l in "lr"}
+    giro = {l: (_medir_brazo(e120[1], l)[0], _medir_brazo(p129, l)[0]) for l in "lr"}
+    for f, tc, t, elev, largo in ((123, 0.2, 0.25, {"l": 38, "r": 45}, 57.5), (125, 0.45, 0.5, {"l": 10, "r": 15}, 56.5),
+                                  (127, 0.75, 0.75, {"l": -30, "r": -30}, 53.6)):
+        poses.append((f, brazos_cayendo(soltando(tc), elev, largo, {l: mezcla_ang(*giro[l], t) for l in "lr"},
+                                        {l: mezcla_ang(*fase[l], t) for l in "lr"})))
+    poses.append((129, p129))
+    p138 = H(variar(slm, columna=[(6, 0, 0)] * 3, cabeza=(9, 0, 2), quijada=3, pelo=pelo_(8)), (-8, 0), (-8, 0))
+    poses.append((138, p138, True))
     recoge = cuerpo(R, (0, 10, 11), (-18, 0, 0), columna=[(2, 0, 0), (2, 0, 0), (0, 0, 0)], cuello=(10, 0, 0), cabeza=(6, 0, 0),
                     manos={"l": M_piso_atras("l", 32, 24), "r": M_piso_atras("r", 32, 24)},
                     pies={"l": ((18, -26, 5), (0, 10, 0)), "r": ((-18, -26, 5), (0, -10, 0))},
@@ -1304,6 +1387,17 @@ def dormir_sale_toon(fin=212):
                     dedos_=dedos(Id, "apoyada", "apoyada"))
     recoge = apoyar_partes(recoge, holgura_manos=2.4)
     rm = a_matrices(recoge)
+    # recoge los pies: las manos se abren por fuera y se apoyan atrás. La izquierda va girada a medio camino entre la
+    # pierna y el piso (Oscar, 2026-12-04: con la palma al frente pedía 190° entre llaves y la muñeca giraba hasta 58°
+    # por cuadro)
+    p146 = variar(slm, cadera_gira=(-8, 0, 0), rodillas={"l": (40, -30, 60), "r": (-40, -30, 60)},
+                  manos={"l": {"mat": mano_mat((36, 8, 30), (0.85, 0.2, -0.3), (0, 1, 0))},
+                         "r": {"mat": mano_mat((-36, 8, 30), (-0.85, 0.2, -0.3), (0, 0, 1))}},
+                  pies={"l": {"mueve": (2, 8, 2)}, "r": {"mueve": (-2, 8, 2)}}, dedos_=dedos(Id, "abierta", "abierta"))
+    Ml = p146["mano_l"]["mat"]
+    medio = mezcla_ang(_medir_brazo(p138, "l")[0], _medir_brazo(recoge, "l")[0], 0.5)
+    p146 = variar(p146, manos={"l": {"mat": mano_para_giro(p146, "l", Ml.translation, Ml.to_3x3().col[1], medio)}})
+    poses.append((146, p146, True))
     poses.append((156, recoge, True))
     pies_recoge = {"l": {"mat": rm["pie_l"]["mat"]}, "r": {"mat": rm["pie_r"]["mat"]}}
     # se impulsa al frente con los brazos...
@@ -1327,6 +1421,7 @@ def dormir_sale_toon(fin=212):
     poses.append((205, variar(mover_todo(Rf, (0, -3, 0)), pies={"l": {"mat": Rf["pie_l"]["mat"]}, "r": {"mat": paso_a(rm, Rf, "r", alto=4, t=0.6)}},
                               dedos_=rel())))
     poses.append((fin, Rf))
+    globals()["POSES_SALE"] = poses
 
     def hacer():
         act = nueva_accion("Propuesta_DormirSale", fin)
