@@ -5,7 +5,7 @@ import { sacarAlien, remateSkulley } from '../../lib/dialogoAlien.js'
 import { caminarA, soltarCaminata, frenteAFrente, ESPERA_GLOBO_MS } from '../../lib/caminataAuto.js'
 import { blipAlien } from '../../lib/blipAlien.js'
 import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
-import { conTraductor } from '../../lib/mochilaTraductor.js'
+import { conTraductor, conMochila } from '../../lib/mochilaTraductor.js'
 import RenglonRunas from '../drone/RenglonRunas.jsx'
 import RetratoDialogo, { colorDeGlobo } from '../drone/RetratoDialogo.jsx'
 import SigueDialogo from '../drone/SigueDialogo.jsx'
@@ -83,7 +83,10 @@ export default function DialogoAlien({ playerRef, onClose }) {
     if (traduce) {
       try { primera = sessionStorage.getItem(LLAVE_ENTIENDE) !== '1'; sessionStorage.setItem(LLAVE_ENTIENDE, '1') } catch { }
     }
-    const lineas = primera ? [sacarAlien(lang, 'traductor'), ...charla] : charla
+    // con la Cyborg (sin mochila), una que no hable de la mochila
+    let aviso = primera ? sacarAlien(lang, 'traductor') : null
+    for (let k = 0; aviso && !conMochila() && /mochila|backpack/i.test(aviso) && k < 6; k++) aviso = sacarAlien(lang, 'traductor')
+    const lineas = primera ? [aviso, ...charla] : charla
     return [
       ...lineas.map((t, i) => ({ quien: 'alien', t, clip: i === 0 && primera ? 'Sorpresa' : clips[i % clips.length] })),
       { quien: 'skulley', t: remateSkulley(lang, charla, traduce), clip: Math.random() < 0.5 ? 'Encogerse' : 'Idle' },

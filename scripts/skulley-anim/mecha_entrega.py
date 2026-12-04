@@ -5,7 +5,12 @@ del juego"). Como cyborg_entrega.py, pero con la variante Mecha: el torso, la qu
 izquierda en plástico duro (mecha.py) sobre las piezas de la Cyborg (cyborg.py).
 
 Se arma desde Character/SkulleyRad.blend en segundo plano y NO lo guarda (lo trabajan otras sesiones):
-    blender -b Character/SkulleyRad.blend --python scripts/skulley-anim/mecha_entrega.py -- <carpeta de salida>
+    blender -b Character/SkulleyRad.blend --python scripts/skulley-anim/mecha_entrega.py -- <carpeta de salida> [rusted]
+
+Con `rusted`, los de la variante Rusted (Oscar, 2026-12-04: "es igual que el mecha, pero oxidado y deteriorado"; en el
+sitio la Rusted usa las mismas piezas mecha y el shader de la skin las oxida): las mismas piezas y el mismo STL, con
+el acero con óxido de cyborg_entrega.py en lo que en la Mecha va de base y de secundario, y los archivos con el nombre
+de la Cyborg (SkulleyCyborg.blend, SkulleyCyborg_idle_1-10_mm.stl, SkulleyCyborg.zip).
 
 Deja en la carpeta:
 - SkulleyMecha.blend: solo Skulley: el armature con su rig de control (ctl_* y sus formas WGT_*), las piezas del
@@ -23,7 +28,10 @@ import bpy, bmesh, math, os, sys, json, re, zipfile
 from mathutils import Vector, Matrix
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-SALIDA = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else os.path.join(AQUI, "entrega")
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+SALIDA = ARGS[0] if ARGS else os.path.join(AQUI, "entrega")
+RUSTED = "rusted" in ARGS[1:]
+PREFIJO = "SkulleyCyborg" if RUSTED else "SkulleyMecha"
 os.makedirs(SALIDA, exist_ok=True)
 
 ns = {"__file__": os.path.join(AQUI, "cyborg.py")}
@@ -92,17 +100,30 @@ def material(nombre, color, metal=0.0, rough=0.3, emision=None):
 
 
 # base #f6b42c y secundario #ff4f93 en lineal (los de COLORES_MECHA del sitio, paletaCyborg.js)
+PRE = "Cyborg" if RUSTED else "Mecha"
 MAT = dict(
-    base=material("Mecha_Base", (0.922, 0.456, 0.025)),
-    sec=material("Mecha_Sec", (1.0, 0.078, 0.292)),
-    osc=material("Mecha_Oscuro", (0.03, 0.032, 0.04), rough=0.45),
-    cromo=material("Mecha_Cromo", (0.9, 0.91, 0.93), metal=1.0, rough=0.12),
+    base=material(PRE + "_Base", (0.922, 0.456, 0.025)),
+    sec=material(PRE + "_Sec", (1.0, 0.078, 0.292)),
+    osc=material(PRE + "_Oscuro", (0.03, 0.032, 0.04), rough=0.45),
+    cromo=material(PRE + "_Cromo", (0.9, 0.91, 0.93), metal=1.0, rough=0.12),
     # rojo, no naranja: con más emisión la vista de Blender lo lleva a amarillo (como el foco de la Cyborg)
-    foco=material("Mecha_Foco", (0.6, 0.0, 0.0), rough=0.25, emision=((1.0, 0.0, 0.0), 3.5)),
-    liquido=material("Mecha_Liquido", (0.05, 0.6, 0.15), rough=0.15, emision=((0.2, 1.0, 0.4), 3.0)),
-    ojo=material("Mecha_Ojo", (1.0, 0.85, 0.05), rough=0.3),
-    pupila=material("Mecha_Pupila", (0.0, 0.0, 0.0), rough=0.5),
+    foco=material(PRE + "_Foco", (0.6, 0.0, 0.0), rough=0.25, emision=((1.0, 0.0, 0.0), 3.5)),
+    liquido=material(PRE + "_Liquido", (0.05, 0.6, 0.15), rough=0.15, emision=((0.2, 1.0, 0.4), 3.0)),
+    ojo=material(PRE + "_Ojo", (1.0, 0.85, 0.05), rough=0.3),
+    pupila=material(PRE + "_Pupila", (0.0, 0.0, 0.0), rough=0.5),
 )
+if RUSTED:
+    # el acero con óxido de cyborg_entrega.py, tal cual: se toman sus funciones de material sin correr ese script
+    # (al cargarse arma la Cyborg y guarda su entrega). Va en lo que en la Mecha es base y secundario.
+    import ast
+    arbol = ast.parse(open(os.path.join(AQUI, "cyborg_entrega.py"), encoding="utf-8").read())
+    defs = ast.Module(body=[n for n in arbol.body if isinstance(n, ast.FunctionDef) and n.name in ("nodo", "material_metal")],
+                      type_ignores=[])
+    ce = {"bpy": bpy}
+    exec(compile(defs, "cyborg_entrega.py", "exec"), ce)
+    acero = ce["material_metal"](bpy.data.materials.new("Cyborg_Acero"))
+    bpy.data.materials.remove(MAT["base"]); bpy.data.materials.remove(MAT["sec"])
+    MAT["base"] = MAT["sec"] = acero
 # la Mecha y la Cyborg: cada material a su nuevo (en la variante Mecha todas las piezas robot van del secundario)
 DE = {"Mecha_Base": "base", "Mecha_Sec": "sec", "Mecha_Oscuro": "osc", "Mecha_Cromo": "cromo", "Mecha_Foco": "foco",
       "Mecha_Liquido": "liquido", "Cyborg_Metal": "sec", "Cyborg_Oscuro": "osc", "Cyborg_Cromo": "cromo",
@@ -142,6 +163,9 @@ for n in HUESO:
 for o in bpy.data.objects:
     if o.type == 'MESH' and o.parent == ARM:
         o.hide_set(False); o.hide_render = False
+        # el óxido se lee en la posición de reposo (rest_position), también en las piezas mecha: así no resbala al animar
+        if RUSTED:
+            o.add_rest_position_attribute = True
 
 # --- el cuadro del STL: el del idle del juego en que los dos pies quedan más parejos en el piso -------------------------
 sc = bpy.context.scene
@@ -202,14 +226,14 @@ radio = max(max(xs) - min(xs), max(ys) - min(ys)) * 0.5 + 0.12
 alto = max(0.04, hunde + 0.03)
 bmesh.ops.create_cone(bm, cap_ends=True, segments=64, radius1=radio, radius2=radio - 0.01, depth=alto,
                       matrix=Matrix.Translation((cx, cy_, zmin + hunde - alto / 2)))
-stl_mesh = bpy.data.meshes.new("SkulleyMecha_idle")
+stl_mesh = bpy.data.meshes.new(PREFIJO + "_idle")
 bm.to_mesh(stl_mesh); bm.free()
-stl = bpy.data.objects.new("SkulleyMecha_idle", stl_mesh)
+stl = bpy.data.objects.new(PREFIJO + "_idle", stl_mesh)
 sc.collection.objects.link(stl)
 for o in bpy.context.view_layer.objects:
     o.select_set(False)
 stl.select_set(True); bpy.context.view_layer.objects.active = stl
-ruta_stl = os.path.join(SALIDA, "SkulleyMecha_idle_1-10_mm.stl")
+ruta_stl = os.path.join(SALIDA, PREFIJO + "_idle_1-10_mm.stl")
 # metros del mundo → mm a escala 1:10 (como el de la Cyborg)
 bpy.ops.wm.stl_export(filepath=ruta_stl, export_selected_objects=True, global_scale=100.0, apply_modifiers=False, ascii_format=False)
 dims = [round(d * 100, 1) for d in stl.dimensions]
@@ -231,21 +255,23 @@ try:
 except Exception:
     pass
 # lo que la purga no suelta (con usuario falso o de la escena de trabajo): los materiales de las prendas y sus
-# texturas de 4096 (empacadas eran ~30 MB), y los textos de los scripts
+# texturas de 4096 (empacadas eran ~30 MB), y los textos de los scripts; se quedan las imágenes que usan los nuestros
+# (los rayones del acero de la Rusted)
 nuestros = set(MAT.values())
 for m in list(bpy.data.materials):
     if m not in nuestros:
         bpy.data.materials.remove(m)
+usadas = {n.image for m in nuestros if m.node_tree for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
 for img in list(bpy.data.images):
-    if img.name != "Render Result":
+    if img.name != "Render Result" and img not in usadas:
         bpy.data.images.remove(img)
 for t in list(bpy.data.texts):
     bpy.data.texts.remove(t)
 bpy.ops.file.pack_all()
-ruta_blend = os.path.join(SALIDA, "SkulleyMecha.blend")
+ruta_blend = os.path.join(SALIDA, PREFIJO + ".blend")
 bpy.ops.wm.save_as_mainfile(filepath=ruta_blend, copy=True, compress=True)
 
-ruta_zip = os.path.join(SALIDA, "SkulleyMecha.zip")
+ruta_zip = os.path.join(SALIDA, PREFIJO + ".zip")
 with zipfile.ZipFile(ruta_zip, "w", zipfile.ZIP_DEFLATED) as z:
     z.write(ruta_blend, os.path.basename(ruta_blend))
     z.write(ruta_stl, os.path.basename(ruta_stl))

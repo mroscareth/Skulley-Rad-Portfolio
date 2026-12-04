@@ -5,18 +5,26 @@
 // Sin three: lo leen AlienNPC, DialogoAlien y la pantalla (accesorios.js, que dibuja con estos uniforms).
 import { getAccesorios, ACCESORIOS_EVENT } from './accesoriosEstado.js'
 
+// La skin Cyborg también lo entiende (Oscar, 2026-12-04: "que con este skin el usuario también entienda al alien,
+// como si trajera la mochila"): trae su traductor de fábrica.
 let puesta = false
-function leer() { try { puesta = !!getAccesorios().mochila } catch { puesta = false } }
+let cyborg = false
+const tomar = (d) => { puesta = !!d?.mochila; cyborg = !!d?.cyborg }
+function leer() { try { tomar(getAccesorios()) } catch { puesta = false; cyborg = false } }
 if (typeof window !== 'undefined') {
   leer()
   window.addEventListener(ACCESORIOS_EVENT, (e) => {
     const d = e?.detail
-    puesta = d ? !!d.mochila : (leer(), puesta)
+    if (d) tomar(d)
+    else leer()
   })
 }
 
-/** Si Skulley trae puesta la mochila (y ya la ganó: getAccesorios la regresa apagada sin el logro). */
-export function conTraductor() { return puesta }
+/** Si Skulley entiende al alien: trae puesta la mochila (y ya la ganó: getAccesorios la regresa apagada sin el
+ *  logro) o la skin Cyborg. */
+export function conTraductor() { return puesta || cyborg }
+/** Si lo que traduce es la mochila (las frases que hablan de ella solo van con ella). */
+export function conMochila() { return puesta }
 
 // Los uniforms de la pantalla: los comparten todas las copias de la mochila (Player, retrato, rig), así que la
 // carita es la misma en todos lados. Ojos (los de M.A.D.R.E.): abre (parpadeo), feliz (^), enojo (la cuchilla),
