@@ -173,24 +173,25 @@ const ES = {
   nombre: 'M.A.D.R.E.',
   portal: '¡Pásele, pásele! Objetos perdidos de Skulley a buen precio.',
   // ---- los proyectos que recomienda de vez en cuando en su viñeta (DroneNPC), por
-  // slug del CMS: un hecho del proyecto y lo que ella no logra. Uno nuevo sin texto
-  // usa `proyectoGenerico`. Después, `pistaProyecto`; si la picas, la charla abre
-  // con `llevar` y ahí mismo Sí / No: Sí te abre su ficha encima de la home y No
-  // te da su menú, donde `contarProyectos` hace que te cuente de otro (el mismo
-  // texto) y te vuelva a preguntar. Los que en el CMS son un enlace a otro sitio
+  // slug del CMS. En la viñeta solo dice `gancho` (qué es) y `pistaProyecto`; si la
+  // picas, la charla de cine sigue con `t` (lo que ella opina, el chiste) y luego
+  // `llevar` con Sí / No en el mismo renglón (Oscar, 2026-12-03: la viñeta con todo
+  // el texto se hacía enorme). Sí te abre su ficha encima de la home y No te da su
+  // menú, donde `contarProyectos` hace que te cuente de otro (`gancho` y `t`) y te
+  // vuelva a preguntar. Uno nuevo sin texto usa `proyectoGenerico`. Los que en el CMS son un enlace a otro sitio
   // (Heritage, The Ethereans) usan `pistaFuera`, `llevarFuera` y `vamosFuera`: Sí
   // los abre en otra pestaña.
   proyectos: {
-    'galactic-conquest': { titulo: 'Galactic Conquest', t: 'Ahh… ¡Galactic Conquest es un proyectazo! Lucha en una guerra galáctica en el universo fantástico de los Ethereans directo desde tu navegador, ¡con alianzas, traiciones y toda la cosa! Yo siempre gano porque soy una gran estratega, por supuesto.', cara: 'feliz', tipo: 'juego' },
-    '3d-heads-ii': { titulo: '3D Heads II', t: '¿Ya viste el proyecto de 3D Heads II? Skulley esculpía cabezas de personajes para practicar y luego las imprimía en 3D, así que tal vez ponga algunas a la venta, ¡se ven bien como llaveros!', tipo: 'personajes3d' },
-    arttoys: { titulo: 'Art Toys I', t: 'Art Toys I me fascina: un estudio de interiorismo de Países Bajos encontró el trabajo de Skulley en Behance y le pidió crear su primera colección de juguetes. A mí nadie me busca en Behance, pero a este güey lo buscaban mucho.', tipo: 'juguetes' },
-    '2dheads': { titulo: '2D Heads', t: '¡2D Heads es una joya! Son dibujitos que hacía entre proyectos y Behance los puso en su galería de lo mejor de lo mejor. ¡En sus ratos libres, humano, en sus ratos libres!', cara: 'feliz', tipo: 'ilustracion' },
-    '2dheads-2': { titulo: '2D Heads II', t: '2D Heads II: más dibujitos de cabezas entre proyectos… Yo ya hubiera perdido la cabeza, pero no tengo.', cara: 'feliz', tipo: 'ilustracion' },
-    'the-unemployed-alien': { titulo: 'The Unemployed Alien', t: '¡The Unemployed Alien es un proyectazo! Un extraterrestre se queda sin chamba y viene a la Tierra a buscar otra. A Skulley le abrió muchas puertas y hasta le dejó un gran amigo de internet llamado Tony.', cara: 'feliz', tipo: 'personajes3d' },
-    'halloween-characters-i': { titulo: 'Halloween Characters Vol I', t: '¡Halloween Characters está lleno de monstruos, y de aquí saqué el avatar que estás usando! Cuidadito con ensuciarlo, ¿eh?', cara: 'feliz', tipo: 'personajes3d' },
-    '3d-heads': { titulo: '3D Heads I', t: '3D Heads I: aquí empezó todo. En 2018, mientras aprendía Cinema 4D, hizo estas cabezas extrañas y, aunque era principiante, Behance lo puso en su galería de lo mejor de lo mejor, y qué bueno.', tipo: 'personajes3d' },
-    heritage: { titulo: 'Heritage Design Studio', t: 'Heritage Design Studio es la agencia de diseño que fundó Skulley, y en un universo paralelo donde no dejé sin chamba a los creativos, aún existe y seguro te hacen un trabajo brutal. ¡O sea, son mexicanos, wey!', tipo: 'estudio' },
-    ethereans: { titulo: 'The Ethereans', t: '¡The Ethereans es un proyectazo! 10,000 coleccionables 3D en el blockchain de Ethereum, el primer proyecto de ese tipo en América Latina, y yo misma los conté todos.', cara: 'feliz', tipo: 'coleccion3d' },
+    'galactic-conquest': { titulo: 'Galactic Conquest', gancho: 'Ahh… ¡Galactic Conquest es un proyectazo! Lucha en una guerra galáctica en el universo fantástico de los Ethereans directo desde tu navegador.', t: '¡Con alianzas, traiciones y toda la cosa! Yo siempre gano porque soy una gran estratega, por supuesto.', cara: 'feliz', tipo: 'juego' },
+    '3d-heads-ii': { titulo: '3D Heads II', gancho: '¿Ya viste el proyecto de 3D Heads II? Skulley esculpía cabezas de personajes para practicar y luego las imprimía en 3D.', t: 'Tal vez ponga algunas a la venta, ¡se ven bien como llaveros!', tipo: 'personajes3d' },
+    arttoys: { titulo: 'Art Toys I', gancho: 'Art Toys I me fascina: un estudio de interiorismo de Países Bajos le pidió a Skulley crear su primera colección de juguetes.', t: 'Lo encontraron en Behance. A mí nadie me busca en Behance, pero a este güey lo buscaban mucho.', tipo: 'juguetes' },
+    '2dheads': { titulo: '2D Heads', gancho: '¡2D Heads es una joya! Son dibujitos que hacía entre proyectos.', t: 'Behance los puso en su galería de lo mejor de lo mejor. ¡En sus ratos libres, humano, en sus ratos libres!', cara: 'feliz', tipo: 'ilustracion' },
+    '2dheads-2': { titulo: '2D Heads II', gancho: '2D Heads II: más dibujitos de cabezas entre proyectos.', t: 'Yo ya hubiera perdido la cabeza, pero no tengo.', cara: 'feliz', tipo: 'ilustracion' },
+    'the-unemployed-alien': { titulo: 'The Unemployed Alien', gancho: '¡The Unemployed Alien es un proyectazo! Un extraterrestre se queda sin chamba y viene a la Tierra a buscar otra.', t: 'A Skulley le abrió muchas puertas y hasta le dejó un gran amigo de internet llamado Tony.', cara: 'feliz', tipo: 'personajes3d' },
+    'halloween-characters-i': { titulo: 'Halloween Characters Vol I', gancho: '¡Halloween Characters está lleno de monstruos, y de aquí saqué el avatar que estás usando!', t: 'Cuidadito con ensuciarlo, ¿eh?', cara: 'feliz', tipo: 'personajes3d' },
+    '3d-heads': { titulo: '3D Heads I', gancho: '3D Heads I: aquí empezó todo. En 2018, mientras aprendía Cinema 4D, hizo estas cabezas extrañas.', t: 'Y aunque era principiante, Behance lo puso en su galería de lo mejor de lo mejor, y qué bueno.', tipo: 'personajes3d' },
+    heritage: { titulo: 'Heritage Design Studio', gancho: 'Heritage Design Studio es la agencia de diseño que fundó Skulley.', t: 'En un universo paralelo donde no dejé sin chamba a los creativos, aún existe y seguro te hacen un trabajo brutal. ¡O sea, son mexicanos, wey!', tipo: 'estudio' },
+    ethereans: { titulo: 'The Ethereans', gancho: '¡The Ethereans es un proyectazo! 10,000 coleccionables 3D en el blockchain de Ethereum, el primer proyecto de ese tipo en América Latina.', t: 'Y yo misma los conté todos.', cara: 'feliz', tipo: 'coleccion3d' },
   },
   proyectoGenerico: '¿Ya viste {titulo}? Acabo de encontrarlo en los archivos de Skulley ¡y es un proyectazo!',
   pistaProyecto: ['¿Te muestro el proyecto? Solo avísame.', 'Dame un click y te lo enseño.'],
@@ -592,16 +593,16 @@ const EN = {
   nombre: 'M.A.D.R.E.',
   portal: "Step right up! Skulley's lost things, great prices.",
   proyectos: {
-    'galactic-conquest': { titulo: 'Galactic Conquest', t: "Ahh… Galactic Conquest is a masterpiece! Fight in a galactic war in the fantastic universe of the Ethereans right from your browser, with alliances, betrayals and the whole thing! I always win, because I'm a great strategist, of course.", cara: 'feliz', tipo: 'juego' },
-    '3d-heads-ii': { titulo: '3D Heads II', t: "Have you seen the 3D Heads II project? Skulley sculpted character heads for practice and then 3D printed them, so maybe I'll put some up for sale, they'd make great keychains!", tipo: 'personajes3d' },
-    arttoys: { titulo: 'Art Toys I', t: "Art Toys I fascinates me: an interior design studio from the Netherlands found Skulley's work on Behance and asked him to create its first toy collection. Nobody looks for me on Behance, but people were always looking this guy up.", tipo: 'juguetes' },
-    '2dheads': { titulo: '2D Heads', t: "2D Heads is a gem! They're little doodles he made between projects, and Behance put them in its best-of-the-best gallery. In his free time, human, in his free time!", cara: 'feliz', tipo: 'ilustracion' },
-    '2dheads-2': { titulo: '2D Heads II', t: '2D Heads II: more little head doodles between projects… I’d have lost my head by now, but I don’t have one.', cara: 'feliz', tipo: 'ilustracion' },
-    'the-unemployed-alien': { titulo: 'The Unemployed Alien', t: 'The Unemployed Alien is a masterpiece! An alien loses his job and comes to Earth to find another one. It opened a lot of doors for Skulley and even left him a great internet friend named Tony.', cara: 'feliz', tipo: 'personajes3d' },
-    'halloween-characters-i': { titulo: 'Halloween Characters Vol I', t: "Halloween Characters is full of monsters, and it's where I got the avatar you're using! Careful not to get it dirty, okay?", cara: 'feliz', tipo: 'personajes3d' },
-    '3d-heads': { titulo: '3D Heads I', t: '3D Heads I: this is where it all began. In 2018, while learning Cinema 4D, he made these weird heads and, even though he was a beginner, Behance put them in its best-of-the-best gallery. Good for him.', tipo: 'personajes3d' },
-    heritage: { titulo: 'Heritage Design Studio', t: "Heritage Design Studio is the design agency Skulley founded, and in a parallel universe where I didn't put creatives out of work, it still exists and I bet they'd do amazing work for you. I mean, they're Mexican, dude!", tipo: 'estudio' },
-    ethereans: { titulo: 'The Ethereans', t: 'The Ethereans is a masterpiece! 10,000 3D collectibles on the Ethereum blockchain, the first project of its kind in Latin America, and I counted them all myself.', cara: 'feliz', tipo: 'coleccion3d' },
+    'galactic-conquest': { titulo: 'Galactic Conquest', gancho: 'Ahh… Galactic Conquest is a masterpiece! Fight in a galactic war in the fantastic universe of the Ethereans right from your browser.', t: "With alliances, betrayals and the whole thing! I always win, because I'm a great strategist, of course.", cara: 'feliz', tipo: 'juego' },
+    '3d-heads-ii': { titulo: '3D Heads II', gancho: 'Have you seen the 3D Heads II project? Skulley sculpted character heads for practice and then 3D printed them.', t: "Maybe I'll put some up for sale, they'd make great keychains!", tipo: 'personajes3d' },
+    arttoys: { titulo: 'Art Toys I', gancho: 'Art Toys I fascinates me: an interior design studio from the Netherlands asked Skulley to create its first toy collection.', t: 'They found him on Behance. Nobody looks for me on Behance, but people were always looking this guy up.', tipo: 'juguetes' },
+    '2dheads': { titulo: '2D Heads', gancho: "2D Heads is a gem! They're little doodles he made between projects.", t: 'Behance put them in its best-of-the-best gallery. In his free time, human, in his free time!', cara: 'feliz', tipo: 'ilustracion' },
+    '2dheads-2': { titulo: '2D Heads II', gancho: '2D Heads II: more little head doodles between projects.', t: 'I’d have lost my head by now, but I don’t have one.', cara: 'feliz', tipo: 'ilustracion' },
+    'the-unemployed-alien': { titulo: 'The Unemployed Alien', gancho: 'The Unemployed Alien is a masterpiece! An alien loses his job and comes to Earth to find another one.', t: 'It opened a lot of doors for Skulley and even left him a great internet friend named Tony.', cara: 'feliz', tipo: 'personajes3d' },
+    'halloween-characters-i': { titulo: 'Halloween Characters Vol I', gancho: "Halloween Characters is full of monsters, and it's where I got the avatar you're using!", t: 'Careful not to get it dirty, okay?', cara: 'feliz', tipo: 'personajes3d' },
+    '3d-heads': { titulo: '3D Heads I', gancho: '3D Heads I: this is where it all began. In 2018, while learning Cinema 4D, he made these weird heads.', t: 'And even though he was a beginner, Behance put them in its best-of-the-best gallery. Good for him.', tipo: 'personajes3d' },
+    heritage: { titulo: 'Heritage Design Studio', gancho: 'Heritage Design Studio is the design agency Skulley founded.', t: "In a parallel universe where I didn't put creatives out of work, it still exists and I bet they'd do amazing work for you. I mean, they're Mexican, dude!", tipo: 'estudio' },
+    ethereans: { titulo: 'The Ethereans', gancho: 'The Ethereans is a masterpiece! 10,000 3D collectibles on the Ethereum blockchain, the first project of its kind in Latin America.', t: 'And I counted them all myself.', cara: 'feliz', tipo: 'coleccion3d' },
   },
   proyectoGenerico: "Have you seen {titulo}? I just found it in Skulley's archives, and it's a masterpiece!",
   pistaProyecto: ['Want me to show you the project? Just let me know.', 'Give me a click and I’ll show you.'],

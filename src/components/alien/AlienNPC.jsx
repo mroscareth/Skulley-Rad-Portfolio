@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import AlienModel from './AlienModel.jsx'
 import SpeechBubble3D, { FUENTE_RUNAS_GLOBO } from '../SpeechBubble3D.jsx'
+import { COLOR_PERSONAJE } from '../../lib/retratoDialogo.js'
 import HumoDron from '../drone/HumoDron.jsx'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { alien, escucharAlien, ALIEN_HOME } from '../../lib/alienNpc.js'
@@ -586,6 +587,7 @@ export default function AlienNPC({ playerRef, onHablar, visible = true, presente
         offset={[2.2, 0.2, 0]}
         evitar={cuerpo}
         fuente={globo.letras ? null : FUENTE_RUNAS_GLOBO}
+        color={COLOR_PERSONAJE.alien}
       />
       {/* el humo de la quemada (en el mundo) */}
       <HumoDron fuenteRef={humo} />

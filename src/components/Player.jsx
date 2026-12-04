@@ -66,7 +66,7 @@ import { sonarPrenden } from '../lib/petalosSonidos.js'
 import { crearGuitarraSolo } from '../lib/guitarraSolo.js'
 import HumoDron from './drone/HumoDron.jsx'
 import { ponerGuitarra } from '../lib/accesorios.js'
-import { registrarPersonaje } from '../lib/retratoDialogo.js'
+import { registrarPersonaje, COLOR_PERSONAJE } from '../lib/retratoDialogo.js'
 import { compileAsyncSafe, compilarPorPartes } from '../lib/compileAsyncSafe.js'
 
 // Identidad fija para un componente definido dentro de otro: `render` cambia en cada
@@ -8196,6 +8196,7 @@ export default function Player({
         // Pushed further right and higher so it does not overlap the character
         offset={[1.95, 1.20, 0]}
         evitar={VINETA_EVITA}
+        color={COLOR_PERSONAJE.skulley}
       />
       {/* Barra de carga 3D sobre la cabeza: visibilidad la controla su propio
           useFrame vía chargeRef (0 = oculta), no montar en prewarm. */}

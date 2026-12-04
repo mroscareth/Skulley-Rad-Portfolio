@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import { dialogoMadre, escoger, trozos, textoDeRenglon, caraDeRenglon } from '../../lib/dialogoMadre.js'
 import { avisarDron, tomarSaludo, cerrarConMadre, siguienteProyecto, dron } from '../../lib/droneNpc.js'
-import { ESPERA_GLOBO_MS } from '../../lib/caminataAuto.js'
+import { ESPERA_GLOBO_MS, voltearHacia, soltarCaminata, frenteAFrente } from '../../lib/caminataAuto.js'
 import { comentarProyecto, misionesAbiertas, pedirCosa, ganarOfrenda, MISION_IPAD } from '../../lib/misionesOfrenda.js'
 import { blipMadre } from '../../lib/blipMadre.js'
 import { useGlitchSolo, textoGlitch } from '../../hooks/useGlitchRunas.js'
@@ -54,7 +54,7 @@ const quietoPreferido = () => {
 // los objetos van en cinemática, Oscar 2026-11-26; lib/misionesOfrenda.js) o
 // 'comenta' (regresaste del proyecto `comenta` que te enseñó: dice dónde lo usaría una
 // marca y se cierra; `onComentar` le pide a App esta cinemática al volver de otra pestaña).
-export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo = 'charla', entrega = null, comenta = null }) {
+export default function DialogoMadre({ playerRef, onClose, onVerProyecto, onComentar, modo = 'charla', entrega = null, comenta = null }) {
   const { lang } = useLanguage()
   const D = dialogoMadre(lang)
   const [fase, setFase] = useState('entra')      // entra | texto | menu | sale
@@ -70,6 +70,16 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
   const selTemasRef = useRef(0)                     // dónde regresa el cursor del menú de temas
   const nombreRef = useRef(null)
   const firma = useGlitchSolo(nombreRef, FIRMA_GLITCH)
+  // hacia dónde la ve Skulley: a su lugar mientras ella vuela a él (así voltea una vez, sin seguirla cuando le da la
+  // vuelta para ponerse enfrente) y, ya ahí, a ella
+  const miraRef = useRef(null)
+  if (!miraRef.current) {
+    const va = () => !dron.enDialogo && dron.lugar
+    miraRef.current = {
+      get x() { return va() ? dron.lugar.x : dron.pos.x },
+      get z() { return va() ? dron.lugar.z : dron.pos.z },
+    }
+  }
   const renglonesRef = useRef(0)
 
   const linea = cola ? cola.lineas[cola.i] : null
@@ -143,6 +153,7 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
     if (modo !== 'charla') c = null
     cerrarConMadre(c)
     avisarDron({ fin: true, como: c })
+    soltarCaminata(miraRef.current)
     setTimeout(() => {
       onClose?.()
       if (verRef.current) onVerProyecto?.(verRef.current)
@@ -152,16 +163,20 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
     setFase('sale')
   }, [onClose, onVerProyecto, onComentar, modo])
 
-  // entrada: las barras y el globo; luego el saludo, ya con ella en su lugar enfrente de Skulley (Oscar,
-  // 2026-12-01: la voz y las letras salían mientras se acomodaba); el primer renglón espera a que entre la caja
+  // entrada: las barras y el globo; luego el saludo, ya con ella en su lugar enfrente de Skulley y él viéndola
+  // (Oscar, 2026-12-01: la voz y las letras salían mientras se acomodaba); el primer renglón espera a que entre la
+  // caja. Ella se pone hasta 80° a un lado de hacia donde él veía (para no tapar a nadie): él la sigue con el cuerpo
+  // todo el diálogo (Oscar, 2026-12-03: a veces no la volteaba a ver).
   const entradaN = useRef(-1)
   useEffect(() => {
     let primera = true
     try { primera = !sessionStorage.getItem(VISTO); sessionStorage.setItem(VISTO, '1') } catch { }
     const s = modo !== 'charla' ? null : tomarSaludo()
+    const p = playerRef?.current?.position
+    if (p && dron.montado) voltearHacia(p.x, p.z, miraRef.current)
     const t0 = performance.now()
     let raf = 0
-    const listo = () => dron.enDialogo || !dron.montado || performance.now() - t0 > ENTRADA_TOPE_MS
+    const listo = () => (dron.enDialogo && frenteAFrente(playerRef?.current, dron.pos)) || !dron.montado || performance.now() - t0 > ENTRADA_TOPE_MS
     const arranca = () => {
       if (!listo()) { raf = requestAnimationFrame(arranca); return }
       entradaN.current = renglonesRef.current + 1
@@ -177,13 +192,23 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
         empezar(lineasEntrega(entrega), 'salir')
         return
       }
-      if (s.tipo === 'proyecto' && s.proyecto) { ofrecer(s.proyecto); return }
+      if (s.tipo === 'proyecto' && s.proyecto) {
+        // en su globo ya dijo qué es (`gancho`): aquí sigue con lo que opina y luego pregunta
+        const propio = D.proyectos?.[s.proyecto.slug]
+        if (propio?.gancho && propio.t) {
+          setProyecto(s.proyecto)
+          empezar([{ t: propio.t, cara: propio.cara || 'feliz', accion: 'IdleJugueton' }], 'sino')
+          return
+        }
+        ofrecer(s.proyecto)
+        return
+      }
       if (primera && s.tipo !== 'regano' && s.tipo !== 'perdon') { empezar(D.saludo, 'menu'); return }
       const lista = { seguido: D.seguido, vuelta: D.vuelta, regano: D.regano, perdon: D.perdon }[s.tipo] || D.otraVez
       empezar(escoger(lista, `saludo-${s.tipo}`, { seg: s.seg, lang }), 'menu')
     }
     const id = setTimeout(arranca, ENTRADA_MS)
-    return () => { clearTimeout(id); cancelAnimationFrame(raf) }
+    return () => { clearTimeout(id); cancelAnimationFrame(raf); soltarCaminata(miraRef.current) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -249,7 +274,10 @@ export default function DialogoMadre({ onClose, onVerProyecto, onComentar, modo 
       const propio = D.proyectos?.[p.slug]
       const titulo = propio?.titulo || p.titulo
       setProyecto({ slug: p.slug, titulo, url: p.url || null })
-      empezar([{ t: propio?.t || D.proyectoGenerico.replace('{titulo}', titulo), cara: propio?.cara || 'feliz', accion: 'IdleJugueton' }], 'sino')
+      const renglon = (t) => ({ t, cara: propio?.cara || 'feliz', accion: 'IdleJugueton' })
+      empezar(propio?.gancho
+        ? [renglon(propio.gancho), renglon(propio.t)]
+        : [renglon(propio?.t || D.proyectoGenerico.replace('{titulo}', titulo))], 'sino')
       return
     }
     setVistos((v) => new Set(v).add(o.id))

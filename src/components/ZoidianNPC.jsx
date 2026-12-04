@@ -19,7 +19,7 @@ import { argus, escucharArgus, avisarArgus, picarArgus, picarArgusLejos, argusEn
 import { dron, avisarDron } from '../lib/droneNpc.js'
 import { pedirTurno, soltarTurno, tiempoLinea, alCompletar, registrarCallar, choque, TURNO } from '../lib/turnoGlobos.js'
 import HumoDron from './drone/HumoDron.jsx'
-import { registrarPersonaje } from '../lib/retratoDialogo.js'
+import { registrarPersonaje, COLOR_PERSONAJE } from '../lib/retratoDialogo.js'
 
 // Zoidian (Argus) — NPC dueño del juego de las esferas. Vive donde antes flotaba
 // solo el "!" amarillo (entre los portales de Store y Contact); ahora el signo
@@ -1645,6 +1645,7 @@ export default function ZoidianNPC({
         layoutText={mock.full}
         offset={[2.5, 0.1, 0]}
         evitar={cuerpoVineta}
+        color={COLOR_PERSONAJE.argus}
       />
     </>
   )

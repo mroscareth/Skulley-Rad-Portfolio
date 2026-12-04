@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Text } from '@react-three/drei'
@@ -15,68 +15,288 @@ const SHADOW_OFF = 0.12  // la sombra va corrida esto a la derecha y abajo
 const BORDER = 0.07      // black outline thickness
 const INCLINA = -0.04    // el globo va un poco chueco, como dibujado a mano
 
-// Spiky comic "burst/explosion" bubble shape: alternates between an outer
-// radius (spike tips) and an inner radius (valleys) around the circle.
-// `jitter` breaks the perfect symmetry slightly for a hand-drawn pop-art feel.
-function makeBurstGeometry(outerR, innerR, spikes = SPIKES) {
-  const shape = new THREE.Shape()
-  const total = spikes * 2
-  for (let i = 0; i <= total; i++) {
-    const ang = (i / total) * Math.PI * 2 - Math.PI / 2
-    // Deterministic per-vertex jitter so spikes look irregular but stable.
-    const j = i % 2 === 0 ? 1 + 0.06 * Math.sin(i * 12.9898) : 1 + 0.04 * Math.sin(i * 4.137)
-    const rad = (i % 2 === 0 ? outerR : innerR) * j
-    const x = Math.cos(ang) * rad
-    const y = Math.sin(ang) * rad
-    if (i === 0) shape.moveTo(x, y)
-    else shape.lineTo(x, y)
+// ── El estilo del globo (Oscar, 2026-12-03: "las viñetas se hacen enormes y el texto queda muy comprimido";
+// en lugar de la estrella, rectángulos irregulares, "que no tengan sus lados iguales"). La estrella es un círculo
+// que tiene que encerrar las esquinas del texto: un bloque de varios renglones desperdicia casi todo el círculo.
+// - forma: 'estrella' (la de siempre) | 'recorte' (rectángulo de lados rectos y chuecos) | 'pincel' (lados
+//   combados y tinta de grueso disparejo) | 'dientes' (rectángulo con picos, como de grito)
+// - sombra: 'negra' | 'color' (la del personaje que habla, la de los diálogos de cine)
+// - gritos: las frases con ¡ o ! van en 'dientes'
+// En desarrollo, window.__globoEstilo({ forma, sombra, gritos }) lo cambia en vivo. Oscar se quedó con la
+// estrella y la sombra del color de quien habla (2026-12-03); las cajas se quedan para probar.
+const ESTILO = { forma: 'estrella', sombra: 'color', gritos: false }
+let estiloVersion = 0
+const oyentesEstilo = new Set()
+export function ponerEstiloGlobo(e) {
+  Object.assign(ESTILO, e)
+  estiloVersion++
+  for (const f of oyentesEstilo) f()
+}
+const suscribirEstilo = (f) => { oyentesEstilo.add(f); return () => oyentesEstilo.delete(f) }
+const versionEstilo = () => estiloVersion
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  window.__globoEstilo = (e) => { if (e) ponerEstiloGlobo(e); return { ...ESTILO } }
+}
+// El renglón: en la estrella, angosto (su círculo crece con lo ancho y con lo alto); en las cajas, el doble de
+// ancho, así una frase larga queda en 2 o 3 renglones y la caja se ajusta a ella.
+const RENGLON_ESTRELLA = 2.2
+const RENGLON_CAJA = 3.4
+// Las cajas: aire entre el texto y la orilla, lo menos que miden, cuánto se sale cada esquina (unidades del globo)
+// y la colita (lo que se mete en el globo, lo que sale y su medio ancho).
+const CAJA = { padX: 0.26, padY: 0.2, minX: 0.55, minY: 0.34, esquinaX: [0.04, 0.34], esquinaY: [0.03, 0.24], difMin: 0.09 }
+const COLA_CAJA = { dentro: 0.22, largo: 0.5, medio: 0.17 }
+
+function semillaDe(texto) {
+  let h = 2166136261
+  const s = String(texto || '')
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return h >>> 0
+}
+function azarDe(semilla) {
+  let a = semilla || 1
+  return () => {
+    a = (a + 0x6D2B79F5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
-  shape.closePath()
-  const geo = new THREE.ShapeGeometry(shape)
-  // Al entrar y al salir los picos se recogen y salen: la posición de reposo de
-  // cada vértice y el radio de los valles (los picos quedan arriba del umbral).
-  geo.userData.picos = { base: Float32Array.from(geo.attributes.position.array), valle: innerR, umbral: (outerR + innerR) / 2, f: 1 }
+}
+
+// Un contorno ([x, y] en orden) como malla, con su pose "recogida" (`reg`, mismos puntos en el mismo orden): al
+// entrar y al salir el globo pasa de la una a la otra (en la estrella, los picos se recogen hasta los valles; en
+// las cajas, las esquinas se meten hasta el rectángulo del texto).
+function mallaDeContorno(base, reg) {
+  const n = base.length
+  const pos = new Float32Array(n * 3), uv = new Float32Array(n * 2), r = new Float32Array(n * 3)
+  for (let i = 0; i < n; i++) {
+    pos[i * 3] = base[i][0]; pos[i * 3 + 1] = base[i][1]
+    uv[i * 2] = base[i][0]; uv[i * 2 + 1] = base[i][1]
+    r[i * 3] = reg[i][0]; r[i * 3 + 1] = reg[i][1]
+  }
+  const tris = THREE.ShapeUtils.triangulateShape(base.map((p) => new THREE.Vector2(p[0], p[1])), [])
+  const idx = []
+  for (const t of tris) idx.push(t[0], t[1], t[2])
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.userData.forma = { base: Float32Array.from(pos), reg: r, f: 1 }
   return geo
 }
 
-// f = 1: los picos en su lugar; 0: recogidos hasta los valles (casi un círculo).
-function ponerPicos(geo, f) {
-  const p = geo?.userData?.picos
+// f = 1: en su forma; 0: recogido (más de 1, exagerado: al irse se infla tantito).
+function ponerForma(geo, f) {
+  const p = geo?.userData?.forma
   if (!p || Math.abs(p.f - f) < 1e-4) return
   p.f = f
-  const arr = geo.attributes.position.array, b = p.base
-  for (let i = 0; i < arr.length; i += 3) {
-    const r = Math.hypot(b[i], b[i + 1])
-    if (r < p.umbral) continue
-    const k = (p.valle + (r - p.valle) * f) / r
-    arr[i] = b[i] * k
-    arr[i + 1] = b[i + 1] * k
-  }
+  const a = geo.attributes.position.array
+  for (let i = 0; i < a.length; i++) a[i] = p.reg[i] + (p.base[i] - p.reg[i]) * f
   geo.attributes.position.needsUpdate = true
 }
 
-// Simple triangle (used for the comic tail).
-function makeTriangle(ax, ay, bx, by, cx, cy) {
-  const s = new THREE.Shape()
-  s.moveTo(ax, ay)
-  s.lineTo(bx, by)
-  s.lineTo(cx, cy)
-  s.closePath()
-  return new THREE.ShapeGeometry(s)
+// El contorno corrido `d` hacia afuera (inglete topado a `maxM` veces d, para los picos).
+function contornoAfuera(pts, d, maxM = 2.4) {
+  const n = pts.length
+  let area = 0
+  for (let i = 0; i < n; i++) { const p = pts[i], q = pts[(i + 1) % n]; area += p[0] * q[1] - q[0] * p[1] }
+  const s = area > 0 ? 1 : -1
+  const out = []
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n]
+    const ax = p1[0] - p0[0], ay = p1[1] - p0[1], la = Math.hypot(ax, ay) || 1
+    const bx = p2[0] - p1[0], by = p2[1] - p1[1], lb = Math.hypot(bx, by) || 1
+    const n1x = (s * ay) / la, n1y = (-s * ax) / la, n2x = (s * by) / lb, n2y = (-s * bx) / lb
+    let mx = n1x + n2x, my = n1y + n2y
+    const lm = Math.hypot(mx, my)
+    if (lm < 1e-6) { mx = n1x; my = n1y } else { mx /= lm; my /= lm }
+    const c = Math.max(mx * n1x + my * n1y, 1 / maxM)
+    out.push([p1[0] + (mx * d) / c, p1[1] + (my * d) / c])
+  }
+  return out
 }
 
-// La colita se arma apuntando hacia abajo y cada cuadro se gira hacia su
-// personaje. La base queda DENTRO del globo (el blanco la tapa); el borde es
-// más ancho y más largo, así solo se ve su contorno en lo que sale.
-function makeColita(R) {
-  const baseY = -0.55 * R
-  const half = 0.22 * R
-  const tip = -TAIL_K * R
-  const bHalf = half + 0.05
-  return {
-    fill: makeTriangle(-half, baseY, half, baseY, 0, tip),
-    border: makeTriangle(-bHalf, baseY, bHalf, baseY, 0, tip - TAIL_EXTRA),
+// Desde el centro, en la dirección (ux, uy), a qué distancia está la orilla de un polígono que lo contiene.
+function salidaPoligono(pts, ux, uy) {
+  let mejor = Infinity
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length]
+    const ex = b[0] - a[0], ey = b[1] - a[1]
+    const den = ux * ey - uy * ex
+    if (Math.abs(den) < 1e-9) continue
+    const t = (a[0] * ey - a[1] * ex) / den
+    const u = (a[0] * uy - a[1] * ux) / den
+    if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t < mejor) mejor = t
   }
+  return isFinite(mejor) ? mejor : 0
+}
+
+function cajaDe(pts) {
+  const c = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }
+  for (const p of pts) {
+    if (p[0] < c.x0) c.x0 = p[0]
+    if (p[0] > c.x1) c.x1 = p[0]
+    if (p[1] < c.y0) c.y0 = p[1]
+    if (p[1] > c.y1) c.y1 = p[1]
+  }
+  return c
+}
+
+// La estrella de siempre (los picos con su temblor fijo).
+function puntosEstrella(outerR, innerR) {
+  const base = [], reg = []
+  for (let i = 0; i < SPIKES * 2; i++) {
+    const ang = (i / (SPIKES * 2)) * Math.PI * 2 - Math.PI / 2
+    const j = i % 2 === 0 ? 1 + 0.06 * Math.sin(i * 12.9898) : 1 + 0.04 * Math.sin(i * 4.137)
+    const rad = (i % 2 === 0 ? outerR : innerR) * j
+    base.push([Math.cos(ang) * rad, Math.sin(ang) * rad])
+    const rr = i % 2 === 0 ? innerR : rad
+    reg.push([Math.cos(ang) * rr, Math.sin(ang) * rr])
+  }
+  return { base, reg }
+}
+
+// Las cuatro esquinas de una caja (en sentido antihorario desde abajo a la izquierda) salidas del rectángulo
+// del texto, cada una distinto: ningún lado queda derecho ni igual a su contrario.
+function esquinasChuecas(hx, hy, az, k = 1) {
+  const o = (r) => (r[0] + az() * (r[1] - r[0])) * k
+  const ox = [o(CAJA.esquinaX), o(CAJA.esquinaX), o(CAJA.esquinaX), o(CAJA.esquinaX)]
+  const oy = [o(CAJA.esquinaY), o(CAJA.esquinaY), o(CAJA.esquinaY), o(CAJA.esquinaY)]
+  const separa = (arr, i, j) => {
+    if (Math.abs(arr[i] - arr[j]) >= CAJA.difMin * k) return
+    if (arr[i] < arr[j]) arr[j] = arr[i] + CAJA.difMin * k
+    else arr[i] = arr[j] + CAJA.difMin * k
+  }
+  separa(oy, 0, 1); separa(oy, 2, 3); separa(ox, 0, 3); separa(ox, 1, 2)
+  return [[-hx - ox[0], -hy - oy[0]], [hx + ox[1], -hy - oy[1]], [hx + ox[2], hy + oy[2]], [-hx - ox[3], hy + oy[3]]]
+}
+const rectDe = (hx, hy) => [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]
+
+// Una curva cuadrática de a a b combada `k` hacia afuera (positivo), en `n` tramos (sin el punto b).
+function combar(a, b, k, n, out) {
+  const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey) || 1
+  // contorno antihorario: afuera es (ey, -ex)
+  const cx = (a[0] + b[0]) / 2 + (ey / L) * k * 2, cy = (a[1] + b[1]) / 2 - (ex / L) * k * 2
+  for (let i = 0; i < n; i++) {
+    const t = i / n, u = 1 - t
+    out.push([u * u * a[0] + 2 * u * t * cx + t * t * b[0], u * u * a[1] + 2 * u * t * cy + t * t * b[1]])
+  }
+}
+
+// La forma de una frase: las mallas del relleno y del borde, la caja que ocupa (con el borde), dónde está su
+// orilla en cada dirección (para la colita) y la colita.
+function armarForma(tipo, tx, ty, semilla) {
+  const az = azarDe(semilla)
+  if (tipo === 'estrella') {
+    const R = Math.max(0.62, (Math.hypot(tx, ty) + 0.2) / INNER_RATIO)
+    const inner = R * INNER_RATIO
+    const f = puntosEstrella(R, inner)
+    const b = puntosEstrella(R + BORDER, inner + BORDER)
+    const r = R + BORDER
+    return {
+      tipo, R,
+      relleno: mallaDeContorno(f.base, f.reg),
+      borde: mallaDeContorno(b.base, b.reg),
+      caja: { x0: -r, x1: r, y0: -r, y1: r },
+      salida: () => inner,
+      cola: { dentro: inner - 0.55 * R, largo: (TAIL_K - INNER_RATIO) * R, medio: 0.22 * R },
+    }
+  }
+  const hx = Math.max(CAJA.minX, tx + CAJA.padX), hy = Math.max(CAJA.minY, ty + CAJA.padY)
+  const rect = rectDe(hx, hy)
+  let fBase, fReg, bBase, bReg, orilla
+  if (tipo === 'pincel') {
+    const q = esquinasChuecas(hx, hy, az, 0.75)
+    const N = 8
+    fBase = []; fReg = []; bBase = []; bReg = []
+    // el borde: sus esquinas más afuera y sus lados más combados que los del relleno, distinto en cada uno,
+    // así la tinta sale de grueso disparejo, como de pincel
+    const qb = contornoAfuera(q, BORDER).map((p, i) => {
+      const L = Math.hypot(p[0], p[1]) || 1, extra = 0.015 + az() * 0.07
+      return [p[0] + (p[0] / L) * extra, p[1] + (p[1] / L) * extra]
+    })
+    const rb = contornoAfuera(rect, BORDER)
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4
+      const kf = 0.015 + az() * 0.035
+      combar(q[i], q[j], kf, N, fBase)
+      combar(qb[i], qb[j], kf + 0.02 + az() * 0.06, N, bBase)
+      combar(rect[i], rect[j], 0, N, fReg)
+      combar(rb[i], rb[j], 0, N, bReg)
+    }
+    orilla = fBase
+  } else if (tipo === 'dientes') {
+    const q = esquinasChuecas(hx, hy, az)
+    const paso = 0.34, amp = 0.13
+    fBase = []; fReg = []
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], ra = rect[i], rb2 = rect[(i + 1) % 4]
+      const ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey) || 1
+      const nx = ey / L, ny = -ex / L
+      const k = Math.max(2, Math.round(L / paso))
+      for (let j = 0; j < k; j++) {
+        const u = j / k, u2 = (j + 0.5) / k, A = amp * (0.55 + az() * 0.9)
+        fBase.push([a[0] + ex * u, a[1] + ey * u])
+        fBase.push([a[0] + ex * u2 + nx * A, a[1] + ey * u2 + ny * A])
+        fReg.push([ra[0] + (rb2[0] - ra[0]) * u, ra[1] + (rb2[1] - ra[1]) * u])
+        fReg.push([ra[0] + (rb2[0] - ra[0]) * u2, ra[1] + (rb2[1] - ra[1]) * u2])
+      }
+    }
+    bBase = contornoAfuera(fBase, BORDER)
+    bReg = contornoAfuera(fReg, BORDER)
+    orilla = q
+  } else {
+    const q = esquinasChuecas(hx, hy, az)
+    fBase = q; fReg = rect
+    bBase = contornoAfuera(q, BORDER, 4); bReg = contornoAfuera(rect, BORDER, 4)
+    orilla = q
+  }
+  const c = cajaDe(bBase)
+  return {
+    tipo, R: Math.max(c.x1 - c.x0, c.y1 - c.y0) / 2,
+    relleno: mallaDeContorno(fBase, fReg),
+    borde: mallaDeContorno(bBase, bReg),
+    caja: c,
+    salida: (ux, uy) => salidaPoligono(orilla, ux, uy),
+    cola: COLA_CAJA,
+  }
+}
+
+// La colita: un triángulo de la orilla del globo hacia su personaje, que se rehace cada cuadro (3 vértices). La
+// base queda DENTRO del globo (el blanco la tapa); el borde es más ancho y más largo, así solo se ve su contorno
+// en lo que sale.
+function mallaColita() {
+  const geo = new THREE.BufferGeometry()
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3))
+  return geo
+}
+// (ux, uy): hacia su personaje, en el marco del globo ya inclinado.
+function ponerColita(forma, ux, uy, relleno, borde) {
+  if (!forma || !relleno || !borde) return
+  const sal = forma.salida(ux, uy)
+  const { dentro, largo, medio } = forma.cola
+  const d0 = Math.max(0, sal - dentro), L = sal + largo
+  const px = -uy, py = ux
+  const adentro = (x, y) => {
+    const r = Math.hypot(x, y)
+    if (r < 1e-6) return [x, y]
+    const s = Math.max(0, forma.salida(x / r, y / r) - 0.05)
+    return r > s ? [(x / r) * s, (y / r) * s] : [x, y]
+  }
+  const escribe = (geo, w, punta) => {
+    const a = geo.attributes.position.array
+    const b1 = adentro(ux * d0 + px * w, uy * d0 + py * w)
+    const b2 = adentro(ux * d0 - px * w, uy * d0 - py * w)
+    a[0] = b1[0]; a[1] = b1[1]; a[2] = 0
+    a[3] = b2[0]; a[4] = b2[1]; a[5] = 0
+    a[6] = ux * punta; a[7] = uy * punta; a[8] = 0
+    geo.attributes.position.needsUpdate = true
+  }
+  escribe(relleno, medio, L)
+  escribe(borde, medio + 0.05, L + TAIL_EXTRA)
+}
+// La punta de la colita (en el marco del globo inclinado), para la animación y el acomodo.
+function largoColita(forma, ux, uy) {
+  return forma.salida(ux, uy) + forma.cola.largo
 }
 
 // ── Dónde va cada globo (Oscar, 2026-11-22) ──────────────────────────────────
@@ -134,11 +354,11 @@ function crearGlobo() {
     anim: { fase: 'oculto', t: 0, k: 0, w: 0, e: 0, picos: 1, sombra: 1, k0: 0, w0: 0, e0: 0, p0: 1, s0: 1, rapido: false, luego: null, frase: null },
     phi: 0, phiObj: 0, vel: 0, t: 0, objetivo: -1, cambio: 0, revisar: 0, atorado: false,
     candidatos: [], phi0: 0, len: 1,
-    circ: { x: 0, y: 0, r: 0, cx: 0, cy: 0 },
+    caja: { x: 0, y: 0, x0: 0, y0: 0, x1: 0, y1: 0, cx: 0, cy: 0 },
     ax: 0, ay: 0, dirX: -0.6, dirY: -0.8,
     ancla: new THREE.Vector3(), derecha: new THREE.Vector3(), frente: new THREE.Vector3(),
     arriba: new THREE.Vector3(), vertical: new THREE.Vector3(0, 1, 0), off: new THREE.Vector3(),
-    s: 1, R: 1,
+    s: 1, forma: null,
   }
 }
 
@@ -187,27 +407,55 @@ function basePos(e, phi, t, out) {
     .addScaledVector(e.frente, e.off.z)
 }
 
-// Su círculo en pantalla: centro y radio hasta las puntas con la sombra, y la
-// punta de la colita (hacia su personaje).
+// Distancia entre dos cajas de la pantalla ({ x0, y0, x1, y1 }): negativa si se enciman (lo que falta para
+// separarlas por el lado más corto).
+function huecoCajas(a, b) {
+  const gx = Math.max(b.x0 - a.x1, a.x0 - b.x1), gy = Math.max(b.y0 - a.y1, a.y0 - b.y1)
+  return gx > 0 && gy > 0 ? Math.hypot(gx, gy) : Math.max(gx, gy)
+}
+// Distancia con signo de un punto a una caja (negativa adentro).
+function huecoPunto(x, y, b) {
+  const dx = Math.max(b.x0 - x, x - b.x1), dy = Math.max(b.y0 - y, y - b.y1)
+  if (dx <= 0 && dy <= 0) return Math.max(dx, dy)
+  return Math.hypot(Math.max(dx, 0), Math.max(dy, 0))
+}
+
+// Su caja en pantalla (con el borde, la inclinación, el aire del rebote y la sombra) y la punta de la colita
+// (hacia su personaje). Hasta el 2026-12-03 era un círculo: con las cajas anchas habría apartado de más.
+const MARGEN_REBOTE = 1.06
 function evaluar(e, phi, t, out) {
   basePos(e, phi, t, _pos)
   _c.copy(_pos).addScaledVector(e.arriba, CY * e.s)
-  if (!aPantalla(_c, _q)) {
+  if (!aPantalla(_c, _q) || !e.forma) {
     // Detrás de la cámara: no se ve ni estorba a nadie.
-    out.x = out.cx = -1e6; out.y = out.cy = -1e6; out.r = 0
+    out.x = out.cx = out.x0 = out.x1 = -1e6; out.y = out.cy = out.y0 = out.y1 = -1e6
     return out
   }
   const x = _q[0], y = _q[1]
   _b.copy(_c).addScaledVector(e.derecha, e.s)
   aPantalla(_b, _q)
   const ppu = Math.hypot(_q[0] - x, _q[1] - y) // px de una unidad del globo
-  const sombra = SHADOW_OFF * 0.5 * ppu
-  out.x = x + sombra
-  out.y = y + sombra
-  out.r = ((e.R + BORDER) * 1.06 + SHADOW_OFF * 0.71) * ppu
+  const c = e.forma.caja
+  const ci = Math.cos(INCLINA), si = Math.sin(INCLINA)
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (let i = 0; i < 4; i++) {
+    const lx = i & 1 ? c.x1 : c.x0, ly = i & 2 ? c.y1 : c.y0
+    const X = (ci * lx - si * ly) * MARGEN_REBOTE, Y = (si * lx + ci * ly) * MARGEN_REBOTE
+    const sx = x + X * ppu, sy = y - Y * ppu
+    if (sx < x0) x0 = sx
+    if (sx > x1) x1 = sx
+    if (sy < y0) y0 = sy
+    if (sy > y1) y1 = sy
+  }
+  const sombra = SHADOW_OFF * ppu
+  out.x = x; out.y = y
+  out.x0 = x0; out.x1 = x1 + sombra; out.y0 = y0; out.y1 = y1 + sombra
   const dx = e.ax - x, dy = e.ay - y
   const dl = Math.hypot(dx, dy) || 1
-  const cola = Math.min(dl, (TAIL_K * e.R + TAIL_EXTRA) * ppu)
+  // hacia su personaje en el marco del globo inclinado (la pantalla va con y hacia abajo)
+  const ux = dx / dl, uy = -dy / dl
+  const lu = largoColita(e.forma, ci * ux + si * uy, -si * ux + ci * uy)
+  const cola = Math.min(dl, (lu + TAIL_EXTRA) * ppu)
   out.cx = x + (dx / dl) * cola
   out.cy = y + (dy / dl) * cola
   return out
@@ -223,13 +471,13 @@ function trazar(e, phi, hechos, cuerpos) {
   for (let it = 0; it < 16; it++) {
     const a = evaluar(e, phi, t, _e0)
     let falta = 0
-    for (const cu of cuerpos) falta = Math.max(falta, a.r + MARGEN_CUERPO_PX - distRect(a.x, a.y, cu.rect))
+    for (const cu of cuerpos) falta = Math.max(falta, MARGEN_CUERPO_PX - huecoCajas(a, cu.rect))
     for (const o of hechos) {
-      const c = o.circ
+      const c = o.caja
       falta = Math.max(falta,
-        a.r + c.r + MARGEN_GLOBOS_PX - Math.hypot(a.x - c.x, a.y - c.y),
-        c.r + MARGEN_GLOBOS_PX * 0.5 - Math.hypot(a.cx - c.x, a.cy - c.y),
-        a.r + MARGEN_GLOBOS_PX * 0.5 - Math.hypot(a.x - c.cx, a.y - c.cy))
+        MARGEN_GLOBOS_PX - huecoCajas(a, c),
+        MARGEN_GLOBOS_PX * 0.5 - huecoPunto(a.cx, a.cy, c),
+        MARGEN_GLOBOS_PX * 0.5 - huecoPunto(c.cx, c.cy, a))
     }
     if (falta <= 0.5) return t
     if (falta < _traza.falta) { _traza.falta = falta; _traza.t = t }
@@ -256,9 +504,9 @@ function puntuar(e, phi, t, ladoPref, cuerpos) {
   s += (elev >= e.phi0 ? PESO_ELEV : PESO_BAJA) * Math.abs(elev - e.phi0) * (180 / Math.PI)
   if (ladoDe(phi) !== ladoPref) s += PESO_LADO
   const M = MARGEN_PANTALLA_PX
-  s += PESO_PANTALLA * (Math.max(0, M - (a.x - a.r)) + Math.max(0, a.x + a.r - (F.w - M))
-    + Math.max(0, M - (a.y - a.r)) + Math.max(0, a.y + a.r - (F.h - M)))
-  s += PESO_FRANJA * (Math.max(0, FRANJA_ARRIBA_PX - (a.y - a.r)) + Math.max(0, a.y + a.r - (F.h - FRANJA_ABAJO_PX)))
+  s += PESO_PANTALLA * (Math.max(0, M - a.x0) + Math.max(0, a.x1 - (F.w - M))
+    + Math.max(0, M - a.y0) + Math.max(0, a.y1 - (F.h - M)))
+  s += PESO_FRANJA * (Math.max(0, FRANJA_ARRIBA_PX - a.y0) + Math.max(0, a.y1 - (F.h - FRANJA_ABAJO_PX)))
   for (const cu of cuerpos) {
     if (cu !== e.cuerpo && distRect(a.cx, a.cy, cu.rect) < 1) { s += PESO_COLA; break }
   }
@@ -380,7 +628,7 @@ function coordinarGlobos(state, delta) {
     }
     if (!isFinite(falta)) e.t = _traza.t
     else e.t = falta >= e.t ? falta : e.t + (falta - e.t) * (1 - Math.exp(-6 * dt))
-    evaluar(e, e.phi, e.t, e.circ)
+    evaluar(e, e.phi, e.t, e.caja)
     hechos.push(e)
   }
   for (const e of hechos) aplicarGlobo(e)
@@ -404,12 +652,12 @@ function depurar() {
     const hechos = u.activos.slice(0, i)
     return {
       fase: e.anim.fase, phi: Math.round(e.phi * 57.3), t: +e.t.toFixed(2), atorado: e.atorado,
-      circ: [Math.round(e.circ.x), Math.round(e.circ.y), Math.round(e.circ.r)],
+      caja: [Math.round(e.caja.x0), Math.round(e.caja.y0), Math.round(e.caja.x1), Math.round(e.caja.y1)],
       lugares: e.candidatos.map((phi) => {
         const t = trazar(e, phi, hechos, u.cuerpos)
         const falta = isFinite(t) ? 0 : Math.round(_traza.falta)
         const c = evaluar(e, phi, isFinite(t) ? t : _traza.t, {})
-        return { phi: Math.round(phi * 57.3), t: isFinite(t) ? +t.toFixed(2) : null, falta, costo: Math.round(puntuar(e, phi, t, ladoDe(e.phiObj), u.cuerpos)), c: [Math.round(c.x), Math.round(c.y), Math.round(c.r)] }
+        return { phi: Math.round(phi * 57.3), t: isFinite(t) ? +t.toFixed(2) : null, falta, costo: Math.round(puntuar(e, phi, t, ladoDe(e.phiObj), u.cuerpos)), c: [Math.round(c.x0), Math.round(c.y0), Math.round(c.x1), Math.round(c.y1)] }
       }),
     }
   })
@@ -425,17 +673,19 @@ function aplicarGlobo(e) {
   const lx = _v.dot(e.derecha) / e.s, ly = _v.dot(e.arriba) / e.s - CY
   const dl = Math.hypot(lx, ly)
   if (dl > 1e-3) { e.dirX = lx / dl; e.dirY = ly / dl }
-  const giro = Math.atan2(e.dirY, e.dirX) - INCLINA + Math.PI / 2
+  // la colita, en el marco del globo inclinado
+  const ci = Math.cos(INCLINA), si = Math.sin(INCLINA)
+  const ux = ci * e.dirX + si * e.dirY, uy = -si * e.dirX + ci * e.dirY
   const so = SHADOW_OFF * an.sombra
-  if (P.colaBorde) P.colaBorde.rotation.z = giro
-  if (P.colaRelleno) P.colaRelleno.rotation.z = giro
+  ponerColita(e.forma, ux, uy, e.geos?.tailFill, e.geos?.tailBorder)
   if (P.sombra) P.sombra.position.set(so, -so, -0.02)
-  if (P.sombraCola) { P.sombraCola.position.set(so, -so, -0.021); P.sombraCola.rotation.z = giro }
-  ponerPicos(e.geos?.fill, an.picos)
-  ponerPicos(e.geos?.border, an.picos)
-  if (!P.anim) return
-  const L = TAIL_K * e.R
-  const px = e.dirX * L, py = CY + e.dirY * L
+  if (P.sombraCola) P.sombraCola.position.set(so, -so, -0.021)
+  ponerForma(e.geos?.fill, an.picos)
+  ponerForma(e.geos?.border, an.picos)
+  if (!P.anim || !e.forma) return
+  // la punta de la colita, de regreso al marco de la animación
+  const L = largoColita(e.forma, ux, uy)
+  const px = (ci * ux - si * uy) * L, py = CY + (si * ux + ci * uy) * L
   const k = Math.max(an.k, 0.001)
   const sa = k * (1 + an.e), sp = k * (1 - 0.6 * an.e)
   const cb = -e.dirX, sb = -e.dirY // eje: de la punta de la colita al centro
@@ -679,8 +929,11 @@ export default function SpeechBubble3D({
   evitar = null,
   // fuente del texto (el Unemployed Alien habla en runas de SKULLEYGLYPH)
   fuente = null,
+  // el color de quien habla (COLOR_PERSONAJE de lib/retratoDialogo.js): la sombra con el estilo sombra 'color'
+  color = null,
 }) {
   const { camera } = useThree()
+  useSyncExternalStore(suscribirEstilo, versionEstilo)
   const fuenteTexto = fuente || FUENTE_GLOBO
   // las runas dibujan más chico que Luckiest Guy en el mismo tamaño: se agrandan (y caben menos
   // por renglón) para que se lean igual; sin espaciado (la ligadura LL no se arma con él)
@@ -708,26 +961,21 @@ export default function SpeechBubble3D({
     return () => mq.removeEventListener?.('change', f)
   }, [glob])
 
-  // ── SIZING MODEL (two simple knobs) ─────────────────────────────────────
+  // ── SIZING MODEL ─────────────────────────────────────────────────────────
   // 1) FONT: the text size is FIXED and readable (never shrinks → no tiny text).
   // 2) The bubble GROWS to fit the text. Sin tope: con el de 2.4 la frase más
   //    larga quedaba a 0.02 del tope y una más larga se desbordaba.
-  // maxWidth is a constant (not tied to R), so R converges once per phrase and
-  // never oscillates → no trembling. Short phrases → small bubble; long ones →
-  // bigger bubble, but text stays the same readable size.
+  // El renglón es fijo por forma (no depende del tamaño del globo), así la medida converge una vez por frase
+  // y nunca tiembla. La forma sale de la mitad del ancho y del alto del texto (`x`, `y`).
   const FONT = 0.27         // ← text size (fixed)
-  const MAX_WIDTH = 2.2     // ← wrap width (wider = fewer lines = squarer bubble)
   const tamTexto = runas ? FONT * ESCALA_RUNAS : FONT
-  const PAD = 0.20          // inner margin (text ↔ spike valleys)
-  const MIN_R = 0.62
-  const BASE_R = 0.82
+  const tipoDe = (texto) => (ESTILO.gritos && /[!¡]/.test(texto || '') ? 'dientes' : ESTILO.forma)
   // La medida va con el texto que se midió. Antes cada frase nueva regresaba el
-  // globo a BASE_R y esperaba el onSync del texto de medida; si la frase se
+  // globo a su tamaño base y esperaba el onSync del texto de medida; si la frase se
   // repetía, troika no tenía nada que sincronizar, no llegaba onSync y el globo
   // se quedaba chico con el texto desbordado (o "cortado": el texto oscuro que
   // cae fuera del blanco casi no se ve sobre el azul).
-  const [medida, setMedida] = useState({ texto: null, R: BASE_R })
-  const R = medida.R
+  const [medida, setMedida] = useState({ texto: null, x: 0.38, y: 0.3 })
 
   const tmp = useMemo(() => ({
     p: new THREE.Vector3(),
@@ -770,23 +1018,20 @@ export default function SpeechBubble3D({
     glob.candidatos = C
   }, [glob, ox, oy])
 
-  // Burst geometries (regenerated when the auto-fit radius R changes).
-  const burstGeos = useMemo(() => {
-    const cola = makeColita(R)
-    return {
-      fill: makeBurstGeometry(R, R * INNER_RATIO),
-      border: makeBurstGeometry(R + BORDER, R * INNER_RATIO + BORDER),
-      tailFill: cola.fill,
-      tailBorder: cola.border,
-    }
-  }, [R])
+  // La forma de la frase medida (se rehace cuando cambia la medida o el estilo). La irregularidad de las cajas
+  // sale del texto: cada frase trae la suya y no cambia mientras se ve.
+  const tipo = tipoDe(medida.texto)
+  const forma = useMemo(
+    () => armarForma(tipo, medida.x, medida.y, semillaDe(medida.texto)),
+    [tipo, medida], // eslint-disable-line react-hooks/exhaustive-deps
+  )
+  const colitas = useMemo(() => ({ fill: mallaColita(), border: mallaColita() }), [])
+  const burstGeos = useMemo(() => ({ fill: forma.relleno, border: forma.borde, tailFill: colitas.fill, tailBorder: colitas.border }), [forma, colitas])
   glob.geos = burstGeos
-  useEffect(() => () => {
-    try {
-      burstGeos.fill.dispose(); burstGeos.border.dispose()
-      burstGeos.tailFill.dispose(); burstGeos.tailBorder.dispose()
-    } catch { }
-  }, [burstGeos])
+  glob.forma = forma
+  useEffect(() => () => { try { forma.relleno.dispose(); forma.borde.dispose() } catch { } }, [forma])
+  useEffect(() => () => { try { colitas.fill.dispose(); colitas.border.dispose() } catch { } }, [colitas])
+  const sombraColor = ESTILO.sombra === 'color' && color ? color : '#000000'
 
   const halftoneTex = useMemo(() => {
     // Comic-style dot texture (procedural, no assets)
@@ -882,7 +1127,6 @@ export default function SpeechBubble3D({
       glob.vertical.copy(camera.up).normalize()
       glob.off.copy(tmp.off)
       glob.s = tmp.smoothScale
-      glob.R = R
       avanzarAnim(glob, dt)
       g.visible = glob.anim.fase !== 'oculto'
     } catch {}
@@ -907,6 +1151,7 @@ export default function SpeechBubble3D({
   glob.frase = mostrado.frase
   if (!shouldRender && !mostrado.frase) return null
   const textoMedir = fraseNueva || mostrado.frase
+  const renglon = tipoDe(textoMedir) === 'estrella' ? RENGLON_ESTRELLA : RENGLON_CAJA
 
   // Avoid any interference with controls/clicks: no raycast
   const noRaycast = () => null
@@ -918,10 +1163,10 @@ export default function SpeechBubble3D({
           {/* Shadow: hard offset black burst + tail (pop-art drop). Su lugar lo
               pone aplicarGlobo (se despega al entrar). */}
           <mesh ref={(m) => { glob.partes.sombra = m }} geometry={burstGeos.border} frustumCulled={false} raycast={noRaycast}>
-            <meshBasicMaterial color={'#000000'} opacity={0.9} />
+            <meshBasicMaterial color={sombraColor} opacity={0.9} />
           </mesh>
           <mesh ref={(m) => { glob.partes.sombraCola = m }} geometry={burstGeos.tailBorder} frustumCulled={false} raycast={noRaycast}>
-            <meshBasicMaterial color={'#000000'} opacity={0.9} />
+            <meshBasicMaterial color={sombraColor} opacity={0.9} />
           </mesh>
 
           {/* Tail border (black) — drawn BEFORE the burst so its base is hidden by
@@ -958,7 +1203,7 @@ export default function SpeechBubble3D({
           <Text
             position={[0, 0, 0.009]}
             fontSize={tamTexto}
-            maxWidth={MAX_WIDTH}
+            maxWidth={renglon}
             font={fuenteTexto}
             lineHeight={interlineado}
             letterSpacing={espaciado}
@@ -973,17 +1218,15 @@ export default function SpeechBubble3D({
                 const info = troika?.textRenderInfo
                 const bb = info?.blockBounds
                 if (!bb || bb.length < 4) return
-                // Grow the bubble to fit the FULL text: the block's farthest corner
-                // plus PAD must reach the valley circle (R*INNER_RATIO). Con la tinta
-                // (visibleBounds) por si una palabra sola mide más que MAX_WIDTH.
+                // Grow the bubble to fit the FULL text: la mitad del ancho y del alto del bloque. Con la tinta
+                // (visibleBounds) por si una palabra sola mide más que el renglón.
                 const vb = info.visibleBounds?.length === 4 ? info.visibleBounds : bb
                 const x = Math.max(Math.abs(bb[0]), Math.abs(bb[2]), Math.abs(vb[0]), Math.abs(vb[2]))
                 const y = Math.max(Math.abs(bb[1]), Math.abs(bb[3]), Math.abs(vb[1]), Math.abs(vb[3]))
-                const desired = Math.max(MIN_R, (Math.hypot(x, y) + PAD) / INNER_RATIO)
                 // El texto que midió este resultado: si cambió a media medición,
                 // troika.text ya es el nuevo y su onSync llega después.
                 const texto = info.parameters?.text ?? troika.text
-                setMedida((m) => (m.texto === texto && m.R === desired ? m : { texto, R: desired }))
+                setMedida((m) => (m.texto === texto && m.x === x && m.y === y ? m : { texto, x, y }))
               } catch {}
             }}
           >
@@ -995,7 +1238,7 @@ export default function SpeechBubble3D({
           <Text
             position={[0, 0, 0.01]}
             fontSize={tamTexto}
-            maxWidth={MAX_WIDTH}
+            maxWidth={renglon}
             font={fuenteTexto}
             lineHeight={interlineado}
             letterSpacing={espaciado}

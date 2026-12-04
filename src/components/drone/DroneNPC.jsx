@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import DroneModel, { INVOCAR_GOLPE_S } from './DroneModel.jsx'
 import SpeechBubble3D from '../SpeechBubble3D.jsx'
+import { COLOR_PERSONAJE } from '../../lib/retratoDialogo.js'
 import { pedirTurno, seguirTurno, soltarTurno, quitarDeFila, alCompletar, registrarCallar, escucharChoque, choque, TURNO, tiempoLinea, abrirConversacion, cerrarConversacion, hayConversacion } from '../../lib/turnoGlobos.js'
 import SilhouetteShadow from '../SilhouetteShadow.jsx'
 import DomeShield from '../fx/DomeShield.jsx'
@@ -575,7 +576,8 @@ export default function DroneNPC({
     if (!p) { e.recomiendaEn = ahora + 60; return }
     const propio = T.proyectos?.[p.slug]
     const titulo = propio?.titulo || p.titulo
-    const texto = propio?.t || T.proyectoGenerico.replace('{titulo}', titulo)
+    // en la viñeta solo qué es (`gancho`); lo que ella opina va en su charla, si la picas
+    const texto = propio?.gancho || propio?.t || T.proyectoGenerico.replace('{titulo}', titulo)
     // en trozos por frase: un globo de 8 renglones no se lee
     const [primero, ...resto] = trozos(texto)
     const cola = [...resto, p.url
@@ -1084,8 +1086,11 @@ export default function DroneNPC({
       callar()
       const p = playerRef?.current
       if (!p) return
-      viajar(lugarDialogo(p), VEL.prisa, 'skulley')
+      const D = lugarDialogo(p)
+      dron.lugar = { x: D.x, z: D.z }
+      viajar(D, VEL.prisa, 'skulley')
     } else if (e.modo === 'dialogo') {
+      dron.lugar = null
       e.modo = 'deambular'
       caraRef.current?.poner('normal')
       quieto(azar(1.5, 3))
@@ -1677,7 +1682,7 @@ export default function DroneNPC({
       </group>
       {/* la viñeta va fuera del grupo girado: SpeechBubble3D mira a cámara con padre sin rotación */}
       <object3D ref={anclaRef} />
-      <SpeechBubble3D anchorRef={anclaRef} visible={vineta.on} displayText={vineta.texto} layoutText={vineta.layout || textos.portal} offset={[1.3, 0.6, 0]} evitar={CUERPO_VINETA} />
+      <SpeechBubble3D anchorRef={anclaRef} visible={vineta.on} displayText={vineta.texto} layoutText={vineta.layout || textos.portal} offset={[1.3, 0.6, 0]} evitar={CUERPO_VINETA} color={COLOR_PERSONAJE.madre} />
     </>
   )
 }

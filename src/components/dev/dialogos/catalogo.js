@@ -122,8 +122,11 @@ function gruposMadre() {
       bloque('opcion', 'Botón del menú', [linea(A, 'ES.adios.label', 'madre', M.adios.label, { tipo: 'opcion' })]),
       bloque('lineas', 'Lo que te dice', lista(A, 'ES.adios.lineas', 'madre', M.adios.lineas)),
     ]),
-    grupo('proyectos', 'Proyectos que recomienda', 'De vez en cuando, en su globo, te recomienda un proyecto de Trabajo. Si la picas, te pregunta si lo quieres ver.', 'frases', [
-      ...Object.entries(M.proyectos).map(([slug, p]) => bloque(`p-${slug}`, p.titulo, [linea(A, `ES.proyectos['${slug}'].t`, 'madre', p.t, { etiqueta: TIPOS[p.tipo] || p.tipo })])),
+    grupo('proyectos', 'Proyectos que recomienda', 'De vez en cuando, en su globo, te dice qué es un proyecto de Trabajo (el gancho) y si quieres verlo. Si la picas, en su charla de cine te dice lo que opina (el resto) y te pregunta si lo quieres ver.', 'frases', [
+      ...Object.entries(M.proyectos).map(([slug, p]) => bloque(`p-${slug}`, p.titulo, [
+        ...(p.gancho ? [linea(A, `ES.proyectos['${slug}'].gancho`, 'madre', p.gancho, { etiqueta: `${TIPOS[p.tipo] || p.tipo} · en su globo` })] : []),
+        linea(A, `ES.proyectos['${slug}'].t`, 'madre', p.t, { etiqueta: p.gancho ? 'al picarla, en su charla' : TIPOS[p.tipo] || p.tipo }),
+      ])),
       bloque('generico', 'Un proyecto nuevo sin texto todavía', [linea(A, 'ES.proyectoGenerico', 'madre', M.proyectoGenerico)]),
       bloque('pista', 'Después de recomendarlo', lista(A, 'ES.pistaProyecto', 'madre', M.pistaProyecto)),
       bloque('llevar', 'Al picarla: te pregunta si lo quieres ver', lista(A, 'ES.llevar', 'madre', M.llevar)),

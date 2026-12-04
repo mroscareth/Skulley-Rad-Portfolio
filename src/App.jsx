@@ -4394,6 +4394,7 @@ function SiteApp() {
       {dialogoDron && (
         <Suspense fallback={null}>
           <DialogoMadre
+            playerRef={playerRef}
             modo={dialogoModo}
             entrega={entregaMadre}
             comenta={comentaMadre}

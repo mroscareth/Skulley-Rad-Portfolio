@@ -16,6 +16,8 @@ export const dron = {
   plantada: 0,
   // ya llegó a su lugar en su diálogo (DroneNPC): hasta entonces el diálogo no empieza a hablar
   enDialogo: false,
+  // a dónde vuela en su diálogo ({ x, z }; null fuera de él): Skulley voltea hacia ahí mientras ella llega
+  lugar: null,
 }
 
 // Durante la partida del juego de esferas se queda aquí, junto a Argus y a su
