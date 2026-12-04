@@ -143,13 +143,6 @@ export default function DialogoAlien({ playerRef, onClose }) {
     setCompleto(false)
   }, [completo, i, renglones.length, cerrar])
 
-  // el remate de Skulley se cierra solo un rato después de leerse
-  useEffect(() => {
-    if (fase !== 'texto' || !completo || linea?.quien !== 'skulley') return undefined
-    const id = setTimeout(() => cerrar(), 2600)
-    return () => clearTimeout(id)
-  }, [fase, completo, linea, cerrar])
-
   useEffect(() => {
     const tecla = (e) => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); cerrar(); return }
