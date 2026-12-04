@@ -735,7 +735,7 @@ export function conVarianteDeSkin(lleno, compilar) {
 
 // Nombres de material del GLB que reciben skin (esqueleto/cuerpo + pelo), más el
 // metal de las piezas de la skin Cyborg (accesorios.js, ponerCyborg: solo se ven
-// con ella). Excluye Eyes/Pupils/Emisive para conservar el brillo de ojos y el negro plano.
+// con ella) y el plástico de la propuesta del torso Mecha (ponerMecha). Excluye Eyes/Pupils/Emisive para conservar el brillo de ojos y el negro plano.
 export function materialTakesSkin(material) {
-  return !!(material && material.name && /^(Head|Hair|Cyborg_Metal)$/i.test(material.name))
+  return !!(material && material.name && /^(Head|Hair|Cyborg_Metal|Mecha_Base|Mecha_Sec)$/i.test(material.name))
 }

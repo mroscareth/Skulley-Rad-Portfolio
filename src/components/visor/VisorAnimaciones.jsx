@@ -8,6 +8,8 @@ import EdgeInkEffect from '../fx/EdgeInkEffect.jsx'
 import IconoTinta from '../ui/IconoTinta.jsx'
 import { PERSONAJES, FPS } from './personajes.jsx'
 import { SKINS, getSkin, localizeSkin } from '../../lib/skinRegistry.js'
+import { estiloCyborg, CYBORG_ESTILO_EVENT, COLORES_MECHA } from '../../lib/paletaCyborg.js'
+import { cambiarEstiloCyborg } from '../../lib/characterSkin.js'
 import './visor.css'
 
 // Visor de animaciones (idles.html, solo en desarrollo; Oscar, 2026-12-01: "que en ese
@@ -232,6 +234,15 @@ export default function VisorAnimaciones() {
     if (visibles?.length && !visibles.some((c) => c.id === reloj.current.clip)) elegirClip(visibles[0].id)
   }, [visibles]) // eslint-disable-line react-hooks/exhaustive-deps
   const elegirSkin = (id) => setSkin(getSkin(id).id)
+  // la variante de la Cyborg (Rusted o Mecha), la misma que se escoge en Customize
+  const [variante, setVariante] = useState(() => estiloCyborg().variante)
+  useEffect(() => {
+    const alCambiar = () => setVariante(estiloCyborg().variante)
+    window.addEventListener(CYBORG_ESTILO_EVENT, alCambiar)
+    const v = new URLSearchParams(location.search).get('variante')
+    if (v === 'mecha' || v === 'oxido') cambiarEstiloCyborg({ variante: v })
+    return () => window.removeEventListener(CYBORG_ESTILO_EVENT, alCambiar)
+  }, [])
 
   const elegirPersonaje = (id) => {
     if (id === pid) return
@@ -376,6 +387,22 @@ export default function VisorAnimaciones() {
               )
             })}
           </div>
+          {skin === 'cyborg' && (
+            <div className="nav-tinta__placa visor-variantes">
+              {[['oxido', 'Rusted', '#8a6a52'], ['mecha', 'Mecha', `linear-gradient(135deg, ${COLORES_MECHA.base} 50%, ${COLORES_MECHA.sec} 50%)`]].map(([id, nombre, muestra]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`visor-variante${variante === id ? ' es-activa' : ''}`}
+                  aria-pressed={variante === id}
+                  style={{ '--muestra': muestra }}
+                  onClick={() => cambiarEstiloCyborg({ variante: id })}
+                >
+                  {nombre}
+                </button>
+              ))}
+            </div>
+          )}
         </nav>
       )}
 

@@ -10,6 +10,7 @@ import { BlendFunction } from 'postprocessing'
 import { extendGLTFLoaderKTX2, detectKTX2Support } from '../../lib/ktx2Setup.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { prepareSkinMaterial, useSkinColors, activateSkinShader, readActiveSkinId } from '../../lib/characterSkin.js'
+import { estiloCyborg } from '../../lib/paletaCyborg.js'
 import { skinLineColor, conVarianteDeSkin, getCurrentSkinMode } from '../../lib/skinShaders.js'
 import { posterNormalTexture } from '../../lib/toonInkBuffer.js'
 import { pngDeCanvas } from '../../lib/wallpaperPng.js'
@@ -29,7 +30,7 @@ import { RUNE_FONT_FAMILY_BOLD } from '../../lib/installRuneFont.js'
 import { registrarCabeza } from '../../lib/cabezaEnPantalla.js'
 import { instalarPrepaso } from '../../lib/prepasoProfundidad.js'
 import LlamaMano from '../fx/LlamaMano.jsx'
-import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, ponerCyborg, ponerReposoSkin, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_MECHA, URL_IDLE, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, ponerCyborg, ponerMecha, ponerReposoSkin, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../../lib/accesorios.js'
 import { telaDe } from '../../lib/telaProp.js'
 import { crearApartaManos } from '../../lib/apartaManos.js'
 import { armarLentesArticulados, ponerPiezasLentes, BISAGRAS_DE } from '../../lib/lentesArticulados.js'
@@ -1190,6 +1191,9 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
   // descarga. Sin ella se pide otra vez el de los lentes (ya en caché), que no trae piel: ponerCyborg no pone nada.
   const urlCyborg = useMemo(() => (readActiveSkinId() === 'cyborg' ? URL_CYBORG : URL_LENTES), [])
   const cyborgGltf = useGLTF(urlCyborg, true)
+  // y las de la variante Mecha, solo si es la guardada (igual que la Cyborg)
+  const urlMecha = useMemo(() => (readActiveSkinId() === 'cyborg' && estiloCyborg().variante === 'mecha' ? URL_MECHA : URL_LENTES), [])
+  const mechaGltf = useGLTF(urlMecha, true)
   // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
   useFrame(() => tickPantallaMochila())
 
@@ -1216,6 +1220,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
     try { ponerMunequeras(clone, munequerasGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[munequeras]', e) }
     try { ponerBeanie(clone, beanieGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[beanie]', e) }
     try { ponerCyborg(clone, cyborgGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[cyborg]', e) }
+    try { ponerMecha(clone, mechaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mecha]', e) }
     try {
       clone.updateMatrixWorld(true)
       const raizInv = new THREE.Matrix4().copy(clone.matrixWorld).invert()
@@ -1279,7 +1284,7 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
       obj.material = Array.isArray(obj.material) ? out : out[0]
     })
     return clone
-  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, cyborgGltf])
+  }, [scene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, cyborgGltf, mechaGltf])
 
   // Las manos se apartan de los bóxers sobre la pose de cada cuadro: antes
   // del mixer regresan a lo que él dejó (registrado antes de useAnimations).

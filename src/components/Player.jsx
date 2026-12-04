@@ -30,7 +30,7 @@ import {
   LASER_ARM_YAW, laserReachFor,
 } from '../lib/laserPose.js'
 import { applyCharacterColorsToScene, getCharacterColors, CHARACTER_COLOR_EVENT, EYES_ORB_ONLY } from '../lib/characterColors.js'
-import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, ponerCyborg, ponerReposoSkin, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
+import { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_MECHA, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ponerLentes, ponerLentes3D, ponerMochila, ponerBoxers, ponerChamarra, ponerHoodie, ponerTenis, ponerInflada, ponerBotas, ponerPantalones, ponerMunequeras, ponerBeanie, ponerCyborg, ponerMecha, ponerReposoSkin, opcionesTelaChamarra, opcionesTelaHoodie, opcionesTelaInflada, opcionesTelaPantalones, opcionesTelaBeanie, pasoCordones, getAccesorios, tapadoPorProp, ACCESORIOS_EVENT } from '../lib/accesorios.js'
 import { telaDe } from '../lib/telaProp.js'
 import { crearApartaManos } from '../lib/apartaManos.js'
 import { crearConstructorTela, colocarTela, pasoTela as pasoTelaSuelta, escribirTela, normalesDeMalla, bajoDe } from '../lib/telaSuelta.js'
@@ -338,6 +338,7 @@ export default function Player({
   const mochilaGltf = useGLTF(URL_MOCHILA, true)
   // las piezas de la skin Cyborg (picos, ojo robot, brazo con pinza): se ven con la skin, como un prop
   const cyborgGltf = useGLTF(URL_CYBORG, true)
+  const mechaGltf = useGLTF(URL_MECHA, true)
   // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
   useFrame(() => tickPantallaMochila())
   const correrGltf = useGLTF(URL_CORRER, true)
@@ -387,6 +388,7 @@ export default function Player({
     try { ponerBeanie(s, beanieGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[beanie]', e) }
     try { ponerMochila(s, mochilaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mochila]', e) }
     try { ponerCyborg(s, cyborgGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[cyborg]', e) }
+    try { ponerMecha(s, mechaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[mecha]', e) }
     try { ponerGuitarra(s, guitarraGltf, puaGltf) } catch (e) { if (import.meta.env.DEV) console.warn('[guitarra]', e) }
     // Con los bóxers (o los pantalones), las manos se abren para no atravesarlos; con la chamarra, el
     // hoodie o la inflada, los brazos, para que las mangas no se metan al costado (se mide en reposo).
@@ -396,7 +398,7 @@ export default function Player({
       s.userData.apartaManos = crearApartaManos(s, (b) => new THREE.Matrix4().multiplyMatrices(raizInv, b.matrixWorld))
     } catch { }
     return s
-  }, [originalScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, cyborgGltf, guitarraGltf, puaGltf])
+  }, [originalScene, lentesGltf, boxersGltf, chamarraGltf, hoodieGltf, tenisGltf, infladaGltf, botasGltf, pantalonesGltf, munequerasGltf, beanieGltf, lentes3dGltf, mochilaGltf, cyborgGltf, mechaGltf, guitarraGltf, puaGltf])
 
   // CRITICAL: Clone animation clips per scene swap. Three.js AnimationClips cache
   // PropertyBinding objects that reference specific skeleton nodes. When the scene
@@ -1344,6 +1346,8 @@ export default function Player({
       if (m.userData.accesorio === 'mochila') { m.visible = libre && !!estado.mochila && conMochila; continue }
       // los tubos de la nuca de la Cyborg: acostado (la siesta, la cinemática) se meterían en el piso
       if (m.userData.accesorio === 'cyborgTubos') { m.visible = libre && !!estado.cyborgTubos && !cine.activo && siesta.estado === 'nada'; continue }
+      // los tubos de la columna y las hombreras de la Mecha, igual: acostado se meterían en el piso y en la quijada
+      if (m.userData.escondeAcostado) { m.visible = libre && !!estado[m.userData.accesorio] && !cine.activo && siesta.estado === 'nada'; continue }
       m.visible = libre && !!estado[m.userData.accesorio]
     }
   }

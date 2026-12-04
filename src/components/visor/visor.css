@@ -69,6 +69,18 @@
   box-shadow: 0 0 0 3px var(--amarillo), 0 4px 0 #0a0510;
 }
 .visor-skin:focus-visible { outline: 3px solid var(--amarillo); outline-offset: 2px; }
+/* las variantes de la Cyborg, debajo de las skins */
+.visor-variantes { margin-top: 8px; justify-content: flex-end; }
+.visor-variante {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 6px; border: 2px solid #0a0510; border-radius: 999px;
+  background: #fff; color: #0a0510; font: 700 13px/1 inherit; cursor: pointer;
+  box-shadow: 0 2px 0 #0a0510;
+}
+.visor-variante::before {
+  content: ''; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #0a0510; background: var(--muestra);
+}
+.visor-variante.es-activa { background: var(--amarillo); }
 
 /* Los paneles de los lados: clips a la izquierda, cámaras a la derecha */
 .visor-panel {

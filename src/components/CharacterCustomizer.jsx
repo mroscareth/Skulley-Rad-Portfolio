@@ -211,6 +211,25 @@ function PropsDeParte({ lang, parte, estado, setEstado, enFila = false }) {
         const nombre = lang === 'es' ? a.es : a.en
         const accion = puesto ? (lang === 'es' ? `Quitar ${a.es.toLowerCase()}` : `Remove ${a.en.toLowerCase()}`) : (lang === 'es' ? `Poner ${a.es.toLowerCase()}` : `Wear ${a.en.toLowerCase()}`)
         const icono = ICONOS_PROP[a.id] || 'lentes'
+        // Mecha-Skulley no se pone props (Oscar, 2026-12-04): sus piezas ya cubren el torso, los hombros y la pierna
+        if (estado.cyborgMecha) {
+          return (
+            <div key={a.id} className="cc-pieza group relative flex flex-col items-center">
+              <button
+                type="button"
+                disabled
+                aria-label={`${nombre}: ${lang === 'es' ? 'no va con Mecha-Skulley' : "doesn't go with Mecha-Skulley"}`}
+                className="chip-tinta relative grid place-items-center w-12 h-12 md:w-16 md:h-16 cursor-not-allowed"
+              >
+                <IconoTinta nombre={icono} tam={60} className="chip-tinta__icono opacity-40" />
+              </button>
+              <div className="mt-1 w-12 md:w-16 text-[9px] md:text-[10px] text-center leading-tight opacity-50 truncate">{nombre}</div>
+              <div className={`chip-tinta__tip pointer-events-none absolute px-2.5 py-1.5 rounded-[10px] bg-white border-2 border-[#0a0510] text-[11px] font-bold text-[#0a0510] w-40 text-center opacity-0 group-hover:opacity-100 transition-opacity z-10 ${enFila ? 'bottom-full left-1/2 -translate-x-1/2 mb-2' : 'right-full top-0 mr-2'}`}>
+                {lang === 'es' ? 'Mecha-Skulley no usa props' : "Mecha-Skulley doesn't wear props"}
+              </div>
+            </div>
+          )
+        }
         if (!propDesbloqueado(a.id)) {
           const pista = pistaDeProp(a.id, lang)
           return (

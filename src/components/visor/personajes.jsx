@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
@@ -6,9 +6,10 @@ import * as THREE from 'three'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { extendGLTFLoaderKTX2 } from '../../lib/ktx2Setup.js'
 import { URL_IDLES, URL_GUITARRA, URL_PUA, CLIP_IDLE, SOLOS_GUITARRA, tiemposSolo } from '../../lib/siestaSkulley.js'
-import { URL_IDLE, URL_CYBORG, IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO, conClipsDelBlend, tapadoPorProp } from '../../lib/accesoriosEstado.js'
+import { URL_IDLE, URL_CYBORG, URL_MECHA, IDLE_DEL_JUEGO, CAMINAR_DEL_JUEGO, CORRER_DEL_JUEGO, conClipsDelBlend, tapadoPorProp } from '../../lib/accesoriosEstado.js'
 import { crearGuitarraSolo } from '../../lib/guitarraSolo.js'
-import { ponerGuitarra, ponerCyborg, ponerReposoSkin } from '../../lib/accesorios.js'
+import { ponerGuitarra, ponerCyborg, ponerMecha, ponerReposoSkin } from '../../lib/accesorios.js'
+import { estiloCyborg, CYBORG_ESTILO_EVENT } from '../../lib/paletaCyborg.js'
 import { activateSkinShader, applySkinColorsToScene } from '../../lib/characterSkin.js'
 import { applyCharacterSkinShader, materialTakesSkin } from '../../lib/skinShaders.js'
 import { getSkin } from '../../lib/skinRegistry.js'
@@ -140,6 +141,7 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
   const guitarraGltf = useGLTF(URL_GUITARRA, true)
   const puaGltf = useGLTF(URL_PUA, true)
   const cyborgGltf = useGLTF(URL_CYBORG, true)
+  const mechaGltf = useGLTF(URL_MECHA, true)
   const armado = useMemo(() => {
     const escena = SkeletonUtils.clone(base.scene)
     // la guitarra del solo, como en el sitio: cae, la cacha, se quema y se deshace
@@ -148,12 +150,15 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
     // su óxido, como en el sitio
     try { ponerReposoSkin(escena) } catch (e) { console.warn('[visor reposo]', e) }
     try { ponerCyborg(escena, cyborgGltf) } catch (e) { console.warn('[visor cyborg]', e) }
+    // la propuesta del torso y la quijada de la Mecha (solo con esa variante)
+    try { ponerMecha(escena, mechaGltf) } catch (e) { console.warn('[visor mecha]', e) }
     escena.traverse((o) => {
       if (!o.isMesh) return
       o.frustumCulled = false
       // como en el sitio: Standard con el banding (el clearcoat del GLB deja brillos 3D suaves)
       const toon = (x) => {
-        if (!x.isMeshStandardMaterial) return x
+        // el líquido de los tubos trae su propio shader (prepararLiquido): se queda como viene
+        if (!x.isMeshStandardMaterial || x.userData?.materialPropio) return x
         const s = new THREE.MeshStandardMaterial({
           name: x.name, color: x.color.clone(), map: x.map, emissive: x.emissive.clone(), emissiveMap: x.emissiveMap,
           emissiveIntensity: x.emissiveIntensity, roughness: Math.max(0.6, x.roughness), metalness: 0, side: x.side,
@@ -184,24 +189,32 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
     const tubos = []
     escena.traverse((o) => { if (o.userData?.accesorio === 'cyborgTubos') tubos.push(o) })
     return { escena, mixer, acciones, lista, tubos, activa: null, solo: crearGuitarraSolo(escena), alto: Math.max(0.5, caja.max.y - caja.min.y) * ESCALA_SKULLEY }
-  }, [base, extra, guitarraGltf, puaGltf, cyborgGltf])
+  }, [base, extra, guitarraGltf, puaGltf, cyborgGltf, mechaGltf])
 
   // la skin escogida: su shader (uniforms compartidos), sus colores y, si trae piezas (la Cyborg), esas piezas en
   // lugar de lo que reemplazan
   const conTubos = useRef(false)
+  const [variante, setVariante] = useState(() => estiloCyborg().variante)
+  useEffect(() => {
+    const alCambiar = () => setVariante(estiloCyborg().variante)
+    window.addEventListener(CYBORG_ESTILO_EVENT, alCambiar)
+    return () => window.removeEventListener(CYBORG_ESTILO_EVENT, alCambiar)
+  }, [])
   useEffect(() => {
     activateSkinShader(skin)
     const piezas = getSkin(skin)?.props === 'cyborg'
+    const mecha = piezas && variante === 'mecha'
     conTubos.current = piezas
-    const puestos = { cyborg: piezas, cyborgPicos: piezas }
+    const puestos = { cyborg: piezas, cyborgPicos: piezas, cyborgMecha: mecha }
     armado.escena.traverse((o) => {
       const acc = o.userData?.accesorio
       if (acc === 'cyborg' || acc === 'cyborgPicos') o.visible = piezas
+      else if (acc === 'cyborgMecha') o.visible = mecha
       else if (o.userData?.ocultaCon) o.visible = !tapadoPorProp(o, puestos)
     })
     try { applySkinColorsToScene(armado.escena) } catch { }
     return () => activateSkinShader('base')
-  }, [skin, armado])
+  }, [skin, armado, variante])
 
   const datos = useMemo(() => ({
     clips: armado.lista,

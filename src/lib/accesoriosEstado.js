@@ -3,6 +3,7 @@
 // puede arrastrar la librería (presupuesto de scripts/check-entry-budget.mjs).
 // Lo que arma las mallas vive en accesorios.js.
 
+import { estiloCyborg, CYBORG_ESTILO_EVENT } from './paletaCyborg.js'
 export const URL_LENTES = `${import.meta.env.BASE_URL}props/lentes.glb`
 export const URL_BOXERS = `${import.meta.env.BASE_URL}props/boxers.glb`
 export const URL_CHAMARRA = `${import.meta.env.BASE_URL}props/chamarra.glb`
@@ -22,6 +23,9 @@ export const URL_MOCHILA = `${import.meta.env.BASE_URL}props/mochila.glb?v=d3111
 // Las piezas de la skin Cyborg (scripts/skulley-anim/cyborg.py): no son de Customize, las trae la skin. Con su huella:
 // cambiarla al re-exportarlas
 export const URL_CYBORG = `${import.meta.env.BASE_URL}props/cyborg.glb?v=7122175b`
+// Las piezas de la variante Mecha de la Cyborg (scripts/skulley-anim/mecha.py: torso, columna, hombros, quijada y
+// pierna izquierda en hard surface). Con su huella: cambiarla al re-exportarlas
+export const URL_MECHA = `${import.meta.env.BASE_URL}props/mecha.glb?v=43b1434b`
 // Clips nuevos del mismo .blend (scripts/skulley-anim/exportar_animaciones.py)
 export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
@@ -165,6 +169,10 @@ function avisar(estado) {
 let propsDeSkin = null
 function conSkin(estado) {
   estado.cyborg = propsDeSkin === 'cyborg'
+  // la variante Mecha trae su torso, su columna, sus hombros y la pierna izquierda (accesorios.js, ponerMecha) y no se
+  // pone props (Oscar, 2026-12-04: "que este skin no pueda usar items"): los guardados se quedan para las demás skins
+  estado.cyborgMecha = estado.cyborg && estiloCyborg().variante === 'mecha'
+  if (estado.cyborgMecha) for (const a of ACCESORIOS) estado[a.id] = false
   estado.cyborgPicos = estado.cyborg && !estado.beanie
   // los tubos de la nuca: la capucha del hoodie y el cuello de la inflada los atraviesan
   estado.cyborgTubos = estado.cyborg && !estado.hoodie && !estado.inflada
@@ -182,6 +190,8 @@ export function setPropsDeSkin(id) {
 export function getAccesorios() {
   return conSkin(conCandado(guardados()))
 }
+// cambiar entre Rusted y Mecha cambia las piezas que se ven y si van los props
+if (typeof window !== 'undefined') window.addEventListener(CYBORG_ESTILO_EVENT, () => { if (propsDeSkin === 'cyborg') avisar(getAccesorios()) })
 
 /**
  * Los logros del usuario (un Set de llaves); si cambia alguno que desbloquea un prop, avisa como si cambiaran los

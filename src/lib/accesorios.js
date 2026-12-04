@@ -19,7 +19,7 @@ export { cachePrendas } from './cachePrendas.js'
 // (CharacterNormalPass solo entinta SkinnedMesh), los fundidos de opacidad y
 // el despiece (Player despieza los nodos Egg_*: por eso se llama Egg_Lentes).
 // Estado (cuáles van puestos) y URLs, en un módulo sin three
-export { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
+export { URL_LENTES, URL_LENTES3D, URL_MOCHILA, URL_BOXERS, URL_CHAMARRA, URL_HOODIE, URL_TENIS, URL_INFLADA, URL_BOTAS, URL_PANTALONES, URL_MUNEQUERAS, URL_BEANIE, URL_CYBORG, URL_MECHA, URL_CORRER, URL_IDLE, CAMINAR_DEL_JUEGO, comoCaminata, IDLE_DEL_JUEGO, comoIdle, CORRER_DEL_JUEGO, comoCorrer, conClipsDelBlend, ACCESORIOS, ACCESORIOS_EVENT, getAccesorios, setAccesorio, mostrarAccesorios, tapadoPorProp } from './accesoriosEstado.js'
 
 const MATERIALES_LENTES = {
   Lentes_Armazon: { color: 0x121212, roughness: 0.32, metalness: 0 },
@@ -1548,6 +1548,157 @@ export function ponerCyborg(escena, gltf) {
   escena.userData.__cyborg = hechos
   escena.userData[llave] = hechos
   if (import.meta.env.DEV && typeof window !== 'undefined') (window.__cyborgPiezas ||= []).push({ escena, hechos })
+  return hechos
+}
+
+// ---------------------------------------------------------------------------
+// La variante Mecha de la Cyborg en hard surface (Oscar, 2026-12-03 y 04: "que la mandíbula y las costillas se vean
+// más mecha... que siga siendo un esqueleto"; scripts/skulley-anim/mecha.py): caja torácica gruesa de una pieza,
+// rígida, con el tubo de líquido del esternón; columna de tambores con fuelles y dos tubos en C atrás; clavículas con
+// pistón, omóplatos de escápula con espina, rejilla y perno; hombros con rótula y hombrera con foco y picos; quijada
+// con dientes, y la pierna izquierda completa. Solo con la Cyborg en su variante Mecha ('cyborgMecha', que además
+// apaga los props: accesoriosEstado.js): esconde el tórax de hueso (sus once piezas, por dónde quedan en reposo), la
+// quijada y la pierna izquierda. Base y secundario los pinta el shader de la skin con los colores que escoge quien
+// juega (aSkinZona por material); lo oscuro, el cromo, el foco y el líquido van de su color.
+// ---------------------------------------------------------------------------
+const MECHA = {
+  id: 'cyborgMecha', malla: 'Egg_CyborgMecha',
+  materiales: {
+    Mecha_Base: { color: 0xa9adb5, roughness: 0.3, metalness: 0 },
+    Mecha_Sec: { color: 0xa9adb5, roughness: 0.3, metalness: 0 },
+    Mecha_Oscuro: { color: 0x16181d, roughness: 0.45, metalness: 0 },
+    // el tubo del esternón: el mismo líquido que los de la nuca (prepararLiquido)
+    Mecha_Liquido: MATERIALES_CYBORG.Cyborg_Liquido,
+    // el bisel y el foco de las hombreras: los del ojo robot
+    Mecha_Cromo: MATERIALES_CYBORG.Cyborg_Cromo,
+    Mecha_Foco: MATERIALES_CYBORG.Cyborg_Foco,
+  },
+  orden: ['Mecha_Base', 'Mecha_Sec', 'Mecha_Oscuro', 'Mecha_Liquido', 'Mecha_Cromo', 'Mecha_Foco'],
+  // sin textura, pero con su UV: el líquido corre a lo largo del tubo
+  mapa: [],
+}
+// el tórax de hueso: lo que en reposo cae entre la cadera y la base del cráneo, sin los brazos (cm del cuerpo, y arriba)
+const TORAX_REPOSO = { y: [72, 141.5], x: 23.6 }
+// la pierna mecha es la izquierda (la del lado contrario al brazo robot): reemplaza el muslo, la espinilla y el pie
+const PIERNA_MECHA = /^Egg_(Leg1|Leg2|Foot)_L$/
+
+/** La malla de la Mecha partida en una pieza por hueso (cada isla va con el hueso que más pesa en ella), para que el
+ *  despiece las tire por separado como las demás piezas Egg_. Los tubos de la columna (líquido atrás y sus
+ *  collarines) y las hombreras van aparte, marcados: acostado (la siesta, la cinemática) se meterían en el piso y en la
+ *  quijada, y se esconden como los tubos de la nuca. Usa el reposo en cm (aSkinRest; glTF: y arriba, z al frente). */
+function partirMecha(sm) {
+  const g = sm.geometry
+  const idx = g.index, n = g.attributes.position.count
+  const rest = g.attributes.aSkinRest, si = g.attributes.skinIndex, sw = g.attributes.skinWeight
+  const nombres = sm.skeleton.bones.map((b) => b.name)
+  const raiz = new Int32Array(n).map((_, i) => i)
+  const buscar = (i) => { while (raiz[i] !== i) { raiz[i] = raiz[raiz[i]]; i = raiz[i] } return i }
+  for (let k = 0; k < idx.count; k += 3) {
+    const a = buscar(idx.getX(k)), b = buscar(idx.getX(k + 1)), c = buscar(idx.getX(k + 2))
+    raiz[b] = a; raiz[buscar(c)] = a
+  }
+  const matDe = new Int8Array(n)
+  for (const gr of g.groups) for (let k = gr.start; k < gr.start + gr.count; k++) matDe[idx.getX(k)] = gr.materialIndex
+  const iLiq = sm.material.findIndex((m) => m.name === 'Mecha_Liquido')
+  const iSec = sm.material.findIndex((m) => m.name === 'Mecha_Sec')
+  const islas = new Map()
+  for (let i = 0; i < n; i++) {
+    const r = buscar(i)
+    let d = islas.get(r)
+    if (!d) islas.set(r, (d = { pesos: new Map(), c: [0, 0, 0], n: 0, mat: matDe[i] }))
+    d.n++; d.c[0] += rest.getX(i); d.c[1] += rest.getY(i); d.c[2] += rest.getZ(i)
+    for (let c = 0; c < 4; c++) {
+      const w = sw.getComponent(i, c)
+      if (w > 1e-4) { const b = si.getComponent(i, c); d.pesos.set(b, (d.pesos.get(b) || 0) + w) }
+    }
+  }
+  const clave = new Map()
+  for (const [r, d] of islas) {
+    const [x, y, z] = d.c.map((v) => v / d.n)
+    let mejor = -1, mw = -1
+    for (const [b, w] of d.pesos) if (w > mw) { mw = w; mejor = b }
+    const hueso = nombres[mejor] || 'root'
+    const tubo = (d.mat === iLiq && z < -5) || (d.mat === iSec && z < -14 && Math.abs(x) < 3 && y < 120)
+    const acostado = tubo || /^arm_twist/.test(hueso)
+    clave.set(r, `${acostado ? 'A' : 'P'}|${tubo ? 'TuboColumna' : hueso}`)
+  }
+  const claveDe = (a) => clave.get(buscar(a))
+  return [...new Set(clave.values())].map((k) => {
+    const [tipo, nombre] = k.split('|')
+    return { geo: partirMalla(g, (x, y, z, a) => claveDe(a) === k), nombre: `Egg_CyborgMecha_${nombre}`, acostado: tipo === 'A' }
+  })
+}
+
+/** Las piezas mecha (torso, columna, hombros, quijada y la pierna izquierda) como Egg_CyborgMecha_<hueso>; lo que
+ *  reemplazan queda marcado para ocultarse con ellas. Después de ponerReposoSkin (usa el reposo de cada pieza para
+ *  saber cuál es del tórax). */
+export function ponerMecha(escena, gltf) {
+  const llave = '__cyborgMechaPiezas'
+  if (!escena) return []
+  if (escena.userData[llave]) return escena.userData[llave]
+  const [sm] = ponerPrenda(escena, gltf, MECHA)
+  if (!sm) return []
+  let escala = 0
+  escena.traverse((o) => {
+    if (escala || !o.isSkinnedMesh || o.userData?.accesorio || !/^Skull/.test(o.name)) return
+    if (o.scale.x > 0) escala = 1 / o.scale.x
+  })
+  escala = escala || 100
+  for (const m of sm.material) {
+    if (/^Mecha_(Base|Sec)$/.test(m.name)) m.userData.skinCharEscala = escala
+    if (m.name === 'Mecha_Liquido') prepararLiquido(m)
+  }
+  // el reposo, la zona de color y las piezas solo dependen del GLB y de la escala: la primera copia los calcula y las
+  // demás clonan sus geometrías (cachePrendas)
+  const horneada = cachePrendas.activa ? fuenteDe(sm) : null
+  let datos = horneada?.mecha?.escala === escala ? horneada.mecha : null
+  if (!datos) {
+    const g = sm.geometry
+    const pos = g.attributes.position, n = pos.count
+    const rest = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) { rest[i * 3] = pos.getX(i) * escala; rest[i * 3 + 1] = pos.getY(i) * escala; rest[i * 3 + 2] = pos.getZ(i) * escala }
+    g.setAttribute('aSkinRest', new THREE.BufferAttribute(rest, 3))
+    const zona = new Float32Array(n * 2)
+    const iSec = sm.material.findIndex((m) => m.name === 'Mecha_Sec')
+    for (const gr of g.groups) if (gr.materialIndex === iSec) for (let q = gr.start; q < gr.start + gr.count; q++) zona[g.index.getX(q) * 2] = 1
+    g.setAttribute('aSkinZona', new THREE.BufferAttribute(zona, 2))
+    datos = { escala, piezas: partirMecha(sm) }
+    if (horneada) horneada.mecha = datos
+  }
+  escena.remove(sm)
+  sm.geometry.dispose()
+  const hechos = []
+  for (const pz of datos.piezas) {
+    const pm = new THREE.SkinnedMesh(horneada ? pz.geo.clone() : pz.geo, sm.material)
+    pm.name = pz.nombre
+    pm.userData.accesorio = 'cyborgMecha'
+    if (pz.acostado) pm.userData.escondeAcostado = true
+    pm.frustumCulled = false
+    escena.add(pm)
+    pm.updateMatrixWorld(true)
+    pm.bind(sm.skeleton, sm.bindMatrix)
+    hechos.push(pm)
+  }
+  escena.userData.__cyborgMecha = hechos
+  // lo que reemplaza: la quijada y las piezas del tórax de hueso
+  const caja = new THREE.Box3()
+  escena.traverse((o) => {
+    if (!o.isSkinnedMesh || o.userData?.accesorio) return
+    const mats = Array.isArray(o.material) ? o.material : [o.material]
+    if (!mats.some((m) => /^Head$/i.test(m?.name || ''))) return
+    let tapa = o.name === 'Egg_Jaw' || PIERNA_MECHA.test(o.name)
+    const r = o.geometry.attributes.aSkinRest
+    if (!tapa && r) {
+      caja.makeEmpty()
+      for (let i = 0; i < r.count; i++) caja.expandByPoint(new THREE.Vector3(r.getX(i), r.getY(i), r.getZ(i)))
+      tapa = caja.min.y >= TORAX_REPOSO.y[0] && caja.max.y <= TORAX_REPOSO.y[1] && Math.max(-caja.min.x, caja.max.x) <= TORAX_REPOSO.x
+    }
+    if (!tapa) return
+    const antes = o.userData.ocultaCon
+    const ids = Array.isArray(antes) ? antes : antes ? [antes] : []
+    if (!ids.includes('cyborgMecha')) o.userData.ocultaCon = [...ids, 'cyborgMecha']
+  })
+  escena.userData[llave] = hechos
   return hechos
 }
 
