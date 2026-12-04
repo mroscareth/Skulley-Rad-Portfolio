@@ -90,6 +90,15 @@ class ScratchProcessor extends AudioWorkletProcessor {
         this.playing = false
         break
       }
+      // El nodo ya no se va a usar (otra pista): suelta la canción y deja de procesar, así el navegador lo
+      // puede recoger (con process() en true se quedaba vivo para siempre, con su copia de la canción).
+      case 'dispose': {
+        this.channels = null
+        this.length = 0
+        this.playing = false
+        this.dead = true
+        break
+      }
       case 'setRate': {
         this.targetRate = Number.isFinite(msg.rate) ? msg.rate : 1
         break
@@ -114,6 +123,7 @@ class ScratchProcessor extends AudioWorkletProcessor {
   }
 
   process(_inputs, outputs) {
+    if (this.dead) return false
     const out = outputs[0]
     if (!out || !out.length) return true
     const frames = out[0].length

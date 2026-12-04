@@ -13,6 +13,7 @@ import { sonarOfrendaVuela, sonarOfrendaPuesta } from '../../lib/ofrendaSonidos.
 import { cine, finalVisto, EVENTO_REPETIR } from '../../lib/cinematicaOfrenda.js'
 import { siesta } from '../../lib/siestaSkulley.js'
 import STICKER_IPAD from '../../assets/stickers/4-lineas.png'
+import { ponerNormalesSuaves } from '../../lib/normalesSuaves.js'
 
 // Los objetos de la ofrenda del Día de los Skulleys (Oscar, 2026-11-24;
 // features.md): el iPad donde dibuja, su cámara (una D-Lux 8, sin marcas: Oscar no quiere que se llame Leica en el sitio), el álbum de su gente, su teclado
@@ -272,27 +273,7 @@ export function materialContorno(grosor) {
 
 // Normales promediadas por posición: con las partidas de las aristas el hull se abre en las esquinas.
 export function normalesSuaves(geo) {
-  const pos = geo.attributes.position
-  const nor = geo.attributes.normal
-  const n = pos.count
-  const grupos = new Map()
-  const idx = new Int32Array(n)
-  const suma = []
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.round(pos.getX(i) * 1e4)}|${Math.round(pos.getY(i) * 1e4)}|${Math.round(pos.getZ(i) * 1e4)}`
-    let gi = grupos.get(k)
-    if (gi === undefined) { gi = suma.length / 3; grupos.set(k, gi); suma.push(0, 0, 0) }
-    idx[i] = gi
-    suma[gi * 3] += nor.getX(i); suma[gi * 3 + 1] += nor.getY(i); suma[gi * 3 + 2] += nor.getZ(i)
-  }
-  const out = new Float32Array(n * 3)
-  for (let i = 0; i < n; i++) {
-    const gi = idx[i]
-    const x = suma[gi * 3], y = suma[gi * 3 + 1], z = suma[gi * 3 + 2]
-    const l = Math.hypot(x, y, z) || 1
-    out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l
-  }
-  geo.setAttribute('normalSuave', new THREE.BufferAttribute(out, 3))
+  ponerNormalesSuaves(geo)
 }
 
 function sombra() {

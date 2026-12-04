@@ -110,6 +110,15 @@ export class ScratchAudioNode {
     try { this.node.port.postMessage({ type: 'stop' }) } catch { /* ignore */ }
   }
 
+  // Ya no se usa: el worklet suelta la canción y deja de procesar.
+  dispose() {
+    this._stopped = true
+    this.onended = null
+    this.onplayhead = null
+    try { this.node.port.postMessage({ type: 'dispose' }) } catch { /* ignore */ }
+    try { this.node.disconnect() } catch { /* ignore */ }
+  }
+
   playbackRate(rate) {
     this.node.port.postMessage({ type: 'setRate', rate })
   }

@@ -519,7 +519,7 @@ Oscar sentía tirones en cuatro momentos: al entrar al sitio, al hablar con un p
 
 Lo que queda en los peores cuadros: la primera copia de Skulley (la del rig, la que llena la caché; ~0.4 s en el estado normal), `armarPintado` de los props del claro (~1 s en ese estado) y la parte síncrona de `compileAsyncSafe` (`getProgram`, ~0.5 s). Para que la primera copia no pesara habría que hornear cada prenda en ratos libres apenas llega su GLB, antes de que el rig se monte.
 
-**Pendiente:** el reproductor (`playFrom` en MusicPlayer) crea un nodo del worklet nuevo y le copia la canción entera cada vez que arranca una pista o se reanuda después de pausar (~17 millones de muestras en una canción de 3 minutos): un cuadro de 30 a 50 ms cada pocos minutos, a cualquier hora (salió en local justo al abrir una charla con Argus). Se arreglaría reusando el nodo de la pista al reanudar y mandando la canción nueva en partes.
+**Resuelto la misma noche (abajo):** el reproductor (`playFrom` en MusicPlayer) creaba un nodo del worklet nuevo y le copia la canción entera cada vez que arranca una pista o se reanuda después de pausar (~17 millones de muestras en una canción de 3 minutos): un cuadro de 30 a 50 ms cada pocos minutos, a cualquier hora (salió en local justo al abrir una charla con Argus). Se arreglaría reusando el nodo de la pista al reanudar y mandando la canción nueva en partes.
 
 **Detrás de la tienda, en una entrada directa** (la misma tarde, con la laptop todavía en el estado lento). En producción, bajando a los productos de `/lost-and-found-shop` salieron cuadros de 1.5, 1.4, 1.3, 1.3, 0.9 y 0.9 s. No eran los visores 3D (compilaron 20 programas entre los tres): era el warm-up de la home, que corre detrás de una sección abierta directo (`sectionHomeWarm`, 144 programas en su canvas). Cuatro cosas:
 
@@ -558,6 +558,13 @@ Medido en Chrome sin ventana (Iris Xe, la caché de shaders ya caliente por las 
 | Con Poltergeist, chamarra, pantalones, botas y muñequeras (12 s entre rayos) | 0.54 / 0.44 / 0.42 s, 9 + 3 + 3 programas | 0.47 / 0.30 / 0.29 s, ninguno |
 
 Lo que queda en el cuadro del golpe: las normales de las piezas (`normalesDeMalla`, ~50 ms), el resto del horneado, preparar la física de las piezas y su primer dibujo.
+
+**Lo que quedaba pendiente, la misma noche.**
+
+- **El reproductor.** Cada `playFrom` (arrancar, reanudar después de pausar, repetir) creaba un nodo del worklet y le copiaba la canción entera, y los nodos viejos nunca se soltaban: el procesador regresaba `true` en `process()` para siempre, así que cada uno se quedaba vivo con su copia de la canción. Ahora hay un nodo por pista (`nodoPistaRef`), que se reusa (`stop` y `start` llegan en orden), y el anterior recibe `dispose` al cambiar de pista (suelta los canales y `process()` regresa false). Probado en Chrome sin ventana: seis pausas y reanudaciones crean un solo nodo de más (la primera, porque el reproductor trae otro objeto de la misma canción) contra uno por reanudación en producción, y la canción sigue desde donde iba, con su arranque de tornamesa.
+- **Las normales suaves de los contornos** (`lib/normalesSuaves.js`). Los props pintados, los objetos de la ofrenda, la plaza, el drone y el alien soldaban las normales por posición con una llave de texto por vértice (cuatro copias de la misma función). La compartida empaca las coordenadas cuantizadas en un número y suma en el mismo orden: comparada en Node contra la de antes, sale idéntica (0 diferencias) y de 2.5 a 3.6 veces más rápida en mallas grandes.
+- **Las antorchas apagadas de la plaza** (`HAY_ANTORCHAS` en falso) ya no arman su geometría al montar.
+- Sin tocar: la primera copia de Skulley (la que llena la caché de prendas; habría que hornear cada prenda en ratos libres apenas llega su GLB) y el pool de geometrías del rayo (son 60 tubos chicos: lo que el perfil le atribuía no era de ahí).
 
 ## Reglas
 

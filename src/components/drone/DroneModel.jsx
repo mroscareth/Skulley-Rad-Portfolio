@@ -9,6 +9,7 @@ import { crearMaterialPantalla, crearCara } from '../../lib/pantallaDrone.js'
 import { crearUniformContorno, medirContorno, glslContorno, CASCO_PERSONAJES } from '../../lib/contornoPantalla.js'
 import TurbinaDrone from './TurbinaDrone.jsx'
 import { registrarPersonaje } from '../../lib/retratoDialogo.js'
+import { ponerNormalesSuaves } from '../../lib/normalesSuaves.js'
 
 // El drone del imperio Etherean (modelo de Oscar) con su rig y sus acciones
 // (scripts/drone/armar_drone.py). Mismo toon que Skulley y Argus: banding de 2
@@ -55,27 +56,7 @@ const ROJO_FRANJA = new THREE.Color('#ff2a1c')
 // el hull justo en las esquinas.
 function normalesSuaves(geo) {
   if (geo.attributes.normalSuave) return
-  const pos = geo.attributes.position
-  const nor = geo.attributes.normal
-  const n = pos.count
-  const grupos = new Map()
-  const idx = new Int32Array(n)
-  const suma = []
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.round(pos.getX(i) * 1e4)}|${Math.round(pos.getY(i) * 1e4)}|${Math.round(pos.getZ(i) * 1e4)}`
-    let g = grupos.get(k)
-    if (g === undefined) { g = suma.length / 3; grupos.set(k, g); suma.push(0, 0, 0) }
-    idx[i] = g
-    suma[g * 3] += nor.getX(i); suma[g * 3 + 1] += nor.getY(i); suma[g * 3 + 2] += nor.getZ(i)
-  }
-  const out = new Float32Array(n * 3)
-  for (let i = 0; i < n; i++) {
-    const g = idx[i]
-    const x = suma[g * 3], y = suma[g * 3 + 1], z = suma[g * 3 + 2]
-    const l = Math.hypot(x, y, z) || 1
-    out[i * 3] = x / l; out[i * 3 + 1] = y / l; out[i * 3 + 2] = z / l
-  }
-  geo.setAttribute('normalSuave', new THREE.BufferAttribute(out, 3))
+  ponerNormalesSuaves(geo)
 }
 
 // El grosor se mide en pantalla (contornoPantalla.js): en el mundo salía de un

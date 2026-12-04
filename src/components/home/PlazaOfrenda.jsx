@@ -396,7 +396,8 @@ function ponerCampo(f, camera) {
 export default function PlazaOfrenda({ playerRef, activo = true }) {
   const { size, gl, scene } = useThree()
   const recursos = useMemo(() => {
-    const { geos, bocas, siluetas } = armarAntorchas()
+    // apagadas (HAY_ANTORCHAS) no se montan: tampoco se arma su geometría (era trabajo al montar la home)
+    const { geos, bocas, siluetas } = HAY_ANTORCHAS ? armarAntorchas() : { geos: {}, bocas: [], siluetas: [] }
     const tintas = siluetas.map((s) => {
       const grosor = crearUniformTinta()
       const mesh = new THREE.Mesh(s.geo, materialContorno(grosor))

@@ -692,6 +692,9 @@ export default function MusicPlayer({
   }
 
   const stoppingRef = useRef(false)
+  // { s, buf, ctx }: el nodo del worklet de la pista que suena (playFrom lo reusa mientras sea la misma)
+  const nodoPistaRef = useRef(null)
+  useEffect(() => () => { try { nodoPistaRef.current?.s.dispose() } catch { } nodoPistaRef.current = null }, [])
 
   function pauseWA() {
     try {
@@ -735,16 +738,28 @@ export default function MusicPlayer({
     if (!ctx || !g || !buf) return
 
     // Worklet-based: no stop/start, no gap, no direction switching.
-    // Una sola instancia persistente por track; rate signado maneja todo.
-    const s = new ScratchAudioNode(ctx)
-    s.setBuffer(buf)
+    // Un nodo por pista, que se reusa al reanudar, al repetir o al saltar: hasta el 2026-12-03 cada playFrom creaba
+    // otro y le copiaba la canción entera (~17 millones de muestras, un cuadro de 30 a 50 ms cada vez), y los de
+    // antes nunca se soltaban (su process() regresaba true): cada uno se quedaba con su copia de la canción.
     const filterNode = filterRef.current
-    s.connect(filterNode || g)
     const eps = 0.001
     const offs = Math.max(0, Math.min(buf.duration - eps, seconds))
-
-    // Stop previous node (si existe) — con worklet no hay zombies/onended fantasma.
-    pauseWA()
+    const previo = nodoPistaRef.current
+    let s
+    if (previo && previo.buf === buf && previo.ctx === ctx) {
+      s = previo.s
+      // Stop previous (es el mismo nodo): 'stop' y luego 'start' llegan en orden
+      pauseWA()
+      s.connect(filterNode || g)
+    } else {
+      // Stop previous node (si existe) — con worklet no hay zombies/onended fantasma.
+      pauseWA()
+      if (previo) { try { previo.s.dispose() } catch { } }
+      s = new ScratchAudioNode(ctx)
+      s.setBuffer(buf)
+      s.connect(filterNode || g)
+      nodoPistaRef.current = { s, buf, ctx }
+    }
 
     s.start(0, offs, arranque ? 0 : undefined)
     currentPlaybackRateRef.current = arranque ? 0 : 1
