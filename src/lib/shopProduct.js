@@ -132,6 +132,11 @@ export function adaptProduct(p, { lang = 'es', currency = 'MXN', ticketMochila =
     precioFijo: esCyborg && !premio && p.variants?.[0]?.price_usd != null ? Number(p.variants[0].price_usd) : null,
     // y su precio en USD siempre, para las dos formas de llevársela de su ficha
     precioUsd: esCyborg && p.variants?.[0]?.price_usd != null ? Number(p.variants[0].price_usd) : null,
+    // Donativo libre (Oscar, 2026-12-04: los archivos de Mecha-Skulley, "desde 100 dólares a la cantidad que el usuario
+    // quiera"): desde y hasta cuánto en la moneda de la región; sus variantes son atajos de cantidad. Sin tickets.
+    donativo: p.donation ? (currency === 'MXN'
+      ? { min: Number(p.donation.min_mxn), max: Number(p.donation.max_mxn) }
+      : { min: Number(p.donation.min_usd), max: Number(p.donation.max_usd) }) : null,
     edition: p.edition,
     editionSize: p.edition_size ?? null,
   }

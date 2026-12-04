@@ -8007,6 +8007,9 @@ export default function Player({
           depthMesh.userData.accesorio = original.userData.accesorio
         }
         if (original.userData?.deIdle) outlineMesh.userData.deIdle = depthMesh.userData.deIdle = true
+        // los tubos de la columna y las hombreras de la Mecha se esconden acostados: su contorno con ellos (si no, en la
+        // siesta quedaba el contorno solo, un tubo negro)
+        if (original.userData?.escondeAcostado) outlineMesh.userData.escondeAcostado = depthMesh.userData.escondeAcostado = true
         // el pie se oculta con los tenis, y su contorno con él
         if (original.userData?.ocultaCon) {
           outlineMesh.userData.ocultaCon = original.userData.ocultaCon

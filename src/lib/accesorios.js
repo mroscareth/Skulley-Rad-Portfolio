@@ -1514,6 +1514,9 @@ export function ponerCyborg(escena, gltf) {
     const sm = new THREE.SkinnedMesh(geo, todo.material)
     sm.name = nombre
     sm.userData.accesorio = accesorio
+    // el líquido no entra a la tinta: el tubo mide 2.5 cm y, con Skulley chico en pantalla (la tarjeta de la tienda,
+    // la cámara del juego), sus dos orillas de tinta se juntaban y el tubo se veía negro
+    sm.userData.sinTinta = ['Cyborg_Liquido']
     sm.frustumCulled = false
     escena.add(sm)
     sm.updateMatrixWorld(true)
@@ -1672,6 +1675,8 @@ export function ponerMecha(escena, gltf) {
     const pm = new THREE.SkinnedMesh(horneada ? pz.geo.clone() : pz.geo, sm.material)
     pm.name = pz.nombre
     pm.userData.accesorio = 'cyborgMecha'
+    // el líquido no entra a la tinta (como el de la nuca: chico en pantalla se veía negro)
+    pm.userData.sinTinta = ['Mecha_Liquido']
     if (pz.acostado) pm.userData.escondeAcostado = true
     pm.frustumCulled = false
     escena.add(pm)

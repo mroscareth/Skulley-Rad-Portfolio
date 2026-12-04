@@ -35,7 +35,8 @@ export function createCheckout({ items, region, lang, authToken, useGoldenTicket
       ...(authToken ? { 'X-Privy-Token': authToken } : {}),
     },
     body: JSON.stringify({
-      items: items.map(it => ({ variant_id: it.variantId, qty: it.qty })),
+      // `amount`: lo que el comprador escribió en un donativo libre (el servidor lo valida contra el mínimo)
+      items: items.map(it => ({ variant_id: it.variantId, qty: it.qty, ...(it.amount != null ? { amount: it.amount } : {}) })),
       region,
       lang,
       use_golden_ticket: !!useGoldenTicket,

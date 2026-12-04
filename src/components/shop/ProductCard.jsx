@@ -205,6 +205,8 @@ function ProductCardPrice({ product, isEn = false }) {
   )
   if (product.premio) return <PriceTag className="flex-1" amount={0} gratis={textoPremio(product, isEn ? 'en' : 'es')} />
   if (product.precioFijo != null) return <PriceTag className="flex-1" amount={0} fijo={precioFijo(product)} />
+  // el donativo arranca en su mínimo y no lleva ticket (shop-checkout.php)
+  if (product.donativo) return <PriceTag className="flex-1" amount={product.donativo.min} />
   return (
     <PriceTag
       className="flex-1"

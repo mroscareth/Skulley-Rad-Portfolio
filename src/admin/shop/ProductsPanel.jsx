@@ -91,6 +91,7 @@ const MONEY_FIELDS = ['price_mxn', 'price_usd', 'compare_mxn', 'compare_usd']
 
 const ERROR_MESSAGES = {
   title_required: 'Escribe el nombre en inglés o en español.',
+  invalid_donation: 'El donativo mínimo no puede pasar de 50,000 USD.',
   edition_size_required: 'Una edición limitada necesita cuántas piezas tiene el tiraje.',
   variants_required: 'El producto necesita al menos una variante.',
   variant_duplicate: 'Dos variantes tienen la misma combinación de opciones.',
@@ -348,6 +349,7 @@ function productToDraft(p) {
     reward: p?.reward || '',
     // solo para quien tiene este logro (los archivos de la skin Cyborg: skin_cyborg)
     requires: p?.requires || '',
+    donation_min_usd: p?.donation?.min_usd != null ? String(p.donation.min_usd) : '',
     edition: p?.edition || 'open',
     edition_size: numToStr(p?.edition_size),
     featured: !!p?.featured,
@@ -417,6 +419,7 @@ function buildPayload(d) {
     unlocks: d.unlocks.trim(),
     reward: d.reward,
     requires: d.requires.trim(),
+    donation_min_usd: d.donation_min_usd.trim() === '' ? 0 : Number(d.donation_min_usd),
     edition: d.edition,
     edition_size: d.edition === 'limited' ? toInt(d.edition_size) : null,
     featured: !!d.featured,
@@ -1368,6 +1371,16 @@ function ProductEditor({ initialDraft, isCopy, categories, onClose }) {
                   placeholder="skin_cyborg"
                 />
                 <p className="a-help">Un logro; sin él, el producto no sale en la tienda. Los archivos de la skin Cyborg son para quien ya tiene skin_cyborg.</p>
+              </div>
+              <div className="space-y-1.5">
+                <TextField
+                  label="Donativo desde, en USD (opcional)"
+                  value={draft.donation_min_usd}
+                  onChange={(v) => set({ donation_min_usd: v.replace(/[^0-9.]/g, '') })}
+                  maxLength={9}
+                  placeholder="100"
+                />
+                <p className="a-help">Quien compra escribe cuánto da, desde esta cantidad (en pesos, su equivalente). Las variantes quedan como atajos de cantidad y no aplican tickets ni códigos. Vacío: precio fijo.</p>
               </div>
             </div>
           )}

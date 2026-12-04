@@ -12,6 +12,8 @@ import IconoTinta from '../ui/IconoTinta.jsx'
 import MediaProducto from './MediaProducto.jsx'
 import CintaProducto from './CintaProducto.jsx'
 import { AZUL_CYBORG } from './cyborgAzul.js'
+import { useShopCartCtx } from '../../lib/shopCartContext.jsx'
+import { useAuth } from '../../auth/authContext.js'
 
 // Mecha-Skulley en 3D en lugar de foto (product.modelo3d): trae three, así que va aparte
 const SkulleyCyborg3D = React.lazy(() => import('./SkulleyCyborg3D.jsx'))
@@ -29,6 +31,13 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
   const [selectedOptions, setSelectedOptions] = useState({})
   const [qty, setQty] = useState(1)
   const [imageIndex, setImageIndex] = useState(0)
+  // Donativo libre (product.donativo): lo que escribe el comprador, desde el mínimo; los chips de sus variantes son
+  // atajos de cantidad
+  const [monto, setMonto] = useState('')
+  const [donando, setDonando] = useState(false)
+  const [errorDon, setErrorDon] = useState(null)
+  const cart = useShopCartCtx()
+  const { getAccessToken, authenticated } = useAuth()
   const isEn = lang === 'en'
   const title = product ? (isEn ? product.title_en : product.title_es) : ''
   const description = product ? (isEn ? product.description_en : product.description_es) : ''
@@ -111,6 +120,12 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
     candadoCta: isEn ? 'Ticket needed' : 'Necesitas el ticket',
     tuyaCta: isEn ? 'You have it' : 'Ya la tienes',
     pickCta: (name) => (isEn ? `Choose ${name.toLowerCase()}` : `Elige ${name.toLowerCase()}`),
+    donarCta: isEn ? 'Donate' : 'Donar',
+    donandoCta: isEn ? 'Opening checkout…' : 'Abriendo el pago…',
+    otraCantidad: isEn ? 'Or another amount' : 'U otra cantidad',
+    desde: (m) => (isEn ? `From ${m}` : `Desde ${m}`),
+    hasta: (m) => (isEn ? `Up to ${m}` : `Hasta ${m}`),
+    donFallo: isEn ? 'We couldn’t open the checkout. Try again in a moment.' : 'No se pudo abrir el pago. Intenta otra vez en un momento.',
     closeAria: isEn ? 'Close' : 'Cerrar',
     imageAria: (i) => (isEn ? `Image ${i}` : `Imagen ${i}`),
   }
@@ -124,7 +139,15 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
     setSelectedOptions(firstPick?.selectedOptions ? { ...firstPick.selectedOptions } : {})
     setQty(1)
     setImageIndex(0)
+    setMonto(product.donativo ? String(Math.max(firstPick?.price || 0, product.donativo.min)) : '')
+    setDonando(false)
+    setErrorDon(null)
   }, [product])
+
+  // en un donativo, escoger un chip pone su cantidad
+  useEffect(() => {
+    if (product?.donativo && activeVariant?.price) setMonto(String(Math.max(activeVariant.price, product.donativo.min)))
+  }, [activeVariant?.id])
 
   // Cuando el usuario cambia de variante y esa variante tiene imagen asignada
   // en el CMS, saltamos a esa imagen. Si no tiene imagen propia, respetamos la
@@ -224,6 +247,31 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
       ? tr.pickCta(missingOption.name)
       : tr.addCta
   const unitStruck = ticketActive ? unitOriginalPrice : displayPriceOriginal
+
+  const don = product.donativo
+  const montoNum = Number(monto)
+  const montoValido = !!don && Number.isFinite(montoNum) && montoNum >= don.min && montoNum <= don.max
+  const conMoneda = (m) => `${formatAmount(m)} ${product.currency}`
+  const handleDonar = async () => {
+    if (!montoValido || donando) return
+    if (!authenticated) {
+      try { window.dispatchEvent(new CustomEvent('auth-login-request')) } catch { }
+      return
+    }
+    setDonando(true)
+    setErrorDon(null)
+    try {
+      const authToken = await getAccessToken()
+      window.location.href = await cart.donar({ variantId: activeVariant?.id || product.defaultVariantId, amount: Math.round(montoNum * 100) / 100, lang, authToken })
+    } catch (err) {
+      const p = err?.payload?.items?.find((x) => x.reason === 'donation_amount')
+      if (err?.code === 'login_required') {
+        try { window.dispatchEvent(new CustomEvent('auth-login-request')) } catch { }
+        setErrorDon(null)
+      } else setErrorDon(p ? tr.desde(conMoneda(p.min)) : tr.donFallo)
+      setDonando(false)
+    }
+  }
 
   const editionValue = product.edition === 'unique'
     ? tr.unique
@@ -384,7 +432,34 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
               {/* Cantidad junto a las opciones: es otra elección de la compra,
                   y así la barra de abajo queda como la de la card. Un objeto del
                   juego es una sola pieza: sin cantidad. */}
-              {!isSoldOut && !product.premio && !product.unlocks && (
+              {/* El donativo: cualquier cantidad desde el mínimo (sin cantidad de piezas: es una) */}
+              {don && (
+                <fieldset>
+                  <legend className="text-sm text-white/60 mb-3">{tr.otraCantidad}</legend>
+                  <label className="inline-flex items-center gap-2 border-2 border-white/15 rounded-full pl-4 pr-3 min-h-[44px] focus-within:border-white/60">
+                    <span className="text-white/60 font-bold">$</span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={don.min}
+                      max={don.max}
+                      step="1"
+                      value={monto}
+                      onChange={(e) => { setMonto(e.target.value); setErrorDon(null) }}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleDonar() }}
+                      aria-label={tr.otraCantidad}
+                      aria-invalid={monto !== '' && !montoValido}
+                      className="w-28 bg-transparent text-white font-bold text-base tabular-nums outline-none"
+                    />
+                    <span className="text-white/60 text-sm font-bold">{product.currency}</span>
+                  </label>
+                  <p className={`mt-2 text-xs ${monto !== '' && !montoValido ? 'text-red-400' : 'text-white/50'}`} aria-live="polite">
+                    {montoNum > don.max ? tr.hasta(conMoneda(don.max)) : tr.desde(conMoneda(don.min))}
+                  </p>
+                </fieldset>
+              )}
+
+              {!don && !isSoldOut && !product.premio && !product.unlocks && (
                 <fieldset>
                   <legend className="text-sm text-white/60 mb-3">{tr.qtyLabel}</legend>
                   <div className="inline-flex items-center border-2 border-white/15 rounded-full">
@@ -455,24 +530,43 @@ export default function ProductInspectModal({ product, lang = 'en', onClose, onA
                 precio es el total de lo que se va a agregar; sin desglose
                 por unidad, que el selector de cantidad ya lo dice. */}
             <div className="sticky bottom-0 mt-auto bg-[#0d0714] border-t-2 border-white/10 px-5 sm:px-8 lg:px-10 py-4 flex items-center justify-between gap-4">
-              <PriceTag
-                size="lg"
-                className="flex-1"
-                gratis={textoPremio(product, isEn ? 'en' : 'es')}
-                fijo={precioFijo(product)}
-                amount={unitFinalPrice * qty}
-                struck={unitStruck ? unitStruck * qty : null}
-                pct={ticketActive ? ticketPct : 0}
-              />
-              <button
-                type="button"
-                disabled={addDisabled}
-                onClick={handleAdd}
-                className="shop-btn shop-btn--primary shrink-0 min-h-[52px] px-6 text-sm"
-              >
-                {!addDisabled && <IconoTinta nombre="carrito" tam={30} className="shrink-0" />}
-                <span>{ctaLabel}</span>
-              </button>
+              {don ? (
+                <PriceTag size="lg" className="flex-1" amount={montoValido ? montoNum : don.min} />
+              ) : (
+                <PriceTag
+                  size="lg"
+                  className="flex-1"
+                  gratis={textoPremio(product, isEn ? 'en' : 'es')}
+                  fijo={precioFijo(product)}
+                  amount={unitFinalPrice * qty}
+                  struck={unitStruck ? unitStruck * qty : null}
+                  pct={ticketActive ? ticketPct : 0}
+                />
+              )}
+              {don ? (
+                <div className="shrink-0 flex flex-col items-end gap-1">
+                  <button
+                    type="button"
+                    disabled={isSoldOut || !montoValido || donando}
+                    onClick={handleDonar}
+                    className="shop-btn shop-btn--primary min-h-[52px] px-6 text-sm"
+                  >
+                    {!donando && montoValido && <IconoTinta nombre="corazon" tam={26} className="shrink-0" />}
+                    <span>{donando ? tr.donandoCta : tr.donarCta}</span>
+                  </button>
+                  {errorDon && <p role="alert" className="text-xs text-red-400 max-w-[16rem] text-right">{errorDon}</p>}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={addDisabled}
+                  onClick={handleAdd}
+                  className="shop-btn shop-btn--primary shrink-0 min-h-[52px] px-6 text-sm"
+                >
+                  {!addDisabled && <IconoTinta nombre="carrito" tam={30} className="shrink-0" />}
+                  <span>{ctaLabel}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

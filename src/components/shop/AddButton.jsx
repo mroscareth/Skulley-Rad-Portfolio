@@ -35,7 +35,8 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
   const isSoldOut = !product.premio && (!product.inStock || product.unitsRemaining === 0)
   // la mochila de Argus sin su ticket o ya canjeada (lib/shopProduct.js, `premio`): no se agrega
   const premioCerrado = product.premio === 'candado' || product.premio === 'tuya' || product.premio === 'tuyaSkin'
-  const needsChoice = product.hasOptions
+  // un donativo libre también abre la ficha: ahí se escribe cuánto
+  const needsChoice = product.hasOptions || !!product.donativo
 
   const enCarrito = needsChoice ? null : cart.items.find(it => it.variantId === product.defaultVariantId)
   const qty = enCarrito?.qty || 0
@@ -91,6 +92,8 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
     tuya: isEn ? 'Owned' : 'Tuya',
     add: isEn ? 'Add' : 'Agregar',
     choose: isEn ? 'Choose' : 'Elegir',
+    donate: isEn ? 'Donate' : 'Donar',
+    donateAria: isEn ? `Donate for ${title}` : `Donar por ${title}`,
     added: isEn ? 'Added' : 'Agregado',
     addAria: isEn ? `Add ${title} to cart` : `Agregar ${title} al carrito`,
     chooseAria: isEn ? `Choose options for ${title}` : `Elegir opciones de ${title}`,
@@ -164,11 +167,11 @@ export default function AddButton({ product, lang = 'en', onAdd, className = '' 
     )
   }
 
-  const label = isSoldOut ? tr.soldOut : added ? tr.added : needsChoice ? tr.choose : tr.add
+  const label = isSoldOut ? tr.soldOut : added ? tr.added : product.donativo ? tr.donate : needsChoice ? tr.choose : tr.add
   const iconoLead = isSoldOut || (needsChoice && !added) ? null : added ? 'palomita' : 'carrito'
   const aria = isSoldOut
     ? `${tr.soldOut}: ${title}`
-    : added ? `${tr.added}: ${title}` : needsChoice ? tr.chooseAria : tr.addAria
+    : added ? `${tr.added}: ${title}` : product.donativo ? tr.donateAria : needsChoice ? tr.chooseAria : tr.addAria
 
   return (
     <button

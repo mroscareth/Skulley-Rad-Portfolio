@@ -61,11 +61,15 @@ $priceField = $currency === 'MXN' ? 'price_mxn' : 'price_usd';
 
 // ── Carrito: agrupar por variante (dos líneas iguales = una con más qty) ──
 $wanted = [];
+// Lo que el comprador escribió en un producto de donativo libre (en la moneda de su región). Solo cuenta si el
+// producto lo permite, y se valida contra su mínimo abajo: cualquier otro precio sigue saliendo de MySQL.
+$amounts = [];
 foreach ((array)($data['items'] ?? []) as $it) {
     $vid = (int)($it['variant_id'] ?? 0);
     $qty = (int)($it['qty'] ?? 0);
     if ($vid <= 0 || $qty <= 0) continue;
     $wanted[$vid] = min(99, ($wanted[$vid] ?? 0) + $qty);
+    if (isset($it['amount']) && is_numeric($it['amount'])) $amounts[$vid] = round((float)$it['amount'], 2);
 }
 if (!$wanted || count($wanted) > 50) Middleware::error('empty_cart');
 
@@ -151,7 +155,8 @@ try {
     $in = implode(',', array_fill(0, count($ids), '?'));
     $rows = Database::fetchAll(
         "SELECT v.*, p.status AS p_status, p.kind, p.title_en, p.title_es, p.options AS p_options,
-                p.images AS p_images, p.archive_id, p.unlocks AS p_unlocks, p.reward AS p_reward, p.requires AS p_requires
+                p.images AS p_images, p.archive_id, p.unlocks AS p_unlocks, p.reward AS p_reward, p.requires AS p_requires,
+                p.donation_min_usd AS p_donativo
          FROM shop_variants v
          JOIN shop_products p ON p.id = v.product_id
          WHERE v.id IN ({$in})
@@ -168,6 +173,7 @@ try {
     $hasPhysical = false;
     $hasDigital = false;
     $freeRewards = []; // reward => variant_id de la línea que va gratis
+    $hasDonation = false;
 
     foreach ($wanted as $vid => $qty) {
         $v = $byId[$vid] ?? null;
@@ -221,6 +227,22 @@ try {
         }
 
         $price = $v[$priceField];
+        // Donativo libre (2026-12-04, los archivos de Mecha-Skulley): una pieza, por lo que escribió el comprador,
+        // desde el mínimo del producto (en pesos, su equivalente al tipo de cambio) y hasta un tope
+        $donativo = $v['p_donativo'] !== null && (float)$v['p_donativo'] > 0 ? (float)$v['p_donativo'] : null;
+        if ($donativo !== null && !$free) {
+            $lim = Shop::donationLimits($donativo);
+            $min = $currency === 'MXN' ? $lim['min_mxn'] : $lim['min_usd'];
+            $max = $currency === 'MXN' ? $lim['max_mxn'] : $lim['max_usd'];
+            $amount = $amounts[$vid] ?? null;
+            if ($amount === null || $amount < $min || $amount > $max) {
+                $problems[] = ['variant_id' => $vid, 'reason' => 'donation_amount', 'available' => 0, 'min' => $min, 'max' => $max];
+                continue;
+            }
+            $price = $amount;
+            $qty = 1;
+            $hasDonation = true;
+        }
         if (!$free && ($price === null || (float)$price <= 0)) {
             $problems[] = ['variant_id' => $vid, 'reason' => 'no_price', 'available' => 0];
             continue;
@@ -250,7 +272,7 @@ try {
             'product_id' => (int)$v['product_id'],
             'kind' => $kind,
             'title' => $title,
-            'options_label' => Shop::optionsLabel($options, $optionValues, $lang),
+            'options_label' => $donativo !== null && !$free ? ($lang === 'en' ? 'Donation' : 'Donativo') : Shop::optionsLabel($options, $optionValues, $lang),
             'sku' => $v['sku'] ?: ($v['archive_id'] ?? ''),
             'image_url' => $image,
             'unit_cents' => $unitCents,
@@ -262,6 +284,9 @@ try {
         $pdo->rollBack();
         Middleware::error('items_unavailable', 409, ['items' => $problems]);
     }
+    // Con un donativo no van tickets ni códigos (Oscar, 2026-12-04): el cupón de Stripe es para toda la sesión y no
+    // puede dejar fuera una línea, así que el ticket se guarda para otra compra.
+    if ($hasDonation) $useGolden = false;
 
     // Lo digital solo se compra con cuenta: los archivos solo los baja la
     // cuenta que compró (Mi cuenta → Descargas), así un enlace que circule no
@@ -412,7 +437,7 @@ if ($useGolden && StripeApi::ensureCoupon(GameTickets::couponId($ticketTier), $t
         Database::update('shop_orders', ['golden_ticket' => 0, 'discount' => 0, 'discount_label' => '', 'total' => $subtotalCents / 100], 'id = ?', [$orderId]);
     }
     // Stripe no permite discounts y allow_promotion_codes en la misma sesión.
-    if (Shop::getSetting('allow_promo_codes', '1') === '1') $params['allow_promotion_codes'] = true;
+    if (!$hasDonation && Shop::getSetting('allow_promo_codes', '1') === '1') $params['allow_promotion_codes'] = true;
 }
 
 if ($hasPhysical) {

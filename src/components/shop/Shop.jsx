@@ -63,7 +63,7 @@ export default function Shop({ initialSlug = null, onSlugChange }) {
   // agregar un default cuando los precios dependen de la variante es un bug.
   // El tope de stock y el aviso viven en addProductToCart.
   const handleAdd = (product, qty = 1, selectedOptions = null, variantId = null) => {
-    if (!variantId && product.hasOptions) {
+    if (!variantId && (product.hasOptions || product.donativo)) {
       openPiece(product)
       return
     }

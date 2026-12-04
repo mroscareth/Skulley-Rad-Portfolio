@@ -130,7 +130,25 @@ export function useShopCart() {
     return res.url
   }, [detailed, region])
 
+  // Un donativo libre va directo al pago, solo y sin pasar por el carrito (Oscar, 2026-12-04): el ticket de descuento
+  // no le aplica y Stripe no puede dejarlo fuera de un cupón, así que no se mezcla con lo demás. El servidor valida el
+  // monto contra el mínimo del producto.
+  const donar = useCallback(async ({ variantId, amount, lang = 'es', authToken = null }) => {
+    if (!region) throw new Error('invalid_region')
+    const res = await createCheckout({
+      items: [{ variantId, qty: 1, amount }],
+      region: region.code,
+      lang,
+      authToken,
+      useGoldenTicket: false,
+      replaceToken: readPendingCheckout(),
+    })
+    try { localStorage.setItem(PENDING_KEY, res.token) } catch { }
+    return res.url
+  }, [region])
+
   return {
+    donar,
     items: detailed,
     rawItems: items,
     hiddenCount,

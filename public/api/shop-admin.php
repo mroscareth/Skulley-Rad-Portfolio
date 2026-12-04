@@ -234,11 +234,16 @@ function handleProductSave(): void
     // (p. ej. prop_mochila), `reward` = ticket del juego que lo deja en 0
     // (game-rewards.php). Sin la llave no se tocan: el conector y un CMS
     // viejo mandan el producto sin ellas y no deben borrarlas.
-    $prevVirtual = $id !== null ? Database::fetchOne('SELECT unlocks, reward, requires FROM shop_products WHERE id = ?', [$id]) : null;
+    $prevVirtual = $id !== null ? Database::fetchOne('SELECT unlocks, reward, requires, donation_min_usd FROM shop_products WHERE id = ?', [$id]) : null;
     $unlocks = array_key_exists('unlocks', $d) ? trim((string)$d['unlocks']) : (string)($prevVirtual['unlocks'] ?? '');
     $reward = array_key_exists('reward', $d) ? trim((string)$d['reward']) : (string)($prevVirtual['reward'] ?? '');
     // `requires` (2026-12-02): el logro que hay que tener para comprarlo; igual, sin la llave se conserva.
     $requires = array_key_exists('requires', $d) ? trim((string)$d['requires']) : (string)($prevVirtual['requires'] ?? '');
+    // `donation_min_usd` (2026-12-04): donativo libre desde esa cantidad en USD; vacío o 0 = precio fijo. Igual, sin la
+    // llave se conserva.
+    $donation = array_key_exists('donation_min_usd', $d) ? cleanMoney($d['donation_min_usd']) : ($prevVirtual['donation_min_usd'] ?? null);
+    if ($donation !== null && (float)$donation <= 0) $donation = null;
+    if ($donation !== null && (float)$donation > 50000) Middleware::error('invalid_donation');
     if ($unlocks !== '' && !preg_match('/^[a-z0-9_]{1,64}$/', $unlocks)) Middleware::error('invalid_unlocks');
     if ($requires !== '' && !preg_match('/^[a-z0-9_]{1,64}$/', $requires)) Middleware::error('invalid_requires');
     if ($reward !== '' && !GameRewards::exists($reward)) Middleware::error('invalid_reward');
@@ -375,6 +380,7 @@ function handleProductSave(): void
         'unlocks' => $unlocks,
         'reward' => $reward,
         'requires' => $requires,
+        'donation_min_usd' => $donation,
     ];
     // Sin la llave no se toca: un guardado parcial no debe reordenar el catálogo.
     if (array_key_exists('display_order', $d)) $row['display_order'] = (int)$d['display_order'];

@@ -26,7 +26,9 @@ require_once __DIR__ . '/game-tickets.php';
 // Premios que no son descuento (el ticket de la mochila): game-rewards.php.
 require_once __DIR__ . '/game-rewards.php';
 
-const SHOP_SCHEMA_VERSION = '5';
+const SHOP_SCHEMA_VERSION = '6';
+// El tope de un donativo libre (shop-checkout.php), en USD: Stripe no cobra más de 999,999.99 por línea
+const SHOP_DONATION_MAX_USD = 50000;
 
 const SHOP_PRODUCT_STATUSES = ['draft', 'active', 'archived'];
 const SHOP_PRODUCT_KINDS = ['physical', 'digital'];
@@ -296,6 +298,9 @@ class Shop
             // v5 (2026-12-02): `requires` = logro que hay que tener para comprarlo (los archivos de la skin Cyborg,
             // desde 100 USD, solo para quien ya tiene la skin)
             "ALTER TABLE shop_products ADD COLUMN requires VARCHAR(64) NOT NULL DEFAULT '' AFTER reward",
+            // v6 (2026-12-04): `donation_min_usd` = donativo libre desde esa cantidad (los archivos de Mecha-Skulley):
+            // el comprador escribe cuánto da y el checkout lo valida
+            "ALTER TABLE shop_products ADD COLUMN donation_min_usd DECIMAL(10,2) NULL AFTER requires",
         ] as $sql) {
             try {
                 $pdo->exec($sql);
@@ -528,6 +533,19 @@ class Shop
     public static function token(): string
     {
         return bin2hex(random_bytes(16));
+    }
+
+    /** Los límites de un donativo libre desde `$minUsd` (USD, y en pesos con el tipo de cambio), o null. */
+    public static function donationLimits($minUsd): ?array
+    {
+        if ($minUsd === null || (float)$minUsd <= 0) return null;
+        $rate = (float)self::usdToMxn()['rate'];
+        return [
+            'min_usd' => (float)$minUsd,
+            'max_usd' => (float)SHOP_DONATION_MAX_USD,
+            'min_mxn' => round((float)$minUsd * $rate),
+            'max_mxn' => round(SHOP_DONATION_MAX_USD * $rate),
+        ];
     }
 
     public static function cents($amount): int
@@ -774,6 +792,9 @@ class Shop
                 'reward' => (string)($p['reward'] ?? ''),
                 // Solo para quien tiene este logro (el sitio lo esconde a los demás y el checkout lo cuida).
                 'requires' => (string)($p['requires'] ?? ''),
+                // Donativo libre: desde cuánto y hasta cuánto, en USD y en pesos al tipo de cambio de hoy (los mismos
+                // límites que revisa shop-checkout.php); null = precio fijo de sus variantes
+                'donation' => self::donationLimits($p['donation_min_usd'] ?? null),
                 'weight_g' => (int)$p['weight_g'],
                 'created_at' => $p['created_at'],
                 'variants' => $byProduct[$pid] ?? [],
