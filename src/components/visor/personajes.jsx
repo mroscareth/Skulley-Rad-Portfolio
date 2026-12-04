@@ -150,7 +150,7 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
     // su óxido, como en el sitio
     try { ponerReposoSkin(escena) } catch (e) { console.warn('[visor reposo]', e) }
     try { ponerCyborg(escena, cyborgGltf) } catch (e) { console.warn('[visor cyborg]', e) }
-    // la propuesta del torso y la quijada de la Mecha (solo con esa variante)
+    // el torso, la columna, los hombros, la quijada y la pierna mecha (las dos variantes de la Cyborg)
     try { ponerMecha(escena, mechaGltf) } catch (e) { console.warn('[visor mecha]', e) }
     escena.traverse((o) => {
       if (!o.isMesh) return
@@ -203,7 +203,7 @@ function ModeloSkulley({ reloj, alListo, skin = 'base' }) {
   useEffect(() => {
     activateSkinShader(skin)
     const piezas = getSkin(skin)?.props === 'cyborg'
-    const mecha = piezas && variante === 'mecha'
+    const mecha = piezas
     conTubos.current = piezas
     const puestos = { cyborg: piezas, cyborgPicos: piezas, cyborgMecha: mecha }
     armado.escena.traverse((o) => {

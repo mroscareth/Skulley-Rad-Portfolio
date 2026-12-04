@@ -72,18 +72,14 @@ function Modelo({ grupoRef, alListo, alArmar, estilo }) {
     try { ponerReposoSkin(escena) } catch { }
     try { ponerCyborg(escena, cyborg) } catch { }
     try { ponerMecha(escena, mecha) } catch { }
-    // las piezas de la variante Mecha y lo que tapan: se prenden con la variante que se enseña (ver abajo)
-    const deMecha = [], tapadasMecha = []
     escena.traverse((o) => {
       if (!o.isMesh) return
       o.frustumCulled = false
       // las piezas de la skin se ven; lo que reemplazan (el pelo, el ojo izquierdo, el antebrazo derecho), no
       const tapa = o.userData?.ocultaCon
       const ids = Array.isArray(tapa) ? tapa : tapa ? [tapa] : []
-      if (ids.includes('cyborg')) o.visible = false
-      else if (ids.includes('cyborgMecha')) tapadasMecha.push(o)
+      if (ids.includes('cyborg') || ids.includes('cyborgMecha')) o.visible = false
       if (o.userData?.accesorio && !PIEZAS_CYBORG.test(o.name)) o.visible = false
-      if (o.userData?.accesorio === 'cyborgMecha') deMecha.push(o)
       const toon = (mm) => {
         if (!mm?.isMaterial) return mm
         // el líquido de los tubos lleva su propio shader (accesorios.js): tal cual
@@ -103,14 +99,8 @@ function Modelo({ grupoRef, alListo, alArmar, estilo }) {
       }
       o.material = Array.isArray(o.material) ? o.material.map(toon) : toon(o.material)
     })
-    return { escena, deMecha, tapadasMecha }
+    return { escena }
   }, [base, cyborg, mecha])
-  // la variante que se ve cambia a medio giro (estilo.uCyborgVar): sus piezas con ella
-  useFrame(() => {
-    const m = (estilo?.uCyborgVar?.value ?? 0) > 0.5
-    for (const o of armado.deMecha) o.visible = m
-    for (const o of armado.tapadasMecha) o.visible = !m
-  })
 
   // ya armado, se compila en paralelo antes del primer cuadro (Precalienta)
   useEffect(() => { alArmar?.(armado.escena) }, [armado, alArmar])

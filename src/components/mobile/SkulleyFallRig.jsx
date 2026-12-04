@@ -10,7 +10,6 @@ import { BlendFunction } from 'postprocessing'
 import { extendGLTFLoaderKTX2, detectKTX2Support } from '../../lib/ktx2Setup.js'
 import { applyToonBanding } from '../../lib/toonBanding.js'
 import { prepareSkinMaterial, useSkinColors, activateSkinShader, readActiveSkinId } from '../../lib/characterSkin.js'
-import { estiloCyborg } from '../../lib/paletaCyborg.js'
 import { skinLineColor, conVarianteDeSkin, getCurrentSkinMode } from '../../lib/skinShaders.js'
 import { posterNormalTexture } from '../../lib/toonInkBuffer.js'
 import { pngDeCanvas } from '../../lib/wallpaperPng.js'
@@ -1191,8 +1190,8 @@ function FallingSkulley({ progressRef, timingRef, fitRef, onMedido, personalizaR
   // descarga. Sin ella se pide otra vez el de los lentes (ya en caché), que no trae piel: ponerCyborg no pone nada.
   const urlCyborg = useMemo(() => (readActiveSkinId() === 'cyborg' ? URL_CYBORG : URL_LENTES), [])
   const cyborgGltf = useGLTF(urlCyborg, true)
-  // y las de la variante Mecha, solo si es la guardada (igual que la Cyborg)
-  const urlMecha = useMemo(() => (readActiveSkinId() === 'cyborg' && estiloCyborg().variante === 'mecha' ? URL_MECHA : URL_LENTES), [])
+  // y las mecha (torso, columna, hombros y pierna), igual
+  const urlMecha = useMemo(() => (readActiveSkinId() === 'cyborg' ? URL_MECHA : URL_LENTES), [])
   const mechaGltf = useGLTF(urlMecha, true)
   // la carita de la mochila de Argus parpadea y pasea la mirada (lib/mochilaTraductor.js; una vez por cuadro)
   useFrame(() => tickPantallaMochila())
