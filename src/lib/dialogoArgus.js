@@ -161,14 +161,14 @@ export function dialogoArgus(lang, datos) {
       como: [
         tactil
           ? { t: 'Fácil: te acercas a una esfera y dejas apretado el botón de la patada para cargarla.', muestra: 'botonPatada' }
-          : { t: 'Fácil: te acercas a una esfera y dejas apretado Espacio para cargar la patada.', muestra: 'espacio' },
+          : { t: 'Fácil: te acercas a una esfera y dejas apretado [Espacio] para cargar la patada.', muestra: 'espacio' },
         tactil
           ? { t: 'Apuntas con el joystick y la línea del piso te dice dónde cae y cuánto rueda.', muestra: 'joystick' }
           : { t: 'Apuntas con el mouse y la línea del piso te dice dónde cae y cuánto rueda.', muestra: 'raton' },
         { t: 'Suelta y ¡pum! Si le pega a otra, le pasa el golpe, como en el billar.', accion: 'Impresionado', cara: 'sorpresa' },
         tactil
           ? { t: 'Con el botón del rayo avientas una bola de fuego que manda a volar todo lo que esté cerca, y también las puedes empujar caminando.', muestra: 'botonRayo' }
-          : { t: 'Con la E avientas una bola de fuego que manda a volar todo lo que esté cerca, y también las puedes empujar caminando.', muestra: 'teclaE' },
+          : { t: 'Con la [E] avientas una bola de fuego que manda a volar todo lo que esté cerca, y también las puedes empujar caminando.', muestra: 'teclaE' },
         { t: 'En el portal de su color suma, en otro resta, y entre más chiquita la esfera, más vale.', accion: 'Senalar', mirar: 'portal' },
         { t: 'Si metes varias seguidas se multiplica: ×2, ×3, hasta ×4, pero si fallas se te cae la racha.', cara: 'feliz', muestra: 'racha' },
         { t: 'Y de repente sale una dorada bien escurridiza que vale 500. Esa es mía… digo, tuya.', cara: 'sorpresa', muestra: 'dorada' },
@@ -301,14 +301,14 @@ export function dialogoArgus(lang, datos) {
     como: [
       tactil
         ? { t: 'Easy: walk up to a sphere and hold the kick button to charge it.', muestra: 'botonPatada' }
-        : { t: 'Easy: walk up to a sphere and hold Space to charge your kick.', muestra: 'espacio' },
+        : { t: 'Easy: walk up to a sphere and hold [Space] to charge your kick.', muestra: 'espacio' },
       tactil
         ? { t: 'Aim with the joystick and the line on the floor shows where it lands and how far it rolls.', muestra: 'joystick' }
         : { t: 'Aim with your mouse and the line on the floor shows where it lands and how far it rolls.', muestra: 'raton' },
       { t: 'Let go and boom! If it hits another one, it passes the hit along, like pool.', accion: 'Impresionado', cara: 'sorpresa' },
       tactil
         ? { t: 'The bolt button throws a fireball that sends everything nearby flying, and you can also push them by walking.', muestra: 'botonRayo' }
-        : { t: 'E throws a fireball that sends everything nearby flying, and you can also push them by walking.', muestra: 'teclaE' },
+        : { t: '[E] throws a fireball that sends everything nearby flying, and you can also push them by walking.', muestra: 'teclaE' },
       { t: 'The portal of its color scores, any other one takes points away, and the smaller the sphere, the more it’s worth.', accion: 'Senalar', mirar: 'portal' },
       { t: 'Score a few in a row and it multiplies: ×2, ×3, up to ×4, but miss and there goes your streak.', cara: 'feliz', muestra: 'racha' },
       { t: "And every now and then a slippery golden one shows up, worth 500. That one's mine… I mean, yours.", cara: 'sorpresa', muestra: 'dorada' },
