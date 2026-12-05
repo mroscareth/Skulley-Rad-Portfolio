@@ -78,7 +78,7 @@ CASCO = dict(
     hueso={"spine_03.x": 0.5, "spine_02.x": 0.5},
     # cuánto se mete la orilla de abajo hacia el eje (cm): rígido, el casco ya no se cierra con la chamarra hacia la
     # cintura al caminar y sus esquinas de abajo se salían 1.3 cm
-    abajo_mete=1.7,
+    abajo_mete=1.7, abajo_largo=5.0, abajo_suelta=6.0,
     grueso=3.0, esquina=2.4, atras_x=4.3, arriba=0.8, arco=0.28, arco_ancho=0.85, celda=(0.8, 0.5),
     # dos cortes por lado, entre las tres costillas de hueso (Oscar, 2026-12-04: "que se vea grueso... solo 2 cortes
     # para que las costillas se vean gruesas también")
@@ -96,10 +96,18 @@ CASCO = dict(
     # medio largo y cuánto se corren hacia afuera de la canaleta: tapan sus puntas redondas, donde el cambio de color
     # saldría escalonado)
     tubo=dict(margen=1.0, r=1.25, sube=0.15, holgura=0.2, filo=0.45, collarin=(2.0, 0.85, 0.6)),
-    pecho=dict(t=(0.075, 0.19), hasta=74, separa=1.3, sale=0.4), rampa=0.5,
+    pecho=dict(t=(0.075, 0.19), hasta=74, separa=1.3, sale=0.4), rampa=0.8,
     # los omóplatos: dos placas en relieve en la espalda, de qué ángulo a qué ángulo desde el costado hacia atrás
     espalda=dict(t=(0.075, 0.19), de=18, a=50, sale=0.4),
 )
+# cuántos armónicos lleva la forma de cada anillo de hueso (anillo_costilla)
+ARMONICOS = 5
+# Las celdas del casco junto a las orillas (cm desde la orilla): el canto redondo de inflar mide 1.5 de radio y
+# necesita filas cerca de la orilla para salir redondo; las ranuras, los anillos que les dan la vuelta (qué parte del
+# camino de la ranura a la rejilla) y cuánto casco dejan alrededor antes de la rejilla (a lo largo y a lo alto)
+BORDE = (0.1, 0.25, 0.45, 0.7, 1.0, 1.4)
+ANILLOS_RANURA = (0.0, 0.06, 0.15, 0.28, 0.45, 0.7, 1.0)
+MARGEN_RANURA = (1.3, 1.3)
 # --- la columna --------------------------------------------------------------
 VERT = dict(r=5.4, largo=3.7, filete=0.85, ranura=(0.4, 0.4), fuelle=(3.9, 0.45, 3), seg=28)
 TUBO = dict(x=2.4, z=125.0, r=1.25, collarin=(1.36, 2.2, 0.35, 0.5))    # el collarín: radio de adentro, de afuera, lo que se mete y lo que sale
@@ -292,7 +300,7 @@ def mats_tmp():
     return materiales()
 
 
-def inflar(bm, grueso, radio=None, mat_adentro=None, punta=0.5, suave=0):
+def inflar(bm, grueso, radio=None, mat_adentro=None, punta=0.5, suave=0, real=False):
     """Le da grosor (hacia adentro) a una superficie abierta con las normales hacia afuera, con el canto redondo en
     todas sus orillas: cada vértice se engruesa según su distancia a la orilla (un cuarto de círculo de radio
     `radio`, por defecto medio grueso), y el canto se cierra con una banda entre la orilla de afuera y la de adentro
@@ -326,6 +334,23 @@ def inflar(bm, grueso, radio=None, mat_adentro=None, punta=0.5, suave=0):
             if nd < d[w.index]:
                 d[w.index] = nd
                 heapq.heappush(cola, (nd, w.index))
+    if real:
+        # la distancia de verdad a la orilla (a puntos cada 0.03 de sus aristas), no por el camino de las aristas: por
+        # el camino salía de más donde la rejilla no va paralela a la orilla y el canto redondo quedaba ondulado
+        from mathutils.kdtree import KDTree
+        pts = []
+        for e in bm.edges:
+            if e.is_boundary:
+                a_, b_ = e.verts[0].co, e.verts[1].co
+                n_ = max(1, int((b_ - a_).length / 0.03))
+                pts += [a_.lerp(b_, k / n_) for k in range(n_)]
+        kd = KDTree(len(pts))
+        for k, q in enumerate(pts):
+            kd.insert(q, k)
+        kd.balance()
+        for v in bm.verts:
+            if d[v.index] < r * 1.3 or not v.is_boundary:
+                d[v.index] = 0.0 if v.is_boundary else kd.find(v.co)[2]
     normales = [v.normal.copy() for v in bm.verts]
     vecinos = [[e.other_vert(v).index for e in v.link_edges] for v in bm.verts]
     for _ in range(suave):
@@ -431,13 +456,25 @@ def interp(vals, n):
 
 
 def por_claves(claves, s):
-    """interpola suave una lista de (s, valor)"""
-    for (s0, v0), (s1, v1) in zip(claves, claves[1:]):
-        if s <= s1:
-            f = max(0.0, min(1.0, (s - s0) / max(s1 - s0, 1e-9)))
-            f = f * f * (3 - 2 * f)
-            return v0 + (v1 - v0) * f
-    return claves[-1][1]
+    """interpola una lista de (s, valor) con una curva suave que pasa por cada clave con la pendiente de sus vecinas
+    (Hermite, como Catmull-Rom). Con un suavizado por tramo la pendiente se hacía cero en cada clave y la pieza
+    salía abollada (Oscar, 2026-12-04: la pierna "se ve mordida o abollada")."""
+    if s <= claves[0][0]:
+        return claves[0][1]
+    if s >= claves[-1][0]:
+        return claves[-1][1]
+    n = len(claves)
+    i = max(k for k in range(n - 1) if claves[k][0] <= s)
+
+    def pend(k):
+        a, b = max(0, k - 1), min(n - 1, k + 1)
+        return (claves[b][1] - claves[a][1]) / max(claves[b][0] - claves[a][0], 1e-9)
+    (x1, y1), (x2, y2) = claves[i], claves[i + 1]
+    h = max(x2 - x1, 1e-9)
+    t = (s - x1) / h
+    m1, m2 = pend(i) * h, pend(i + 1) * h
+    return ((2 * t ** 3 - 3 * t ** 2 + 1) * y1 + (t ** 3 - 2 * t ** 2 + t) * m1 + (-2 * t ** 3 + 3 * t ** 2) * y2
+            + (t ** 3 - t ** 2) * m2)
 
 
 def filetear(pts, radios, n=3):
@@ -650,16 +687,22 @@ def anillo_costilla(isla):
         r_out.append(max(x[0] for x in d)); r_in.append(min(x[0] for x in d))
         hs = [x[1] for x in d]
         hc.append((max(hs) + min(hs)) / 2); hr.append((max(hs) - min(hs)) / 2)
-    r_out, r_in, hc = suavizar(r_out), suavizar(r_in), suavizar(hc)
     radio = [(o - i) / 2 for o, i in zip(r_out, r_in)]
-    radio = suavizar(radio, 3)
+    # Cada medida por ángulo es una serie de Fourier corta y no las cuñas unidas en línea recta (Oscar, 2026-12-04:
+    # "se ve mordida o de mala calidad"): el máximo de cada cuña de 5° brinca con la malla del hueso, y unido por
+    # tramos rectos dejaba el casco con lomitas y un quiebre cada 5°. Con pocos armónicos es suave y sigue la forma.
+    angs = [-math.pi + (k + 0.5) * 2 * math.pi / cuñas for k in range(cuñas)]
+
+    def serie(vals):
+        a0 = sum(vals) / cuñas
+        co = [(2 / cuñas * sum(v * math.cos(k * a) for v, a in zip(vals, angs)),
+               2 / cuñas * sum(v * math.sin(k * a) for v, a in zip(vals, angs))) for k in range(1, ARMONICOS + 1)]
+        return lambda th: a0 + sum(ca * math.cos(k * th) + sb * math.sin(k * th) for k, (ca, sb) in enumerate(co, 1))
+    f_out, f_radio, f_hc = serie(r_out), serie(radio), serie(hc)
 
     def en(th):
-        """interpola los datos al ángulo th"""
-        f = (th + math.pi) / (2 * math.pi) * cuñas - 0.5
-        i0 = math.floor(f) % cuñas; i1 = (i0 + 1) % cuñas; t = f - math.floor(f)
-        L = lambda arr: arr[i0] * (1 - t) + arr[i1] * t
-        return dict(r_out=L(r_out), radio=L(radio), hc=L(hc))
+        """las medidas del anillo en el ángulo th"""
+        return dict(r_out=f_out(th), radio=f_radio(th), hc=f_hc(th))
 
     def punto(th, radial, h):
         return C + (e1 * math.cos(th) + e2 * math.sin(th)) * radial + N * h
@@ -707,13 +750,15 @@ def casco(F, islas_cost):
                 cps.append(A["punto"](th, ro - 0.5, d["hc"] + a * C["arriba"]))
             cps.append(A["punto"](th, ro, d["hc"]))
             if k == len(anillos) - 1:
-                cps.append(A["punto"](th, ro - C["abajo_mete"], d["hc"] - a))
+                # sin meterse: la orilla de abajo se mete hacia el eje en S, siguiendo la orilla de verdad
+                cps.append(A["punto"](th, ro, d["hc"] - a))
         ext = [cps[0] * 2 - cps[1]] + cps + [cps[-1] * 2 - cps[-2]]
         densos = []
         for i in range(1, len(ext) - 2):
             p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
-            for j in range(12):
-                t = j / 12
+            # puntos finos: entre uno y otro la superficie va en línea recta, y cada 0.6 cm se notaba como una banda
+            for j in range(48):
+                t = j / 48
                 densos.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
         densos.append(cps[-1])
         largos = [0.0]
@@ -722,7 +767,7 @@ def casco(F, islas_cost):
         cache[clave] = (densos, largos)
         return cache[clave]
 
-    def S(th, t):
+    def S0(th, t):
         densos, largos = perfil(th)
         L = max(0.0, min(1.0, t)) * largos[-1]
         lo, hi = 0, len(largos) - 1
@@ -737,6 +782,23 @@ def casco(F, islas_cost):
 
     def largo(th):
         return perfil(th)[1][-1]
+
+    def S(th, t):
+        """la cara de afuera, con la orilla de abajo metida hacia el eje (`abajo_mete`) en los últimos `abajo_largo` cm
+        antes de la orilla de verdad (la de t_abajo: con el arco y las esquinas). Fija en t, la esquina redonda la
+        cortaba a medias y quedaba una mancha; al frente, donde el arco ya quitó esa parte, no se mete. El doblez va
+        en 5 cm: en 3, su curva era más cerrada que el grueso del casco y la cara de adentro se plegaba."""
+        p = S0(th, t)
+        u = (t_abajo(th) - t) * largo(th)
+        if u >= C["abajo_largo"]:
+            return p
+        A = anillos[-1]
+        g = (1 - max(0.0, u) / C["abajo_largo"]) ** 2
+        # y se apaga antes de las esquinas redondas de atrás: siguiendo la esquina, el doblez daba la vuelta en dos
+        # centímetros y la malla se plegaba
+        du = min(abs(th - th_izq) * R_fin[th_izq], abs(th - th_der) * R_fin[th_der]) - RHO
+        x = max(0.0, min(1.0, du / C["abajo_suelta"]))
+        return p - (A["e1"] * math.cos(th) + A["e2"] * math.sin(th)) * C["abajo_mete"] * (1 - f_arco(th)) * g * x * x * (3 - 2 * x)
 
     def normal(th, t):
         e = 0.006
@@ -753,12 +815,15 @@ def casco(F, islas_cost):
         clave = (round(th, 3), round(t, 1))
         if clave not in cache_r:
             e = 0.01
-            cache_r[clave] = (S(th + e, t) - S(th - e, t)).length / (2 * e)
+            cache_r[clave] = (S0(th + e, t) - S0(th - e, t)).length / (2 * e)
         return cache_r[clave]
 
-    def t_fin(th):
+    def f_arco(th):
         f = max(0.0, 1.0 - abs(th - frente) / C["arco_ancho"])
-        return 1.0 - C["arco"] * f * f * (3 - 2 * f)
+        return f * f * (3 - 2 * f)
+
+    def t_fin(th):
+        return 1.0 - C["arco"] * f_arco(th)
 
     assert all(h in ARM.data.bones for h in C["hueso"]), C["hueso"]
     rigido = dict(C["hueso"])
@@ -803,7 +868,9 @@ def casco(F, islas_cost):
     espaldas = [(rad(es["de"]), rad(es["a"])), (-math.pi - rad(es["a"]), -math.pi - rad(es["de"]))]
 
     def rampa1(x):
-        return max(0.0, min(1.0, x + 0.5))
+        # suave en las dos puntas (en rampa recta, sus quiebres se marcaban como líneas)
+        x = max(0.0, min(1.0, x + 0.5))
+        return x * x * (3 - 2 * x)
 
     def meseta(th, t, th0, th1, t0, t1):
         R, L = radio(th, max(0.05, min(0.95, t))), largo(th)
@@ -873,13 +940,32 @@ def casco(F, islas_cost):
             return 0.0
         return (RHO - math.sqrt(max(0.0, RHO * RHO - (RHO - du) ** 2))) / largo(th)
 
-    # --- las líneas de la rejilla: las parejas más las de cada orilla de relieve, ranura y punta
+    # --- la rejilla. Cada columna (un ángulo) va de su orilla de arriba (la muesca, las esquinas) a la de abajo (el
+    # arco, las esquinas) repartida igual, así la orilla sale de la rejilla misma; y cada ranura es un hueco con
+    # anillos de cuadros que le dan la vuelta, de su contorno a un rectángulo de la rejilla (Oscar, 2026-12-04: la malla
+    # "se ve mordida o de mala calidad... necesitamos que este archivo sea TOP en topología"). Antes la orilla se
+    # pegaba celda por celda a los contornos y las astillas se colapsaban: quedaban triángulos, polos y caras
+    # torcidas en las puntas de las ranuras, la muesca y las esquinas.
+    def t_arriba(th):
+        return max(muesca(th), t_esquina(th))
+
+    def t_abajo(th):
+        return min(t_fin(th), 1.0 - t_esquina(th))
+
+    def T(th, s):
+        a = t_arriba(th)
+        return a + (t_abajo(th) - a) * s
+
     def mezclar(base, extra, minimo):
-        extra = sorted(extra)
-        limpio = []
-        for x in extra:
-            if not limpio or x - limpio[-1] > 1e-5:
-                limpio.append(x)
+        # las líneas extra que caen casi juntas se funden en su promedio: dos casi encimadas dejaban una fila de
+        # celdas delgadísimas que el grosor doblaba, y quedarse con una sola corría la orilla de un relieve
+        grupos = []
+        for x in sorted(extra):
+            if grupos and x - grupos[-1][-1] < minimo * 0.5:
+                grupos[-1].append(x)
+            else:
+                grupos.append([x])
+        limpio = [sum(g) / len(g) for g in grupos]
         out = list(limpio)
         for b in base:
             if all(abs(b - f) > minimo for f in limpio):
@@ -887,109 +973,155 @@ def casco(F, islas_cost):
         return sorted(out)
     NC = round(abs(th_der - th_izq) * radio(0.0, 0.5) / C["celda"][0])
     NR = round(Lref / C["celda"][1])
-    w_th = W / Rf
-    extra_th = []
+    extra_th = [frente]
     # la canaleta: líneas cada 0.25 cm a lo ancho, y una justo donde cambia de color
-    extra_th.append(frente)
     for sg in (1, -1):
         extra_th += [frente + sg * k * 0.25 / Rf for k in range(1, 9)] + [frente + sg * (d_tang + 0.1) / Rf]
     for a, b in pechos + espaldas:
         for x in (a, b):
             w = W / radio(x, 0.17)
             extra_th += [x - w / 2, x + w / 2]
-    for lado in (1, -1):
-        rn = next(r for r in ranuras if (r["th_b"] > r["th_f"]) == (lado == 1))
-        sg = 1 if rn["th_b"] > rn["th_f"] else -1
-        ang = abs(rn["th_b"] - rn["th_f"]) / rn["arco"]      # radianes por cm
-        for f in (0.15, 0.32, 0.55, 0.8, 1.1, 1.5):
-            extra_th.append(rn["th_f"] + sg * f * HH * punta * ang)
-            extra_th.append(rn["th_b"] - sg * f * HH * ang)
+    # las esquinas: columnas parejas por el cuarto de círculo (cada 15°), que también quedan pegadas a la orilla de atrás
     for fin, sg in ((th_izq, 1), (th_der, -1)):
-        for f in (0.08, 0.2, 0.38, 0.6, 0.85, 1.0):
-            extra_th.append(fin + sg * f * RHO / R_fin[fin])
+        for k in range(1, 7):
+            extra_th.append(fin + sg * RHO * (1 - math.cos(k * math.pi / 12)) / R_fin[fin])
     ths = mezclar([th_izq + (th_der - th_izq) * i / NC for i in range(NC + 1)], extra_th, 0.3 / 14.0)
-    extra_t = []
-    for tc in C["ranuras"]:
-        extra_t += [tc + k * dt for k in (-2, -1, 0, 1, 2)]
+    ths = [x for x in ths if th_izq - 1e-9 <= x <= th_der + 1e-9]
+    ths[0], ths[-1] = th_izq, th_der
+    a_f, b_f = t_arriba(frente), t_abajo(frente)
+    extra_s = [d / Lref for d in BORDE] + [1 - d / Lref for d in BORDE]
     w_t = W / Lref
     for q in (pe["t"][0], pe["t"][1], es["t"][0], es["t"][1]):
-        extra_t += [q - w_t / 2, q + w_t / 2]
+        extra_s += [q - w_t / 2, q + w_t / 2]
     for q, sg in ((tt[0], -1), (tt[1], 1)):
-        extra_t += [q + sg * k * 0.25 / Lf for k in range(0, 9)]
-    extra_t += [k * 0.25 / Lf for k in range(1, int(C["muesca"][0] / 0.25) + 2)]
-    ts = mezclar([j / NR for j in range(NR + 1)], extra_t, 0.25 / Lref)
-    ni, nj = len(ths), len(ts)
+        extra_s += [(q + sg * k * 0.25 / Lf - a_f) / (b_f - a_f) for k in range(0, 9)]
+    ss = mezclar([j / NR for j in range(NR + 1)], [x for x in extra_s if 0 < x < 1], 0.25 / Lref)
+    ss[0], ss[-1] = 0.0, 1.0
+    ni, nj = len(ths), len(ss)
 
-    # --- qué celdas no se hacen (ranuras, arco y esquinas)
-    def quitada(thc, tc):
-        if tc < muesca(thc):
-            return -2
-        te = t_esquina(thc)
-        if te > 0:
-            if tc < te:
-                return -2
-            if tc > 1 - te:
-                return -3
-        if abs(thc - frente) < C["arco_ancho"] and tc > t_fin(thc):
-            return -1
-        for k, rn in enumerate(ranuras):
-            lo, hi = min(rn["th_f"], rn["th_b"]), max(rn["th_f"], rn["th_b"])
-            if lo < thc < hi and abs(tc - rn["tc"]) < 4 * dt:
-                hh, dentro = medio_alto(rn, thc)
-                if dentro and abs(tc - rn["tc"]) < hh / largo(thc):
-                    return k
-        return None
-    quita = [[quitada((ths[i] + ths[i + 1]) / 2, (ts[j] + ts[j + 1]) / 2) for j in range(nj - 1)] for i in range(ni - 1)]
+    # --- las ranuras: su caja en la rejilla y su contorno
+    cajas = []
+    for rn in ranuras:
+        lo, hi = min(rn["th_f"], rn["th_b"]), max(rn["th_f"], rn["th_b"])
+        Rc = radio((lo + hi) / 2, rn["tc"])
+        i0 = max(i for i in range(ni) if ths[i] <= lo - MARGEN_RANURA[0] / Rc)
+        i1 = min(i for i in range(ni) if ths[i] >= hi + MARGEN_RANURA[0] / Rc)
+        assert 0 < i0 and i1 < ni - 1, ("la caja de la ranura toca la orilla", i0, i1, ni)
+        arriba = rn["tc"] - (HH + MARGEN_RANURA[1]) / Lref
+        abajo = rn["tc"] + (HH + MARGEN_RANURA[1]) / Lref
+        j0 = min(max(j for j in range(nj) if T(ths[i], ss[j]) <= arriba) for i in range(i0, i1 + 1))
+        j1 = max(min(j for j in range(nj) if T(ths[i], ss[j]) >= abajo) for i in range(i0, i1 + 1))
+        assert 2 <= j0 and j1 <= nj - 3, ("la caja de la ranura toca la orilla", j0, j1, nj)
+        assert all(T(ths[i], ss[j0]) < rn["tc"] - HH / largo(ths[i]) and T(ths[i], ss[j1]) > rn["tc"] + HH / largo(ths[i]) for i in range(i0, i1 + 1)), "la caja no cabe"
+        # el contorno: dos tramos derechos (arriba y abajo) y dos puntas de medio círculo exacto, en cm sobre el
+        # casco. Las esquinas de la caja van a donde empieza cada punta.
+        Rr, Lr = radio((lo + hi) / 2, rn["tc"]), largo((lo + hi) / 2)
+        h_lo = HH * (punta if rn["th_f"] < rn["th_b"] else 1.0)
+        h_hi = HH * (1.0 if rn["th_f"] < rn["th_b"] else punta)
+        ka, kb = lo + h_lo / Rr, hi - h_hi / Rr
+        hh_en = lambda th: h_lo + (h_hi - h_lo) * (th - ka) / (kb - ka)
+        nd = 120
+        arriba_c = [(ka + (kb - ka) * k / nd, rn["tc"] - hh_en(ka + (kb - ka) * k / nd) / Lr) for k in range(nd + 1)]
+        abajo_c = [(th, rn["tc"] + hh_en(th) / Lr) for th, _ in reversed(arriba_c)]
+        semi = lambda cx, h, a0, a1: [(cx + h * math.cos(a0 + (a1 - a0) * k / 60) / Rr, rn["tc"] + h * math.sin(a0 + (a1 - a0) * k / 60) / Lr) for k in range(61)]
+        punta_b = semi(kb, h_hi, -math.pi / 2, math.pi / 2)
+        punta_a = semi(ka, h_lo, math.pi / 2, 3 * math.pi / 2)
+        cajas.append(dict(rn=rn, i0=i0, i1=i1, j0=j0, j1=j1, tramos=(arriba_c, punta_b, abajo_c, punta_a)))
+    for a in range(len(cajas)):
+        for b in range(a + 1, len(cajas)):
+            A, B = cajas[a], cajas[b]
+            assert A["i1"] <= B["i0"] or B["i1"] <= A["i0"] or A["j1"] <= B["j0"] or B["j1"] <= A["j0"], "dos cajas se enciman"
 
-    # --- los vértices: los de la orilla de una ranura o del arco van a su contorno
+    def en_caja(i, j):
+        """el vértice (i, j) queda adentro de una caja (no su orilla)"""
+        return any(c["i0"] < i < c["i1"] and c["j0"] < j < c["j1"] for c in cajas)
+
+    def celda_en_caja(i, j):
+        return any(c["i0"] <= i < c["i1"] and c["j0"] <= j < c["j1"] for c in cajas)
+
+    # --- los vértices
     bm = bmesh.new()
     capas = [bm.verts.layers.float.new(k) for k in ("bx", "by", "bz")]
+    param = {}
+
+    def vert(th, t):
+        base = S(th, t)
+        v = bm.verts.new(base + normal(th, t) * relieve(th, t))
+        for c, x in zip(capas, base):
+            v[c] = x
+        param[v] = (th, t)
+        return v
     V = [[None] * nj for _ in range(ni)]
     for i in range(ni):
         for j in range(nj):
-            th, t = ths[i], ts[j]
-            vecinas = [quita[a][b] if 0 <= a < ni - 1 and 0 <= b < nj - 1 else "fuera" for a, b in ((i - 1, j - 1), (i, j - 1), (i - 1, j), (i, j))]
-            idas = [q for q in vecinas if q is not None and q != "fuera"]
-            if not idas:
-                pass
-            elif all(q is not None for q in vecinas) and "fuera" not in vecinas:
-                continue                      # adentro de un hueco: no hay vértice
-            else:
-                k = next((q for q in idas if q >= 0), -1)
-                if k >= 0:
-                    rn = ranuras[k]
-                    hh, _ = medio_alto(rn, th)
-                    d = t - rn["tc"]
-                    t = rn["tc"] + (0.0 if abs(d) < 1e-9 else math.copysign(hh / largo(th), d))
-                elif -2 in idas:
-                    t = max(t_esquina(th), muesca(th))
-                elif -3 in idas:
-                    t = 1.0 - t_esquina(th)
-                elif -1 in idas:
-                    t = min(t_fin(th), 1.0)
-            base = S(th, t)
-            V[i][j] = bm.verts.new(base + normal(th, t) * relieve(th, t))
-            for c, x in zip(capas, base):
-                V[i][j][c] = x
-    caras = []
+            if not en_caja(i, j):
+                V[i][j] = vert(ths[i], T(ths[i], ss[j]))
     for i in range(ni - 1):
         for j in range(nj - 1):
-            if quita[i][j] is not None:
-                continue
-            q = (V[i][j], V[i + 1][j], V[i + 1][j + 1], V[i][j + 1])
-            if any(v is None for v in q):
-                continue
-            f = bm.faces.new(q)
-            f.material_index = material((ths[i] + ths[i + 1]) / 2, (ts[j] + ts[j + 1]) / 2)
-            f.smooth = True
-            caras.append(f)
-    # las celdas que la orilla aplastó (puntas de las ranuras, esquinas, muesca) quedan como astillas: se funden antes
-    # del grosor, si no la cara de adentro se doblaba en ellas
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.12)
-    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=0.12)
-    sueltos = [v for v in bm.verts if not v.link_faces]
-    if sueltos:
-        bmesh.ops.delete(bm, geom=sueltos, context='VERTS')
+            if not celda_en_caja(i, j):
+                bm.faces.new((V[i][j], V[i + 1][j], V[i + 1][j + 1], V[i][j + 1]))
+
+    def metrico(p, q, Rm, Lm):
+        return math.hypot((p[0] - q[0]) * Rm, (p[1] - q[1]) * Lm)
+
+    def repartir(pol, n, Rm, Lm):
+        """n + 1 puntos sobre la polilínea, parejos por largo (incluye las dos puntas)"""
+        acc = [0.0]
+        for p, q in zip(pol, pol[1:]):
+            acc.append(acc[-1] + metrico(p, q, Rm, Lm))
+        out = []
+        for k in range(n + 1):
+            L = acc[-1] * k / n
+            m = max(0, min(len(acc) - 2, next((x for x in range(len(acc) - 1) if acc[x + 1] >= L), len(acc) - 2)))
+            f = (L - acc[m]) / max(acc[m + 1] - acc[m], 1e-12)
+            out.append((pol[m][0] + (pol[m + 1][0] - pol[m][0]) * f, pol[m][1] + (pol[m + 1][1] - pol[m][1]) * f))
+        return out
+    for c in cajas:
+        i0, i1, j0, j1 = c["i0"], c["i1"], c["j0"], c["j1"]
+        # la orilla de la caja en el mismo sentido que el contorno: arriba (j0) en θ creciente, el lado de θ alto
+        # bajando, abajo de regreso y el lado de θ bajo subiendo
+        lados = ([(i, j0) for i in range(i0, i1 + 1)], [(i1, j) for j in range(j0, j1 + 1)],
+                 [(i, j1) for i in range(i1, i0 - 1, -1)], [(i0, j) for j in range(j1, j0 - 1, -1)])
+        Rm, Lm = radio((ths[i0] + ths[i1]) / 2, c["rn"]["tc"]), largo((ths[i0] + ths[i1]) / 2)
+        afuera, contorno = [], []
+        for lado, tramo in zip(lados, c["tramos"]):
+            # cada nodo de la caja va al punto del tramo que le toca por su lugar a lo largo del lado
+            pl = [(ths[i], T(ths[i], ss[j])) for i, j in lado]
+            acc = [0.0]
+            for p, q in zip(pl, pl[1:]):
+                acc.append(acc[-1] + metrico(p, q, Rm, Lm))
+            fino = repartir(tramo, 400, Rm, Lm)
+            for k, (i, j) in enumerate(lado[:-1]):
+                afuera.append(V[i][j])
+                contorno.append(fino[round(400 * acc[k] / acc[-1])])
+        n = len(afuera)
+        # los anillos, en (θ, t): del contorno a la caja en línea recta y luego relajados (cada punto hacia el
+        # promedio de sus cuatro vecinos, medido en cm), con el contorno y la caja quietos: en las esquinas de la caja
+        # las líneas rectas se abanicaban y dejaban un pliegue. Los dos primeros anillos, pegados al contorno, no se
+        # relajan: jalados por sus vecinos de al lado se metían al hueco en las puntas
+        P = []
+        for f in ANILLOS_RANURA:
+            P.append([(contorno[k][0] + (param[afuera[k]][0] - contorno[k][0]) * f,
+                       contorno[k][1] + (param[afuera[k]][1] - contorno[k][1]) * f) for k in range(n)])
+        for _ in range(40):
+            for a in range(3, len(P) - 1):
+                fila = P[a]
+                nueva = []
+                for k in range(n):
+                    vec = (P[a - 1][k], P[a + 1][k], fila[(k - 1) % n], fila[(k + 1) % n])
+                    # los de arriba y abajo pesan más: así los anillos no se juntan ni se separan de su lugar
+                    w = (2.0, 2.0, 1.0, 1.0)
+                    nueva.append((sum(x[0] * wi for x, wi in zip(vec, w)) / 6, sum(x[1] * wi for x, wi in zip(vec, w)) / 6))
+                P[a] = [(o[0] * 0.5 + q[0] * 0.5, o[1] * 0.5 + q[1] * 0.5) for o, q in zip(fila, nueva)]
+        anillos_v = [[vert(*p) for p in fila] for fila in P[:-1]] + [afuera]
+        for a in range(len(anillos_v) - 1):
+            I, O = anillos_v[a], anillos_v[a + 1]
+            for k in range(n):
+                bm.faces.new((O[k], O[(k + 1) % n], I[(k + 1) % n], I[k]))
+    for f in bm.faces:
+        ps = [param[v] for v in f.verts]
+        f.material_index = material(sum(p[0] for p in ps) / len(ps), sum(p[1] for p in ps) / len(ps))
+        f.smooth = True
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     # que las normales salgan (el grosor va hacia adentro)
     bm.faces.ensure_lookup_table()
@@ -997,24 +1129,14 @@ def casco(F, islas_cost):
     c0 = f0.calc_center_median()
     if f0.normal.dot(Vector((c0.x, 0, 0))) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-    # las caras que quedaron volteadas contra sus vecinas (donde una orilla ajustada se cruza con una línea de la
-    # rejilla: puntas de las ranuras, esquinas de los pectorales) se colapsan por su arista más corta
-    for _ in range(6):
-        bm.normal_update()
-        malas = []
-        for f in bm.faces:
-            vec = [g for e in f.edges for g in e.link_faces if g is not f]
-            if vec and f.normal.dot(sum((g.normal for g in vec), Vector()).normalized()) < 0.3:
-                malas.append(min(f.edges, key=lambda e: e.calc_length()))
-        if not malas:
-            break
-        bmesh.ops.collapse(bm, edges=list({e for e in malas if e.is_valid}))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
+    bm.normal_update()
+    malas = [f for f in bm.faces if any(f.normal.dot(g.normal) < 0.3 for e in f.edges for g in e.link_faces if g is not f)]
+    assert not malas, f"{len(malas)} caras del casco volteadas contra su vecina: " + str([(tuple(round(x, 1) for x in f.calc_center_median()), tuple(round(x, 3) for x in param[f.verts[0]])) for f in malas])
     n_caras = len(bm.faces)
 
     # la cara de adentro del color del casco (Oscar, 2026-12-04: oscura, por la muesca y el arco se veía negra la de
     # atrás: "unas partes negras en el esternón, arriba y abajo, que no deberían de ir")
-    inflar(bm, C["grueso"], mat_adentro=M_BASE, suave=140)
+    inflar(bm, C["grueso"], mat_adentro=M_BASE, suave=140, real=True)
     F.agregar(bm, peso_en, "casco")
 
     # el tubo de líquido verde, metido en su canal del esternón, con un collarín oscuro en cada punta
@@ -1524,7 +1646,10 @@ def hombro(F, isla, pesos_otro, casco_bvh=None):
 def coraza(a, b, frente, radio, phi, s0, s1, grueso, bisel, mat, corre=None, esquina=1.8, cols=22, filas=16, ovalo=1.0):
     """Una placa gruesa con bisel envolviendo un tramo de pierna: del eje a→b, por el ángulo ±phi alrededor de
     `frente`, de s0 a s1 a lo largo, a la distancia radio(s) del eje (más corre(s) hacia el frente; con `ovalo` el
-    arco es más bajo que ancho); con las cuatro esquinas redondas. Regresa su bmesh, ya con grosor (hacia el eje)."""
+    arco es más bajo que ancho); con las cuatro esquinas redondas. Regresa su bmesh, ya con grosor (hacia el eje).
+    La placa extendida es un rectángulo de esquinas redondas (en cm: a lo ancho por el arco, a lo largo por el eje)
+    y la rejilla sale de sus cuatro lados con un parche de Coons: cada lado lleva media esquina de cada punta, así
+    las esquinas quedan redondas sin cuadros apachurrados (antes la rejilla se pegaba a la esquina y se fundían)."""
     eje = b - a
     L = eje.length
     eje = eje / L
@@ -1532,47 +1657,74 @@ def coraza(a, b, frente, radio, phi, s0, s1, grueso, bisel, mat, corre=None, esq
     lado = eje.cross(f)
     al = math.radians(phi)
     medio_arco = al * radio((s0 + s1) / 2)
-    ra, rb = esquina / medio_arco, esquina / ((s1 - s0) * L / 2)
-    # líneas parejas, de cerca de 0.6 cm: el canto redondo (inflar) necesita varios vértices cerca de la orilla
-    cols = max(8, round(2 * medio_arco / 0.6))
-    filas = max(8, round((s1 - s0) * L / 0.6))
-    lin = lambda n: [-1 + 2 * i / n for i in range(n + 1)]
+    W, H = medio_arco, (s1 - s0) * L / 2
+    rc = min(esquina, W * 0.9, H * 0.9)
+
+    def arco(c, q0, q1, n=12):
+        return [(c[0] + rc * math.cos(q0 + (q1 - q0) * k / n), c[1] + rc * math.sin(q0 + (q1 - q0) * k / n)) for k in range(n + 1)]
+    cs = {(-1, -1): (-W + rc, -H + rc), (1, -1): (W - rc, -H + rc), (1, 1): (W - rc, H - rc), (-1, 1): (-W + rc, H - rc)}
+    q45 = math.pi / 4
+    # abajo (y = -H) de izquierda a derecha, arriba igual, izquierda y derecha de abajo hacia arriba
+    abajo = arco(cs[(-1, -1)], 5 * q45, 6 * q45) + arco(cs[(1, -1)], 6 * q45, 7 * q45)
+    arriba = arco(cs[(-1, 1)], 3 * q45, 2 * q45) + arco(cs[(1, 1)], 2 * q45, q45)
+    izq = arco(cs[(-1, -1)], 5 * q45, 4 * q45) + arco(cs[(-1, 1)], 4 * q45, 3 * q45)
+    der = arco(cs[(1, -1)], 7 * q45, 8 * q45) + arco(cs[(1, 1)], 0.0, q45)
+
+    def repartir(pol, us):
+        acc = [0.0]
+        for p, q in zip(pol, pol[1:]):
+            acc.append(acc[-1] + math.hypot(q[0] - p[0], q[1] - p[1]))
+        out = []
+        for u in us:
+            Lu = acc[-1] * u
+            m = min(len(acc) - 2, max(0, next((x for x in range(len(acc) - 1) if acc[x + 1] >= Lu), len(acc) - 2)))
+            t = (Lu - acc[m]) / max(acc[m + 1] - acc[m], 1e-12)
+            out.append((pol[m][0] + (pol[m + 1][0] - pol[m][0]) * t, pol[m][1] + (pol[m + 1][1] - pol[m][1]) * t))
+        return out
+
+    def params(largo_cm):
+        """líneas de cerca de 0.6 cm, más tres pegadas a cada orilla para el canto redondo (inflar)"""
+        n = max(8, round(largo_cm / 0.6))
+        us = {i / n for i in range(n + 1)}
+        for d in (0.12, 0.3, 0.5):
+            us |= {d / largo_cm, 1 - d / largo_cm}
+        us = sorted(us)
+        limpio = [us[0]]
+        for u in us[1:]:
+            if u - limpio[-1] > 0.08 / largo_cm:
+                limpio.append(u)
+        limpio[-1] = 1.0
+        return limpio
+    us, vs = params(2 * W), params(2 * H)
+    B, T = repartir(abajo, us), repartir(arriba, us)
+    Lf, R = repartir(izq, vs), repartir(der, vs)
+    P00, P10, P01, P11 = B[0], B[-1], T[0], T[-1]
     bm = bmesh.new()
     V = []
-    for pa in lin(cols):
+    for i, u in enumerate(us):
         fila = []
-        for pb in lin(filas):
-            qa, qb = pa, pb
-            da, db = (abs(pa) - (1 - ra)) / ra, (abs(pb) - (1 - rb)) / rb
-            if da > 0 and db > 0 and da * da + db * db > 1:
-                k = 1 / math.sqrt(da * da + db * db)
-                qa = math.copysign(1 - ra + da * k * ra, pa)
-                qb = math.copysign(1 - rb + db * k * rb, pb)
-            sx = s0 + (s1 - s0) * (qb + 1) / 2
-            q = qa * al
-            # con `ovalo` < 1 el arco es más bajo que ancho (el radio hacia el frente se encoge a ese tanto)
+        for j, v in enumerate(vs):
+            x = (1 - v) * B[i][0] + v * T[i][0] + (1 - u) * Lf[j][0] + u * R[j][0] - ((1 - u) * (1 - v) * P00[0] + u * (1 - v) * P10[0] + (1 - u) * v * P01[0] + u * v * P11[0])
+            y = (1 - v) * B[i][1] + v * T[i][1] + (1 - u) * Lf[j][1] + u * R[j][1] - ((1 - u) * (1 - v) * P00[1] + u * (1 - v) * P10[1] + (1 - u) * v * P01[1] + u * v * P11[1])
+            sx = s0 + (s1 - s0) * (y + H) / (2 * H)
+            q = (x / W) * al
             r_q = radio(sx) / math.sqrt((math.cos(q) / ovalo) ** 2 + math.sin(q) ** 2) if ovalo != 1.0 else radio(sx)
             pt = a + eje * (sx * L) + (f * math.cos(q) + lado * math.sin(q)) * r_q
             if corre:
                 pt += f * corre(sx)
             fila.append(bm.verts.new(pt))
         V.append(fila)
-    for i in range(cols):
-        for j in range(filas):
-            try:
-                fc = bm.faces.new((V[i][j], V[i + 1][j], V[i + 1][j + 1], V[i][j + 1]))
-                fc.material_index = mat
-            except ValueError:
-                pass
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
-    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=1e-5)
+    for i in range(len(us) - 1):
+        for j in range(len(vs) - 1):
+            fc = bm.faces.new((V[i][j], V[i + 1][j], V[i + 1][j + 1], V[i][j + 1]))
+            fc.material_index = mat
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.faces.ensure_lookup_table()
     centro = a + eje * ((s0 + s1) / 2 * L)
     fc = min(bm.faces, key=lambda x: (x.calc_center_median() - (centro + f * radio((s0 + s1) / 2))).length)
     if fc.normal.dot(f) < 0:
         bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
-    inflar(bm, grueso)
+    inflar(bm, grueso, real=True)
     return bm
 
 
@@ -1652,10 +1804,11 @@ def pierna(F):
     e = eje / L
     tr, ta = P["tobillo"]
     z0, z1 = 0.70 * L, 0.955 * L
-    n = 18
+    # 12 puntos por pliegue y 40 alrededor (con 6 y 20 se veía facetado y abollado)
+    n = 36
     perfil = [(0.0, z0)] + [(tr + ta * math.cos(2 * math.pi * 3 * k / n), z0 + (z1 - z0) * k / n) for k in range(n + 1)] + [(0.0, z1)]
     bm = bmesh.new()
-    torno(bm, perfil, K, e, 20, M_OSC, X)
+    torno(bm, perfil, K, e, 40, M_OSC, X)
 
     def peso_fuelle(co):
         # arriba sigue a la espinilla (abraza el bastidor) y abajo al pie: todo a medias, al girar el pie el

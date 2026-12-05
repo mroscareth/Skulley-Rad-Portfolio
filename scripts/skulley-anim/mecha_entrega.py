@@ -20,7 +20,7 @@ Deja en la carpeta:
   animaciones del sitio. Todo empacado. Sin luces, cámaras, prendas ni props de la escena de trabajo.
 - SkulleyMecha_idle_1-10_mm.stl: un cuadro del idle del juego (Idle funky 2) en milímetros a escala 1:10 sobre una
   base redonda, con todas las piezas en un solo archivo (se enciman en las uniones: el laminador las junta).
-- SkulleyMecha.zip con los dos.
+- SkulleyMecha.zip con los dos en carpetas, más el LEEME y el README de agradecimiento y licencia (empacar_entrega.py).
 Nada de esto va en public/: se suben como archivos digitales del producto (fuera del document root).
 Las runas que la Mecha pinta en el cráneo son del shader del sitio: aquí no van.
 """
@@ -271,9 +271,9 @@ bpy.ops.file.pack_all()
 ruta_blend = os.path.join(SALIDA, PREFIJO + ".blend")
 bpy.ops.wm.save_as_mainfile(filepath=ruta_blend, copy=True, compress=True)
 
-ruta_zip = os.path.join(SALIDA, PREFIJO + ".zip")
-with zipfile.ZipFile(ruta_zip, "w", zipfile.ZIP_DEFLATED) as z:
-    z.write(ruta_blend, os.path.basename(ruta_blend))
-    z.write(ruta_stl, os.path.basename(ruta_stl))
+# el ZIP con sus carpetas y el LEEME / README de agradecimiento y licencia (empacar_entrega.py)
+emp_ns = {"__name__": "empacar_entrega"}
+exec(open(os.path.join(AQUI, "empacar_entrega.py"), encoding="utf-8").read(), emp_ns)
+ruta_zip = emp_ns["empacar"](SALIDA, "rusted" if RUSTED else "mecha")
 print("ENTREGA", json.dumps(dict(blend=ruta_blend, stl=ruta_stl, zip=ruta_zip, cuadro=CUADRO, stl_mm=dims, stl_triangulos=tris,
                                  pies_sobre_el_piso_m=pies, mecha_triangulos=info.get("triangulos"))))

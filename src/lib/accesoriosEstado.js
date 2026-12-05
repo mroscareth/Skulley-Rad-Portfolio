@@ -24,7 +24,7 @@ export const URL_MOCHILA = `${import.meta.env.BASE_URL}props/mochila.glb?v=d3111
 export const URL_CYBORG = `${import.meta.env.BASE_URL}props/cyborg.glb?v=7122175b`
 // Las piezas de la variante Mecha de la Cyborg (scripts/skulley-anim/mecha.py: torso, columna, hombros, quijada y
 // pierna izquierda en hard surface). Con su huella: cambiarla al re-exportarlas
-export const URL_MECHA = `${import.meta.env.BASE_URL}props/mecha.glb?v=43b1434b`
+export const URL_MECHA = `${import.meta.env.BASE_URL}props/mecha.glb?v=65acb2f5`
 // Clips nuevos del mismo .blend (scripts/skulley-anim/exportar_animaciones.py)
 export const URL_CORRER = `${import.meta.env.BASE_URL}animaciones/correr.glb`
 // El idle con el pie izquierdo corregido (2026-11-18): se llama igual que el de character.glb y solo trae
