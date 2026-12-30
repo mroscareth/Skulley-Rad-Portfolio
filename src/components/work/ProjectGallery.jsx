@@ -79,15 +79,26 @@ function Pieza({ bloque, n, tono, lang, primera, alListo, recorta = false, enCar
   const url = urlDeMedia(bloque.path)
   const pie = enIdioma(bloque.texto, lang)
   const listo = primera ? () => alListo(url) : undefined
+  const [proporcion, setProporcion] = React.useState(16 / 9)
   // En un par las dos piezas miden lo mismo, aunque sus archivos no.
   const forma = recorta ? 'aspect-[8/5] object-cover' : 'h-auto'
   return (
     <figure data-bloque={bloque.id} className="min-w-0">
       {bloque.type === 'video' ? (
-        <div className="relative w-full rounded-xl overflow-hidden bg-black">
+        // El marco toma la forma del video, sin franjas negras (Oscar,
+        // 2026-12-30): uno cuadrado o vertical queda al centro, a lo más de
+        // 85vh de alto.
+        <div
+          className={`relative mx-auto rounded-xl overflow-hidden ${recorta ? 'aspect-[8/5]' : ''}`}
+          style={recorta ? undefined : { aspectRatio: proporcion, width: `min(100%, ${(85 * proporcion).toFixed(3)}vh)` }}
+        >
           <video
             src={url}
-            className={`w-full mx-auto ${recorta ? 'aspect-[8/5] object-contain' : 'h-auto max-h-[85vh]'}`}
+            className="block w-full h-full object-cover"
+            onLoadedMetadata={(e) => {
+              const { videoWidth: w, videoHeight: h } = e.currentTarget
+              if (w && h) setProporcion(w / h)
+            }}
             controls
             playsInline
             preload={primera ? 'auto' : 'metadata'}

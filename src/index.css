@@ -6883,7 +6883,7 @@ div:has(> #privy-dialog-backdrop) {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 /* El nombre aparece debajo de la tarjeta al pasar el mouse, con la anatomía

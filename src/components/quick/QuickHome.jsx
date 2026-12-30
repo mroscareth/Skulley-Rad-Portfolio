@@ -44,8 +44,9 @@ const RETOMA_S = 0.9
 // ninguna pieza se recorta (DESIGN.md §14.7); antes de cargar usa PROPORCIONES.
 const ALTOS = [1, 0.78, 0.9, 0.7, 0.96, 0.84, 0.74]
 const PROPORCIONES = [0.8, 1.3, 1, 1.45, 0.85, 1.15, 1.25]
-const PROPORCION_MIN = 0.6
-const PROPORCION_MAX = 1.9
+// Topes solo para algo extremo; pasado de ahí la foto llena la tarjeta.
+const PROPORCION_MIN = 0.5
+const PROPORCION_MAX = 2.4
 const MARCA = 'SKULLEYRAD'
 // Las burbujas del footer, de vidrio líquido (.burbuja-vidrio en index.css),
 // como la hamburguesa de QuickMenu.
@@ -201,8 +202,8 @@ export default function QuickHome({ lang, onAbrirPieza, onIdioma, onCarrito, onC
   const saludoRef = useRef(null)
   const saludo = useGlitchSolo(saludoRef, SALUDO_GLITCH)
 
-  // La proporción real de cada foto, por su URL; fuera de rango la pieza queda
-  // completa sobre el paspartú (object-fit: contain) en vez de recortarse. Vive
+  // La proporción real de cada foto, por su URL; la tarjeta toma su
+  // forma y nunca lleva franjas (Oscar, 2026-12-30). Vive
   // en el estado y no escrita en el DOM: cuando llegan las piezas de la tienda
   // la tira se reordena, React volvía a poner la proporción de relleno de la
   // nueva posición y la foto, ya cargada, no la corregía (franjas a los lados).
