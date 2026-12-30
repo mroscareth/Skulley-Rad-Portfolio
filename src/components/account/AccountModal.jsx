@@ -10,6 +10,7 @@ import { GOLD_SKIN_THRESHOLD, SILVER_SCORE } from '../GameOverModal.jsx'
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import HelpLink from '../help/HelpLink.jsx'
 import SoldOutTape from '../shop/SoldOutTape.jsx'
+import MediaProducto from '../shop/MediaProducto.jsx'
 import IconoTinta from '../ui/IconoTinta.jsx'
 
 const API_BASE = `${import.meta.env.BASE_URL}api/profile.php`
@@ -880,7 +881,7 @@ function DownloadCard({ item: it, left, dailyLimit, busy, started, failed, onDow
       {/* Marco cuadrado con paspartú, como la card de la tienda (§14.6, §14.7). */}
       <div className="shop-card__frame">
         {it.image
-          ? <img src={it.image} alt="" className="absolute inset-0 w-full h-full object-contain z-[1]" />
+          ? <MediaProducto src={it.image} alt="" className="absolute inset-0 w-full h-full object-contain z-[1]" />
           : <div className="absolute inset-0 grid place-items-center" aria-hidden><IconoTinta nombre="descargar" tam={72} className="opacity-30" /></div>}
         {it.paused && <SoldOutTape label={isEs ? 'En pausa' : 'Paused'} />}
       </div>

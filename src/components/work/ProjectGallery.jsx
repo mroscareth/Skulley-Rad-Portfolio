@@ -85,12 +85,12 @@ function Pieza({ bloque, n, tono, lang, primera, alListo, recorta = false, enCar
   return (
     <figure data-bloque={bloque.id} className="min-w-0">
       {bloque.type === 'video' ? (
-        // El marco toma la forma del video, sin franjas negras (Oscar,
-        // 2026-12-30): uno cuadrado o vertical queda al centro, a lo más de
-        // 85vh de alto.
+        // El marco toma la forma del video, sin franjas negras, y mide de
+        // ancho lo que las imágenes (Oscar, 2026-12-30). Solo uno vertical
+        // queda al centro, a lo más de 85vh de alto.
         <div
           className={`relative mx-auto rounded-xl overflow-hidden ${recorta ? 'aspect-[8/5]' : ''}`}
-          style={recorta ? undefined : { aspectRatio: proporcion, width: `min(100%, ${(85 * proporcion).toFixed(3)}vh)` }}
+          style={recorta ? undefined : { aspectRatio: proporcion, width: proporcion < 1 ? `min(100%, ${(85 * proporcion).toFixed(3)}vh)` : '100%' }}
         >
           <video
             src={url}
