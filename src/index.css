@@ -6876,7 +6876,10 @@ div:has(> #privy-dialog-backdrop) {
   background: #150a1d;
 }
 
-.qh-tarjeta-imagen img {
+/* El video ya trae su fondo: el paspartú se asomaba en la orilla. */
+.qh-tarjeta-imagen:has(video) { background: none; }
+
+.qh-tarjeta-imagen :is(img, video) {
   display: block;
   width: 100%;
   height: 100%;

@@ -5,6 +5,7 @@ import { useGlitchRunas, useGlitchSolo, textoGlitch } from '../../hooks/useGlitc
 import { useShopData } from '../../lib/shopDataContext.jsx'
 import { transformApiProject } from '../work/WorkCard.jsx'
 import { SOCIAL_LINKS } from '../NavOverlay.jsx'
+import { esVideo } from '../shop/MediaProducto.jsx'
 
 // La home de la versión rápida de escritorio (la segunda puerta del preloader
 // de scroll). De la referencia de Oscar (auge-xp.com) se tomaron la estructura
@@ -44,7 +45,7 @@ const RETOMA_S = 0.9
 const ALTOS = [1, 0.78, 0.9, 0.7, 0.96, 0.84, 0.74]
 const PROPORCIONES = [0.8, 1.3, 1, 1.45, 0.85, 1.15, 1.25]
 const PROPORCION_MIN = 0.6
-const PROPORCION_MAX = 1.8
+const PROPORCION_MAX = 1.9
 const MARCA = 'SKULLEYRAD'
 // Las burbujas del footer, de vidrio líquido (.burbuja-vidrio en index.css),
 // como la hamburguesa de QuickMenu.
@@ -140,6 +141,39 @@ function useTarjetas(es) {
   }, [proyectos, products, es])
 }
 
+// La portada de una pieza puede ser un video (la skin Mecha). Solo corre a la
+// vista y con la home libre; quieto, enseña su póster (el .webp del mismo
+// nombre).
+function VideoTarjeta({ src, pausado, alCargar }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const v = ref.current
+    if (pausado || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      v.pause()
+      return
+    }
+    const io = new IntersectionObserver(([e]) => {
+      if (e.isIntersecting) v.play().catch(() => { })
+      else v.pause()
+    })
+    io.observe(v)
+    return () => io.disconnect()
+  }, [pausado])
+  return (
+    <video
+      ref={ref}
+      src={src}
+      poster={src.replace(/\.(mp4|webm)(?=$|[?#])/i, '.webp')}
+      muted
+      loop
+      playsInline
+      preload="metadata"
+      disablePictureInPicture
+      onLoadedMetadata={alCargar}
+    />
+  )
+}
+
 export default function QuickHome({ lang, onAbrirPieza, onIdioma, onCarrito, onCuenta, onMusica, totalCarrito = 0, autenticado = false, cargandoCuenta = false, pausado = false, inerte = false, onCompleta, onInicio, onHistoria, onLista }) {
   const es = lang === 'es'
   const rootRef = useRef(null)
@@ -175,8 +209,10 @@ export default function QuickHome({ lang, onAbrirPieza, onIdioma, onCarrito, onC
   const [proporciones, setProporciones] = React.useState({})
   const alCargar = useCallback((e) => {
     const img = e.currentTarget
-    if (!img.naturalWidth || !img.naturalHeight) return
-    const r = Math.min(PROPORCION_MAX, Math.max(PROPORCION_MIN, img.naturalWidth / img.naturalHeight))
+    const ancho = img.naturalWidth || img.videoWidth
+    const alto = img.naturalHeight || img.videoHeight
+    if (!ancho || !alto) return
+    const r = Math.min(PROPORCION_MAX, Math.max(PROPORCION_MIN, ancho / alto))
     const src = img.getAttribute('src')
     setProporciones((antes) => (antes[src] === r ? antes : { ...antes, [src]: r }))
   }, [])
@@ -505,7 +541,9 @@ export default function QuickHome({ lang, onAbrirPieza, onIdioma, onCarrito, onC
               aria-label={`${t.titulo}: ${etiquetaDe(t.tipo)}`}
             >
               <span className="qh-tarjeta-imagen">
-                <img src={t.imagen} alt="" loading="lazy" decoding="async" draggable="false" onLoad={alCargar} />
+                {esVideo(t.imagen)
+                  ? <VideoTarjeta src={t.imagen} pausado={pausado} alCargar={alCargar} />
+                  : <img src={t.imagen} alt="" loading="lazy" decoding="async" draggable="false" onLoad={alCargar} />}
               </span>
               <span className="qh-tarjeta-nombre" aria-hidden="true">
                 {t.titulo}
