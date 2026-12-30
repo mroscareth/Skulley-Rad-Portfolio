@@ -8,6 +8,8 @@
  *   POST ?action=media.reorder     (write) nuevo orden, con TODOS los ids
  *   POST ?action=media.set_cover   (write) una imagen de la galería como portada
  *   POST ?action=media.remove      (write) saca un archivo de la galería
+ *   POST ?action=media.add_text    (write) un bloque de texto al final
+ *   POST ?action=media.update      (write) acomodo y textos de un bloque
  *
  * mcp-write.php no borra nada, y esto casi tampoco: quitar un archivo de la
  * galería lo mueve a uploads/_trash/ en vez de borrarlo, y si además es la
@@ -43,8 +45,9 @@ function mediaProject(array $args): array
 
 function mediaFiles(int $projectId): array
 {
+    ensureGalleryBlocks();
     return Database::fetchAll(
-        'SELECT id, file_path, file_type, display_order FROM project_files WHERE project_id = ? ORDER BY display_order, id',
+        'SELECT * FROM project_files WHERE project_id = ? ORDER BY display_order, id',
         [$projectId]
     );
 }
@@ -68,8 +71,11 @@ function mediaState(array $p): array
             'position' => $i + 1,
             'type' => $f['file_type'],
             'path' => $f['file_path'],
-            'url' => $base . '/' . ltrim((string) $f['file_path'], '/'),
-            'is_cover' => $f['file_path'] === $cover,
+            'url' => $f['file_type'] === 'text' ? null : $base . '/' . ltrim((string) $f['file_path'], '/'),
+            'is_cover' => $f['file_type'] !== 'text' && $f['file_path'] === $cover,
+            'layout' => $f['layout'],
+            'title_en' => $f['title_en'], 'title_es' => $f['title_es'],
+            'text_en' => $f['text_en'] ?? '', 'text_es' => $f['text_es'] ?? '',
         ], $files, array_keys($files)),
         'count' => count($files),
     ];
@@ -119,6 +125,33 @@ switch ($action) {
             Middleware::error('reorder_failed', 500);
         }
         McpAuth::log('media.reorder', ['slug' => $p['slug'], 'orden' => $order]);
+        Middleware::success(mediaState(mediaProject(['id' => $p['id']])));
+        break;
+    }
+
+    case 'media.add_text': {
+        if (!$isPost)
+            Middleware::error('method_not_allowed', 405);
+        McpAuth::require('write');
+        $p = mediaProject($body);
+        $f = createTextBlock((int) $p['id'], $body);
+        McpAuth::log('media.add_text', ['slug' => $p['slug'], 'id' => (int) $f['id']]);
+        Middleware::success(mediaState(mediaProject(['id' => $p['id']])) + ['added_id' => (int) $f['id']]);
+        break;
+    }
+
+    case 'media.update': {
+        if (!$isPost)
+            Middleware::error('method_not_allowed', 405);
+        McpAuth::require('write');
+        ensureGalleryBlocks();
+        $p = mediaProject($body);
+        $f = mediaFile($p, $body['media_id'] ?? 0);
+        $set = galleryBlockFields($body, $f['file_type']);
+        if (!$set)
+            Middleware::error('nothing_to_update', 400);
+        Database::update('project_files', $set, 'id = ?', [(int) $f['id']]);
+        McpAuth::log('media.update', ['slug' => $p['slug'], 'id' => (int) $f['id'], 'campos' => array_keys($set)]);
         Middleware::success(mediaState(mediaProject(['id' => $p['id']])));
         break;
     }

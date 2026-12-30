@@ -21,7 +21,7 @@ import {
   RectangleStackIcon,
   ExclamationTriangleIcon,
 } from '@heroicons/react/24/solid'
-import FileUploader from './FileUploader'
+import StoryEditor from './StoryEditor'
 import OptimizationToast from './OptimizationToast'
 import TipTapToolbar from './TipTapToolbar'
 
@@ -500,6 +500,10 @@ export default function ProjectEditor({ projectId: initialProjectId, onBack, onS
     setFiles((prev) => prev.filter((f) => Number(f.id) !== removedId))
   }
 
+  const handleFileUpdated = (file) => {
+    setFiles((prev) => prev.map((f) => (Number(f.id) === Number(file.id) ? { ...f, ...file } : f)))
+  }
+
   const handleFilesReordered = (newFiles) => {
     setFiles(newFiles)
   }
@@ -907,18 +911,19 @@ export default function ProjectEditor({ projectId: initialProjectId, onBack, onS
         {form.project_type === 'gallery' && (
           <section className="a-section space-y-5">
             <div>
-              <SectionTitle icon={RectangleStackIcon}>Galería</SectionTitle>
+              <SectionTitle icon={RectangleStackIcon}>Historia del proyecto</SectionTitle>
               <p className="a-help mt-1.5">
-                Lo que subes, eliminas o cambias de orden aquí se guarda en ese momento.
+                Cuenta el proyecto con textos, imágenes y videos, en el orden en que se van a leer. Lo que haces aquí se guarda en ese momento.
               </p>
             </div>
 
-            <FileUploader
+            <StoryEditor
               projectId={currentProjectId}
               files={files}
               onFileUploaded={handleFileUploaded}
               onFileRemoved={handleFileRemoved}
               onFilesReordered={handleFilesReordered}
+              onFileUpdated={handleFileUpdated}
               onEnsureProject={ensureProjectExists}
             />
           </section>

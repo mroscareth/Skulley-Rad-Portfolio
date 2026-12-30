@@ -165,6 +165,86 @@ function uploadIsReferenced(string $path): bool
     return false;
 }
 
+/**
+ * Bloques de la galería de un proyecto: además de imágenes y videos,
+ * project_files guarda bloques de texto (file_type 'text', sin archivo), y cada
+ * bloque dice cómo se acomoda (`layout`): completo, a la mitad (dos seguidos
+ * van lado a lado) o en un carrusel con sus vecinos.
+ */
+const GALLERY_LAYOUTS = ['full', 'half', 'carousel'];
+
+/** Agrega las columnas de los bloques la primera vez. Idempotente. */
+function ensureGalleryBlocks(): void
+{
+    static $lista = false;
+    if ($lista) {
+        return;
+    }
+    if (!Database::fetchOne("SHOW COLUMNS FROM project_files LIKE 'layout'")) {
+        Database::query("ALTER TABLE project_files
+            MODIFY file_type VARCHAR(10) NOT NULL,
+            ADD COLUMN IF NOT EXISTS layout VARCHAR(12) NOT NULL DEFAULT 'full',
+            ADD COLUMN IF NOT EXISTS title_en VARCHAR(200) NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS title_es VARCHAR(200) NOT NULL DEFAULT '',
+            ADD COLUMN IF NOT EXISTS text_en TEXT NULL,
+            ADD COLUMN IF NOT EXISTS text_es TEXT NULL");
+    }
+    $lista = true;
+}
+
+/** Los campos editables de un bloque, limpios. Solo los que vienen. Todo es texto plano. */
+function galleryBlockFields(array $data, string $type): array
+{
+    $set = [];
+    if (isset($data['layout'])) {
+        $layout = (string) $data['layout'];
+        // Un texto no entra al carrusel: ahí solo van imágenes y videos.
+        if (!in_array($layout, GALLERY_LAYOUTS, true) || ($type === 'text' && $layout === 'carousel')) {
+            Middleware::error('invalid_layout', 400);
+        }
+        $set['layout'] = $layout;
+    }
+    foreach (['title_en' => 200, 'title_es' => 200, 'text_en' => 5000, 'text_es' => 5000] as $campo => $max) {
+        if (array_key_exists($campo, $data)) {
+            $set[$campo] = mb_substr(trim(str_replace("\r\n", "\n", (string) $data[$campo])), 0, $max);
+        }
+    }
+    return $set;
+}
+
+/** Un bloque nuevo de texto, al final de la galería. Devuelve su fila. */
+function createTextBlock(int $projectId, array $data): array
+{
+    ensureGalleryBlocks();
+    $max = Database::fetchOne('SELECT MAX(display_order) AS m FROM project_files WHERE project_id = ?', [$projectId]);
+    $id = Database::insert('project_files', [
+        'project_id' => $projectId,
+        'file_path' => '',
+        'file_type' => 'text',
+        'display_order' => (int) ($max['m'] ?? 0) + 1,
+    ] + galleryBlockFields($data, 'text'));
+    return Database::fetchOne('SELECT * FROM project_files WHERE id = ?', [$id]);
+}
+
+/** La fila de un bloque como la usan el sitio y el CMS. */
+function formatGalleryBlock(array $f): array
+{
+    return [
+        'id' => (int) $f['id'],
+        'project_id' => (int) $f['project_id'],
+        'path' => $f['file_path'], // Alias para compatibilidad
+        'file_path' => $f['file_path'],
+        'file_type' => $f['file_type'],
+        'layout' => $f['layout'] ?? 'full',
+        'title_en' => $f['title_en'] ?? '',
+        'title_es' => $f['title_es'] ?? '',
+        'text_en' => $f['text_en'] ?? '',
+        'text_es' => $f['text_es'] ?? '',
+        'display_order' => (int) $f['display_order'],
+        'created_at' => $f['created_at'],
+    ];
+}
+
 /** Borra un archivo subido (y su miniatura) si ya nada lo usa. */
 function discardIfUnused(string $path): void
 {

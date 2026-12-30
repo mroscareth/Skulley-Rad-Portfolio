@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n/LanguageContext.jsx'
 import DragShaderOverlay from './DragShaderOverlay.jsx'
 import WorkCard, { transformApiProject } from './work/WorkCard.jsx'
 import { ProjectDetailArticle } from './work/ProjectDetail.jsx'
+import { bloquesDeGaleria } from './work/ProjectGallery.jsx'
 import BarraScroll from './ui/BarraScroll.jsx'
 import SlimeSlugDOM from './SlimeSlugDOM.jsx'
 import useFocoModal from '../hooks/useFocoModal.js'
@@ -327,15 +328,7 @@ export default function Section1({ scrollerRef, scrollbarOffsetRight = 0, scroll
           return
         }
 
-        // Filter and sort media files
-        const media = files
-          .filter(f => f.file_type === 'image' || f.file_type === 'video')
-          .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
-          .map(f => ({
-            type: f.file_type,
-            path: f.file_path || f.path
-          }))
-          .filter(m => m.path)
+        const media = bloquesDeGaleria(files)
 
         if (!cancelled) {
           setDetailMedia(media)

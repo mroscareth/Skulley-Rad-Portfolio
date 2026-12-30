@@ -91,23 +91,14 @@ function handleGet(): void
         }
 
         // Obtener archivos del proyecto
+        ensureGalleryBlocks();
         $files = Database::fetchAll(
             'SELECT * FROM project_files WHERE project_id = ? ORDER BY display_order ASC',
             [(int) $id]
         );
 
         // Normalizar archivos para el frontend (agregar 'path' como alias de 'file_path')
-        $project['files'] = array_map(function ($f) {
-            return [
-                'id' => (int) $f['id'],
-                'project_id' => (int) $f['project_id'],
-                'path' => $f['file_path'], // Alias para compatibilidad
-                'file_path' => $f['file_path'],
-                'file_type' => $f['file_type'],
-                'display_order' => (int) $f['display_order'],
-                'created_at' => $f['created_at'],
-            ];
-        }, $files);
+        $project['files'] = array_map('formatGalleryBlock', $files);
         Middleware::success(['project' => formatProject($project)]);
     }
 

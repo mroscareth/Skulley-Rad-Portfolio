@@ -6,6 +6,8 @@
  *   POST   /upload.php              - Subir archivo (requiere project_id)
  *   DELETE /upload.php?id=X         - Eliminar archivo por ID
  *   PUT    /upload.php?reorder=1    - Reordenar archivos de un proyecto
+ *   POST   /upload.php?action=block - Agregar un bloque de texto a la galería
+ *   PUT    /upload.php?action=block - Acomodo y textos de un bloque
  */
 
 declare(strict_types = 1)
@@ -20,6 +22,10 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 switch ($method) {
     case 'POST':
+        if (($_GET['action'] ?? '') === 'block') {
+            Middleware::json();
+            handleCreateBlock();
+        }
         handleUpload();
         break;
     case 'DELETE':
@@ -30,6 +36,9 @@ switch ($method) {
         Middleware::json();
         if (isset($_GET['action']) && $_GET['action'] === 'reorder') {
             handleReorder();
+        }
+        elseif (($_GET['action'] ?? '') === 'block') {
+            handleUpdateBlock();
         }
         else {
             handleReorder(); // Por defecto también reorder
@@ -108,6 +117,41 @@ function handleUpload(): void
         $response['optimization'] = optimizationSummary($r['stats']);
     }
     Middleware::success($response);
+}
+
+/**
+ * POST ?action=block - Bloque de texto nuevo en la galería { project_id, … }
+ */
+function handleCreateBlock(): void
+{
+    Middleware::requireAuth();
+    $data = Middleware::getJsonBody();
+    $project = Database::fetchOne('SELECT id FROM projects WHERE id = ?', [(int) ($data['project_id'] ?? 0)]);
+    if (!$project) {
+        Middleware::error('not_found', 404);
+    }
+    Middleware::success(['file' => formatGalleryBlock(createTextBlock((int) $project['id'], $data))]);
+}
+
+/**
+ * PUT ?action=block - Acomodo y textos de un bloque { id, layout, title_*, text_* }
+ */
+function handleUpdateBlock(): void
+{
+    Middleware::requireAuth();
+    ensureGalleryBlocks();
+    $data = Middleware::getJsonBody();
+    $id = (int) ($data['id'] ?? 0);
+    $file = Database::fetchOne('SELECT * FROM project_files WHERE id = ?', [$id]);
+    if (!$file) {
+        Middleware::error('not_found', 404);
+    }
+    $set = galleryBlockFields($data, $file['file_type']);
+    if (!$set) {
+        Middleware::error('no_data', 400);
+    }
+    Database::update('project_files', $set, 'id = ?', [$id]);
+    Middleware::success(['file' => formatGalleryBlock(Database::fetchOne('SELECT * FROM project_files WHERE id = ?', [$id]))]);
 }
 
 /**

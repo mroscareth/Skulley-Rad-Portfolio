@@ -3,6 +3,7 @@ import { useLanguage } from '../../i18n/LanguageContext.jsx'
 import parseRichText from '../../lib/parseRichText.jsx'
 import CargandoAnillo from '../ui/CargandoAnillo.jsx'
 import IconoTinta from '../ui/IconoTinta.jsx'
+import ProjectGallery, { bloquesDeGaleria, urlDeMedia } from './ProjectGallery.jsx'
 
 // La ficha se enseña cuando llegaron los datos y la primera pieza de la
 // galería ya se puede pintar (la foto cargada o el primer cuadro del video);
@@ -17,7 +18,7 @@ const CARGANDO_SALE_MS = 320
 // página aparte de la versión rápida, pedido de Oscar); ahí el par se invierte
 // como en .msh-btn--sobre-color: texto y relleno en tinta, y el azul en las
 // letras del botón principal.
-const TONOS = {
+export const TONOS = {
   oscuro: {
     titulo: 'text-white',
     texto: 'text-white/75 [&_strong]:text-white [&_a]:text-section-work',
@@ -66,7 +67,7 @@ export function ProjectDetailArticle({
   const tono = TONOS[sobreColor ? 'color' : 'oscuro']
 
   // La primera pieza, por su URL: lista al cargar (o al fallar, o al tope).
-  const primera = detailMedia[0]
+  const primera = detailMedia.find((m) => m.type !== 'text')
   const primeraUrl = primera ? urlDeMedia(primera.path) : ''
   const [piezaLista, setPiezaLista] = React.useState('')
   const marcarPieza = React.useCallback((url) => setPiezaLista((antes) => (antes === url ? antes : url)), [])
@@ -165,7 +166,7 @@ export function ProjectDetailArticle({
         )}
       </header>
 
-      {/* Galería: cada pieza a todo el ancho, una por renglón. Las
+      {/* Galería por bloques (ProjectGallery). Las
           insignias de Behance salen al ras del borde de arriba de la primera
           pieza, a la derecha. */}
       <div className="pd-galeria relative mt-10 sm:mt-14 space-y-6 sm:space-y-8">
@@ -185,58 +186,10 @@ export function ProjectDetailArticle({
         {!detailLoading && !detailError && detailMedia.length === 0 && (
           <div className={`text-center ${tono.aviso} copy-base py-12`}>{t('common.noImages')}</div>
         )}
-        {detailMedia.map((media, i) => {
-          const mediaUrl = urlDeMedia(media.path)
-          const alListo = i === 0 ? () => marcarPieza(mediaUrl) : undefined
-
-          return media.type === 'video' ? (
-            <div key={`${media.path}-${i}`} className="relative w-full rounded-xl overflow-hidden bg-black">
-              <video
-                src={mediaUrl}
-                className="w-full h-auto max-h-[85vh] mx-auto"
-                controls
-                playsInline
-                preload="auto"
-                controlsList="nodownload"
-                onLoadedData={alListo}
-                onError={(e) => {
-                  alListo?.()
-                  console.error('Video load error:', mediaUrl, e)
-                }}
-              >
-                {/* Fallback sources for better compatibility */}
-                <source src={mediaUrl} type="video/mp4" />
-                <source src={mediaUrl} type="video/webm" />
-                <p className={`${tono.respaldo} p-4`}>
-                  Tu navegador no soporta este formato de video.
-                  <a href={mediaUrl} className={`${tono.enlace} ml-2 underline`} target="_blank" rel="noopener noreferrer">
-                    Descargar video
-                  </a>
-                </p>
-              </video>
-            </div>
-          ) : (
-            <img
-              key={`${media.path}-${i}`}
-              src={mediaUrl}
-              alt={t('common.imageAlt', { n: i + 1 })}
-              className="w-full h-auto block rounded-xl"
-              loading={i === 0 ? 'eager' : 'lazy'}
-              fetchPriority={i === 0 ? 'high' : undefined}
-              decoding="async"
-              onLoad={alListo}
-              onError={alListo}
-            />
-          )
-        })}
+        <ProjectGallery bloques={detailMedia} tono={tono} alListo={marcarPieza} />
       </div>
     </article>
   )
-}
-
-function urlDeMedia(path) {
-  const limpio = path?.startsWith('/') ? path.slice(1) : path
-  return `${import.meta.env.BASE_URL}${limpio}`
 }
 
 // Los datos de un proyecto por su slug: la lista activa para encontrar su id y
@@ -254,11 +207,7 @@ export function useProjectDetail(slug) {
         if (!encontrado?.id) throw new Error('Project not found')
         const detalle = await fetch(`/api/projects.php?id=${encontrado.id}`).then((r) => (r.ok ? r.json() : null))
         if (!detalle?.ok || !detalle.project) throw new Error('Invalid project data')
-        const media = (detalle.project.files || [])
-          .filter((f) => f.file_type === 'image' || f.file_type === 'video')
-          .sort((a, b) => (a.display_order || 0) - (b.display_order || 0))
-          .map((f) => ({ type: f.file_type, path: f.file_path || f.path }))
-          .filter((m) => m.path)
+        const media = bloquesDeGaleria(detalle.project.files)
         if (vivo) setEstado({ slug, project: detalle.project, media, error: media.length ? '' : 'No media found' })
       } catch {
         if (vivo) setEstado({ slug, project: null, media: [], error: 'No media found' })
